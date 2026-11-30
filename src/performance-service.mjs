@@ -1,0 +1,29 @@
+import {historicalLeagues} from './historical.mjs';
+import {backtest} from './backtest.mjs';
+import {evaluate} from './performance.mjs';
+const season=d=>d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);
+const key=(league,year)=>'performance-v1:'+league+':'+year;
+export async function syncPerformance(env,now=new Date()){
+ const leagues=Object.keys(historicalLeagues),league=leagues[Math.floor(now.getTime()/60000)%leagues.length],year=season(now);
+ const history=await env.LIVE_CACHE.get('history:'+league+':'+year,'json');
+ if(!history?.matches?.length)return;
+ const old=await env.LIVE_CACHE.get(key(league,year),'json');
+ if(old?.historyDate===history.retrievedAt)return;
+ const report=evaluate(backtest(history.matches));
+ await env.LIVE_CACHE.put(key(league,year),JSON.stringify({league,season:year,historyDate:history.retrievedAt,generatedAt:now.toISOString(),source:history.source,...report}),{expirationTtl:604800});
+}
+export async function performanceHealth(env,now=new Date()){
+ const year=season(now);
+ const leagues=await Promise.all(Object.keys(historicalLeagues).map(async league=>{
+ const r=await env.LIVE_CACHE.get(key(league,year),'json');
+ return r?{...r,state:'ready'}:{league,state:'waiting'};
+ }));
+ return {season:year,method:'Historical walk-forward, not recorded live predictions',leagues};
+}
+export const performancePage=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Touchline Performance</title><style>body{font:15px system-ui;background:#101820;color:#e8eef4;margin:0;padding:24px}main{max-width:1100px;margin:auto}a{color:#80d9c5}section{background:#192630;border:1px solid #34434e;border-radius:12px;padding:18px;margin:16px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #34434e} .scroll{overflow:auto}button{padding:10px;border-radius:8px}small{color:#b5c4cf}</style><main><a href="/">← Touchline</a><h1>Model performance</h1><p>Historical walk-forward evaluation. Not live prediction results.</p><button id="refresh">Refresh reports</button><p id="status" role="status"></p><div id="reports"></div></main><script>
+const pct=x=>x==null?'—':(x*100).toFixed(1)+'%';
+const num=x=>x==null?'—':x.toFixed(3);
+function el(tag,value,parent){const e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
+async function load(){const status=document.getElementById('status'),root=document.getElementById('reports');status.textContent='Loading…';try{const response=await fetch('/performance-data',{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();root.replaceChildren();for(const r of data.leagues){const s=el('section','',root);el('h2',r.league,s);if(r.state!=='ready'){el('p','Awaiting evaluation',s);continue}el('small','Generated '+r.generatedAt+' | Historical source '+r.historyDate,s);el('p',r.evaluated+' evaluated / '+r.total+' historical matches; '+r.skipped+' excluded',s);const wrap=el('div','',s);wrap.className='scroll';const table=el('table','',wrap);for(const row of [['Strategy','Accuracy','Brier','Log loss'],...r.strategies.map(x=>[x.name,pct(x.accuracy),num(x.brier),num(x.logLoss)])]){const tr=el('tr','',table);row.forEach(v=>el('td',v,tr))}el('p','Qualified winners: '+pct(r.qualified.accuracy)+' ('+r.qualified.count+') | Other recommended teams: '+pct(r.below.accuracy)+' ('+r.below.count+')',s);el('p','Exact score: '+pct(r.exactScoreAccuracy)+' | BTTS: '+pct(r.bttsAccuracy),s);const details=el('details','',s);el('summary','Calibration bins',details);const ct=el('table','',details);for(const c of r.calibration)for(const b of c.bins.filter(b=>b.count)){const tr=el('tr','',ct);[ ['Home','Draw','Away'][c.outcome],pct(b.lower)+'–'+pct(b.upper),'n='+b.count,'Predicted '+pct(b.predicted),'Observed '+pct(b.observed)].forEach(v=>el('td',v,tr))}for(const rec of r.recommendations)el('p',rec,s)}status.textContent='Reports loaded'}catch(e){status.textContent='Unable to refresh: '+e.message}}
+document.getElementById('refresh').addEventListener('click',load);load();
+</script></html>`;
