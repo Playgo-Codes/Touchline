@@ -83,7 +83,7 @@ export class SyncCoordinator {
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})));
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
-      if(eligible.length)await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
+      await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
      }
      const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
