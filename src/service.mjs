@@ -126,9 +126,11 @@ export class SyncCoordinator {
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
   this.pending=(async()=>{
+   const saved=await this.env.LIVE_CACHE.get('scoreboard','json').catch(()=>null);
+   const age=Date.now()-Date.parse(saved?.checkedAt||'');
+   if(age>=0&&age<110000)return {...saved,cached:true};
    const feed=await liveFeed(this.env,true);
    if(!feed.persisted)throw Error('Scoreboard persistence failed');
-   await this.env.LIVE_CACHE.put('cron-heartbeat',JSON.stringify({completedAt:new Date().toISOString(),state:feed.state}),{expirationTtl:86400});
    return feed;
   })();
   try{return Response.json(await this.pending)}finally{this.pending=null}
@@ -234,8 +236,8 @@ export default {
    }
    if(path==='/health'){
     const feed=await liveFeed(env);
-    const heartbeat=(await env?.LIVE_CACHE?.get('cron-heartbeat','json').catch(()=>null))?.completedAt||null;
-    return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
+    const heartbeat=feed.checkedAt||null;
+    return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providerCount:feed.providers?.length||0},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
     if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{Allow:'POST'}});
