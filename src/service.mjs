@@ -1,6 +1,7 @@
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {liveFeed,mergeLive} from './live.mjs';
+import {syncHistory,enrichForecasts} from './predictions.mjs';
 
 async function published(url,parse){
  const response=await fetch(url,{signal:AbortSignal.timeout(4500),headers:{'Accept':'text/html,text/csv,*/*'}});
@@ -31,7 +32,7 @@ async function schedule(request,env){
  // Re-analysis: bypass the cache, but at most once a minute so the publishers are not hammered.
  const forced=refresh;
  const feed=await liveFeed(env);
- const saved=forced?null:await cache?.match(key).catch(error=>{console.warn('Schedule cache read failed',error?.message||'Unknown error');return null});if(saved){const p=await saved.json();return Response.json({...p,matches:mergeLive(p.matches,feed),feed},{headers:{"Cache-Control":"no-store"}})}
+ const saved=forced?null:await cache?.match(key).catch(error=>{console.warn('Schedule cache read failed',error?.message||'Unknown error');return null});if(saved){const p=await saved.json();return Response.json({...p,matches:await enrichForecasts(mergeLive(p.matches,feed),env),feed},{headers:{"Cache-Control":"no-store"}})}
  const [scheduleResult,statsResult]=await Promise.allSettled([
   published(fixtureURL,html=>{const list=parseSchedule(html);if(list.length<250)throw Error('Incomplete fixture page');return list}),
   published(statsURL,csv=>({table:resultsTable(csv),scores:resultScores(csv)}))
@@ -43,7 +44,7 @@ async function schedule(request,env){
  const matches=forecastList(games,table,stamp,statsFresh?statsResult.value.scores:new Map());
  const payload={matches,analysedAt:stamp,fixtureDate:fresh?stamp:snapshotDate,statsDate:statsFresh?stamp:snapshotDate,fixtureURL,statsURL:statsFresh?statsURL:tableURL,fresh,evaluation:evaluation()};
  const result=Response.json(payload,{headers:{'Cache-Control':'public, max-age='+(fresh&&statsFresh?1800:300)}});
- await cache?.put(key,result.clone()).catch(error=>console.warn('Schedule cache write failed',error?.message||'Unknown error'));return Response.json({...payload,matches:mergeLive(matches,feed),feed},{headers:{"Cache-Control":"no-store"}});
+ await cache?.put(key,result.clone()).catch(error=>console.warn('Schedule cache write failed',error?.message||'Unknown error'));return Response.json({...payload,matches:await enrichForecasts(mergeLive(matches,feed),env),feed},{headers:{"Cache-Control":"no-store"}});
 }
 function forecastList(games,table,stamp,scores=new Map()){
  return games.map(game=>{
@@ -78,6 +79,7 @@ async function coordinatedSync(env){
 export default {
  async scheduled(event,env,ctx){
   ctx.waitUntil(coordinatedSync(env));
+  ctx.waitUntil(syncHistory(env).catch(error=>console.error('Historical sync failed',error?.message)));
  },
  async fetch(request,env){
   try{
