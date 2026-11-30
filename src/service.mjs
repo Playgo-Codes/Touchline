@@ -109,7 +109,8 @@ export class SyncCoordinator {
       if(ranked.length)await this.agents.storage.put('ledger-checkpoint',Date.now());
      }
      const recovery=await recoverResults(this.ledger);
-     ledger={state:recovery.errors?'degraded':'checked',inserted,settled:settled+recovery.settled,recovery};
+     const secondary=await this.ledger.corroborate(this.env);
+     ledger={state:recovery.errors?'degraded':'checked',inserted,settled:settled+recovery.settled,recovery,secondary};
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
     return ledger;
