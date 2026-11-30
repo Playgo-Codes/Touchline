@@ -28,7 +28,6 @@ async function published(url,parse){
  if(!response.ok)throw Error('HTTP '+response.status);
  return parse(await response.text());
 }
-let lastRefresh=0;
 function safeEqual(a,b){
  if(typeof a!=='string'||typeof b!=='string')return false;
  const enc=new TextEncoder(),x=enc.encode(a),y=enc.encode(b),limit=256;
@@ -169,7 +168,7 @@ export default {
    if(request.method==='GET'&&['/app-icon-192.png','/app-icon-512.png','/apple-touch-icon.png'].includes(path))return new Response(await pngIcon(path==='/apple-touch-icon.png'?180:path.includes('192')?192:512),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'}});
    if(request.method==='GET'&&path==='/app-icon.svg')return new Response(icon,{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
    if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
-   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
+   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')||['/agent-health','/fixture-health','/caf-model-health','/history-health','/analysis-health','/forecast-health'].includes(path)){
     const secret=env.ADMIN_REPORT_SECRET;
     if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
     const auth=request.headers.get('Authorization')||'';
@@ -206,6 +205,7 @@ export default {
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,lastSuccessfulCheck:v.lastSuccessfulCheck,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
