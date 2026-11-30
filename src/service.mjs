@@ -144,6 +144,14 @@ export default {
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
+    const secret=env.ADMIN_REPORT_SECRET;
+    if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
+    const auth=request.headers.get('Authorization')||'';
+    let valid=false;
+    try{const basic=/^Basic ([A-Za-z0-9+/=]+)$/i.exec(auth);valid=basic?safeEqual(atob(basic[1]),'admin:'+secret):safeEqual(auth,'Bearer '+secret);}catch{}
+    if(!valid)return new Response('Administrator authentication required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Touchline internal reports", charset="UTF-8"','Cache-Control':'no-store'}});
+   }
    if(path==='/match-intelligence'){
     const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
     const [fixtures,live]=await Promise.all([fixtureFeed(env),liveFeed(env)]);
