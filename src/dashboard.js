@@ -78,18 +78,24 @@ let agentReceivedAt=0,agentConnection='waiting',nextAgentPoll=0;
 function updateAgentClock(){
  const el=$('#agentClock');if(!el)return;
  const left=Math.max(0,nextAgentPoll-Date.now());
- el.textContent=telemetryBusy?'Checking live telemetry…':agentConnection==='offline'?'Connection unavailable · retry in '+Math.ceil(left/1000)+'s':'Next status check in '+Math.ceil(left/1000)+'s';
+ el.textContent=telemetryBusy?'Checking live telemetry…':agentConnection==='offline'?'Connection unavailable · retry in '+Math.ceil(left/1000)+'s':'Next telemetry check in '+Math.ceil(left/1000)+'s';
  const bar=$('#agentPollProgress');if(bar)bar.style.width=(telemetryBusy?100:Math.max(0,Math.min(100,100-left/5000*100)))+'%';
 }
+function activityHTML(record){
+ const activity=record?.lastActivity||{},labels={forecastCount:'Verified forecasts',qualifiedCount:'Qualified top picks',inserted:'New records',settled:'Settled',processedCount:'Processed',matchCount:'Matches'};
+ const rows=Object.entries(labels).filter(([k])=>Number.isSafeInteger(activity[k])&&activity[k]>=0).map(([k,label])=>label+': '+activity[k]);
+ if(activity.snapshotPublished===true)rows.unshift('Snapshot published');
+ return '<span class="agent-receipt">Last completed work: '+(record?.lastSuccess?escapeHTML(dayLong(record.lastSuccess)+' '+time(record.lastSuccess)):'Not recorded')+'</span>'+(rows.length?'<span class="agent-activity">'+escapeHTML(rows.join(' · '))+'</span>':'');
+}
 function renderAgents(){
- const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=records.filter(([,r])=>r.state==='running').length,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
+ const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=agentConnection==='online'?records.filter(([,r])=>r.state==='running').length:0,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
  $('#agentSummary').innerHTML='<div class="agent-summary command-center"><div class="command-heading"><strong>Central orchestrator</strong><span class="connection '+(agentConnection==='online'?'connected':'')+'">'+escapeHTML(agentConnection)+'</span></div><div class="command-metrics"><div><b>'+reporting+' / 6</b><span>Reporting</span></div><div><b>'+running+'</b><span>Running</span></div><div><b>'+attention+'</b><span>Attention</span></div></div><div class="poll-caption"><span id="agentClock"></span><span>'+ (agentReceivedAt?'Last received '+time(agentReceivedAt):'Awaiting telemetry')+'</span></div><div class="poll-track"><i id="agentPollProgress"></i></div></div>';
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
  $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
  const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,3,5,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
  const active=state==='running'&&agentConnection==='online',done=['checked','completed'].includes(state);
- return '<button class="agent agent-live '+(active?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span class="agent-body"><b>'+name+' Agent</b><span class="agent-description">'+desc+'</span><span class="agent-state state-'+state.replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'+(key?'<span class="agent-work-track '+(active?'working':done?'done':'')+'"><i></i></span><span class="agent-receipt">'+(record?.finishedAt?'Last run '+escapeHTML(time(record.finishedAt)):'No completed run')+(Number.isFinite(record?.durationMs)?' · '+record.durationMs+' ms':'')+'</span>':'<span class="agent-receipt">'+(state==='not configured'?'Provider required':'Runs on request')+'</span>')+'</span></button>';
+ return '<button class="agent agent-live '+(active?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span class="agent-body"><b>'+name+' Agent</b><span class="agent-description">'+desc+'</span><span class="agent-state state-'+state.replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'+(key?'<span class="agent-work-track '+(active?'working':done?'done':'')+'"><i></i></span><span class="agent-receipt">'+(record?.finishedAt?'Last run '+escapeHTML(time(record.finishedAt)):'No completed run')+(Number.isFinite(record?.durationMs)?' · '+record.durationMs+' ms':'')+'</span>'+activityHTML(record):'<span class="agent-receipt">'+(state==='not configured'?'Provider required':'Runs on request')+'</span>')+'</span></button>';
  }).join('');
  updateAgentClock();
 }
