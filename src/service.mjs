@@ -1,3 +1,4 @@
+import {subscriptionRequest} from './push-subscriptions.mjs';
 import {manifest,icon,worker} from './pwa.mjs';
 import {adminPage} from './admin-page.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
@@ -41,9 +42,10 @@ async function schedule(request,env){
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
- constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
+ constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
   if(path==='/intelligence'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
    const key='intelligence:'+league+':'+id,now=Date.now();
@@ -144,6 +146,13 @@ export default {
  async handleRequest(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(path==='/push-config'&&request.method==='GET')return Response.json({configured:typeof env.VAPID_PUBLIC_KEY==='string'&&env.VAPID_PUBLIC_KEY.length===87&&typeof env.VAPID_PRIVATE_KEY==='string'&&env.VAPID_PRIVATE_KEY.length===43,publicKey:env.VAPID_PUBLIC_KEY||null},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/push-subscription'){
+    if(request.method!=='POST'||request.headers.get('Origin')!==new URL(request.url).origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return Response.json({error:'Invalid request'},{status:403});
+    if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)return Response.json({error:'Push not configured'},{status:503});
+    const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+    return stub.fetch(new Request('https://internal/push-subscription',request));
+   }
    if(request.method==='GET'&&path==='/manifest.webmanifest')return new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/manifest+json','Cache-Control':'no-cache'}});
    if(request.method==='GET'&&path==='/app-icon.svg')return new Response(icon,{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
    if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
