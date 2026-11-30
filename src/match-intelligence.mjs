@@ -4,7 +4,7 @@ export function parseIntelligence(payload){
  const teams=Array.isArray(box?.teams)?box.teams:[];
  const rosters=Array.isArray(payload?.rosters)?payload.rosters:[];
  const lineups=rosters.flatMap(r=>{
- const players=(Array.isArray(r.roster)?r.roster:[]).filter(p=>p.athlete?.displayName&&typeof p.starter==='boolean').map(p=>({name:p.athlete.displayName,starter:p.starter,position:p.position?.abbreviation||null}));
+ const players=(Array.isArray(r.roster)?r.roster:[]).filter(p=>p.athlete?.displayName&&typeof p.starter==='boolean').map(p=>({name:p.athlete.displayName,starter:p.starter,position:p.position?.abbreviation||null,statistics:Array.isArray(p.stats)?p.stats.filter(s=>typeof s.name==='string'&&s.displayValue!=null).map(s=>({name:s.name,value:String(s.displayValue)})):[]}));
  return players.length?[{team:r.team?.displayName||null,players,formation:typeof r.formation==='string'?r.formation:null}]:[];
  });
  const statistics=teams.flatMap(t=>Array.isArray(t.statistics)&&t.statistics.length?[{team:t.team?.displayName||null,statistics:t.statistics.filter(s=>typeof s.name==='string'&&s.displayValue!=null).map(s=>({name:s.name,value:String(s.displayValue)}))}]:[]);
