@@ -1,3 +1,4 @@
+import {manifest,icon,worker} from './pwa.mjs';
 import {adminPage} from './admin-page.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
@@ -143,6 +144,9 @@ export default {
  async handleRequest(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(request.method==='GET'&&path==='/manifest.webmanifest')return new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/manifest+json','Cache-Control':'no-cache'}});
+   if(request.method==='GET'&&path==='/app-icon.svg')return new Response(icon,{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
+   if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
    if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
     const secret=env.ADMIN_REPORT_SECRET;
     if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
