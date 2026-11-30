@@ -3,7 +3,7 @@ import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
-import {manifest,icon,worker} from './pwa.mjs';
+import {manifest,icon,worker,pngIcon} from './pwa.mjs';
 import {adminPage} from './admin-page.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
@@ -166,6 +166,7 @@ export default {
     return stub.fetch(new Request('https://internal/push-subscription',request));
    }
    if(request.method==='GET'&&path==='/manifest.webmanifest')return new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/manifest+json','Cache-Control':'no-cache'}});
+   if(request.method==='GET'&&['/app-icon-192.png','/app-icon-512.png','/apple-touch-icon.png'].includes(path))return new Response(await pngIcon(path==='/apple-touch-icon.png'?180:path.includes('192')?192:512),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'}});
    if(request.method==='GET'&&path==='/app-icon.svg')return new Response(icon,{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
    if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
    if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
