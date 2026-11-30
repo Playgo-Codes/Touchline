@@ -74,20 +74,29 @@ function render(){
  $('#cards').innerHTML=fixtureList(page);
  renderAgents();
 }
+let agentReceivedAt=0,agentConnection='waiting',nextAgentPoll=0;
+function updateAgentClock(){
+ const el=$('#agentClock');if(!el)return;
+ const left=Math.max(0,nextAgentPoll-Date.now());
+ el.textContent=telemetryBusy?'Checking live telemetry…':agentConnection==='offline'?'Connection unavailable · retry in '+Math.ceil(left/1000)+'s':'Next status check in '+Math.ceil(left/1000)+'s';
+ const bar=$('#agentPollProgress');if(bar)bar.style.width=(telemetryBusy?100:Math.max(0,Math.min(100,100-left/5000*100)))+'%';
+}
 function renderAgents(){
- const records=Object.entries(telemetry||{});
- $('#agentSummary').innerHTML='<div class="agent-summary"><strong>Central orchestrator</strong><span>'+records.filter(([,r])=>r.startedAt||r.finishedAt).length+' / 6 background tasks reporting</span><span>'+records.filter(([,r])=>r.state==='running').length+' running</span><span>'+records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length+' attention needed</span></div>';
+ const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=records.filter(([,r])=>r.state==='running').length,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
+ $('#agentSummary').innerHTML='<div class="agent-summary command-center"><div class="command-heading"><strong>Central orchestrator</strong><span class="connection '+(agentConnection==='online'?'connected':'')+'">'+escapeHTML(agentConnection)+'</span></div><div class="command-metrics"><div><b>'+reporting+' / 6</b><span>Reporting</span></div><div><b>'+running+'</b><span>Running</span></div><div><b>'+attention+'</b><span>Attention</span></div></div><div class="poll-caption"><span id="agentClock"></span><span>'+ (agentReceivedAt?'Last received '+time(agentReceivedAt):'Awaiting telemetry')+'</span></div><div class="poll-track"><i id="agentPollProgress"></i></div></div>';
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
  $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
  const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,3,5,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
- return '<button class="agent '+(state==='running'?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+('agent-state state-'+state.replace(/[^a-z-]/g,'-'))+'">'+escapeHTML(state)+'</span></span></button>';
+ const active=state==='running'&&agentConnection==='online',done=['checked','completed'].includes(state);
+ return '<button class="agent agent-live '+(active?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span class="agent-body"><b>'+name+' Agent</b><span class="agent-description">'+desc+'</span><span class="agent-state state-'+state.replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'+(key?'<span class="agent-work-track '+(active?'working':done?'done':'')+'"><i></i></span><span class="agent-receipt">'+(record?.finishedAt?'Last run '+escapeHTML(time(record.finishedAt)):'No completed run')+(Number.isFinite(record?.durationMs)?' · '+record.durationMs+' ms':'')+'</span>':'<span class="agent-receipt">'+(state==='not configured'?'Provider required':'Runs on request')+'</span>')+'</span></button>';
  }).join('');
+ updateAgentClock();
 }
 async function refreshAgents(){
  if(telemetryBusy||document.hidden||location.hash!=='#agents')return;
- telemetryBusy=true;
- try{const r=await fetch('/agent-health',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');telemetry=(await r.json()).tasks;}catch{telemetry=null;}finally{telemetryBusy=false;renderAgents();}
+ telemetryBusy=true;updateAgentClock();
+ try{const r=await fetch('/agent-health',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');const result=await r.json();if(!result.tasks||typeof result.tasks!=='object')throw Error('Invalid telemetry');telemetry=result.tasks;agentReceivedAt=Date.now();agentConnection='online';}catch{agentConnection='offline';}finally{telemetryBusy=false;nextAgentPoll=Date.now()+5000;renderAgents();}
 }
 function aiText(m){
  if(m.model==='venue-poisson-v1')return 'Venue-specific Poisson model using historical league scoring and recent form. Player availability is not included.';
@@ -199,4 +208,4 @@ $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all
 remember();render();refresh();
 setInterval(()=>{if(!document.hidden&&!$('dialog').open&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
-refreshAgents();setInterval(refreshAgents,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
+refreshAgents();setInterval(()=>{if(location.hash==='#agents'&&!document.hidden){updateAgentClock();if(Date.now()>=nextAgentPoll)refreshAgents()}},250);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
