@@ -25,9 +25,7 @@ function parseLive(payload,league){
  });
 }
 async function fetchLeague(league,id){
- const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
- const now=Date.now();
- const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard?dates=${day(now-86400000)}/${day(now+14*86400000)}&limit=200`;
+ const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard`;
  let attempt=0,delay=750;
  while(attempt<3){
   attempt++;
