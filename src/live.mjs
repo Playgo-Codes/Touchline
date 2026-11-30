@@ -64,7 +64,7 @@ export async function liveFeed(env,force=false){
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
    games,
-   providers:results.map(r=>({league:r.league,online:r.ok,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
+   providers:results.map(r=>({league:r.league,online:r.ok,consecutiveFailures:r.ok?0:(saved?.providers?.find(p=>p.league===r.league)?.consecutiveFailures||0)+1,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
   liveMemory=next;
   try{if(env?.LIVE_CACHE){await env.LIVE_CACHE.put('scoreboard',JSON.stringify(next),{expirationTtl:86400});next.persisted=true}}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
