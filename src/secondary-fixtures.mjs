@@ -17,5 +17,9 @@ export async function secondaryFixtures(env,now=Date.now(),fetcher=fetch){
  }catch{return null;}
 }
 export function annotateFixtures(matches,secondary,now=Date.now()){
- return matches.map(m=>m.status==='upcoming'?{...m,fixtureCorroboration:corroborateFixture(m,secondary,{now})}:m);
+ return matches.map(m=>{
+ if(m.status!=='upcoming')return m;
+ const fixtureCorroboration=corroborateFixture(m,secondary,{now});
+ return fixtureCorroboration.state==='conflict'?{...m,fixtureCorroboration,analysisPending:true,predictionReason:'Fixture sources disagree; forecast withheld',verification:{...m.verification,passed:false}}:{...m,fixtureCorroboration};
+ });
 }
