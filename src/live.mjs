@@ -1,3 +1,4 @@
+import {cleanTeamName} from './team-name.mjs';
 export const feedLeagues=[
  ['Premier League','eng.1'],['La Liga','esp.1'],['Bundesliga','ger.1'],['Serie A','ita.1'],
  ['Ligue 1','fra.1'],['Eredivisie','ned.1'],['Primeira Liga','por.1'],
@@ -11,7 +12,7 @@ export function parseLive(payload,league){
  return payload.events.flatMap(e=>{
   const c=e.competitions?.[0],t=c?.status?.type;
   const h=c?.competitors?.find(x=>x.homeAway==='home'),a=c?.competitors?.find(x=>x.homeAway==='away');
-  const home=h?.team?.displayName||h?.team?.shortDisplayName,away=a?.team?.displayName||a?.team?.shortDisplayName;
+  const home=cleanTeamName(h?.team?.displayName||h?.team?.shortDisplayName),away=cleanTeamName(a?.team?.displayName||a?.team?.shortDisplayName);
   if(!home||!away||!t||!Number.isFinite(Date.parse(e.date)))return [];
   let status='unknown';
   if(t.name==='STATUS_POSTPONED')status='postponed';
