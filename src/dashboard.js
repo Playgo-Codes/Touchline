@@ -163,10 +163,15 @@ function details(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='
   +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p></div>';
 }
 async function loadIntelligence(m,host){
+ if(host.dataset.busy==='true')return;
  if(!m?.providerId){host.textContent='Provider match identity unavailable.';return;}
+ host.dataset.busy='true';
  try{
  const r=await fetch('/match-intelligence?'+new URLSearchParams({league:m.league,event:m.providerId}),{signal:AbortSignal.timeout(10000)});
  const d=await r.json();if(!r.ok||d.error)throw Error('Provider data unavailable');
+ if(!host.isConnected)return;
+ const selected=host.querySelector('[data-intel-tab][aria-pressed=true]')?.dataset.intelTab||'events';
+ const opened=[...host.querySelectorAll('details.roster[open]')].map(x=>x.querySelector('summary')?.textContent);
  const esc=escapeHTML, label=s=>String(s).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,x=>x.toUpperCase());
  const stats=d.tactical?.statistics||[], home=stats.find(t=>t.team===m.home)||stats[0], away=stats.find(t=>t.team===m.away)||stats.find(t=>t!==home);
  const keys=[...new Set([...(home?.statistics||[]),...(away?.statistics||[])].map(s=>s.name))];
@@ -175,12 +180,15 @@ async function loadIntelligence(m,host){
  const roster=k=>(d[k]?.teams||[]).map(t=>'<details class="roster"><summary>'+esc(t.team)+' <span>'+t.players.length+' players</span></summary>'+t.players.map(p=>'<div class="player-row"><div><b>'+esc(p.name)+'</b><small>'+esc(p.position||'Position unavailable')+'</small></div><span>'+ (p.starter?'Starter':'Non-starter')+'</span>'+(k==='players'&&p.statistics?.length?'<div class="player-stats">'+p.statistics.map(s=>'<span>'+esc(label(s.name))+': '+esc(String(s.value))+'</span>').join('')+'</div>':'')+'</div>').join('')+'</details>').join('')||'<p class="match-note">Provider data unavailable</p>';
  const eventMinute=e=>{const m=String(e.clock||'').match(/^(\d+)(?:\+(\d+))?/);return m?Number(m[1])+Number(m[2]||0):Infinity};
  const events=[...(d.events?.items||[])].sort((a,b)=>eventMinute(a)-eventMinute(b));
- const eventHTML=events.length?'<div class="event-timeline">'+events.map(e=>{const type=String(e.type||'Event');const mark=/yellow/i.test(type)?'YC':/red/i.test(type)?'RC':/substitut/i.test(type)?'SUB':/goal/i.test(type)?'G':'•';return '<div class="event-row"><time>'+esc(e.clock||'—')+'</time><span class="event-mark" data-mark="'+mark+'">'+mark+'</span><div><b>'+esc(type)+'</b><small>'+esc(e.team||'')+'</small><p>'+esc(e.description)+'</p></div></div>'}).join('')+'</div>':'<p class="match-note">No match events reported by the provider yet.</p>';
+ const eventKey=e=>JSON.stringify([e.clock,e.type,e.team,e.description]);const prior=host.eventKeys;const nextKeys=new Set(events.map(eventKey));
+ const eventHTML=events.length?'<div class="event-timeline">'+events.map(e=>{const type=String(e.type||'Event');const mark=/yellow/i.test(type)?'YC':/red/i.test(type)?'RC':/substitut/i.test(type)?'SUB':/goal/i.test(type)?'G':'•';return '<div class="event-row'+(prior&&!prior.has(eventKey(e))?' new-event':'')+'"><time>'+esc(e.clock||'—')+'</time><span class="event-mark" data-mark="'+mark+'">'+mark+'</span><div><b>'+esc(type)+'</b><small>'+esc(e.team||'')+'</small><p>'+esc(e.description)+'</p></div></div>'}).join('')+'</div>':'<p class="match-note">No match events reported by the provider yet.</p>';
  const panels=[['events','Timeline',eventHTML],['stats','Match stats','<div class="formation-grid">'+(d.tactical?.formations||[]).map(t=>'<div><small>'+esc(t.team)+'</small><b>'+esc(t.formation)+'</b></div>').join('')+'</div>'+(keys.length?'<div class="stat-row stat-heading"><b>'+esc(home?.team||'Home')+'</b><span>Statistics</span><b>'+esc(away?.team||'Away')+'</b></div>'+statRows:'<p class="match-note">Match statistics unavailable</p>')],['lineups','Lineups',lineupSummary+roster('lineups')],['players','Players',roster('players')],['injuries','Injuries','<p class="match-note">'+esc(d.injuries?.reason||d.injuries?.state||'Unavailable')+'</p>']];
- host.innerHTML=(d.coverage?'<p class="match-note">'+esc(String(d.coverage.playersWithStatistics))+' players with statistics · '+esc(String(d.coverage.formationTeams))+' formations. Not used in forecast probabilities.</p>':'')+'<div class="match-tabs" role="group" aria-label="Match intelligence">'+panels.map(([id,title],i)=>'<button type="button" data-intel-tab="'+id+'" aria-pressed="'+(i===0)+'">'+title+'</button>').join('')+'</div>'+panels.map(([id,title,html],i)=>'<div class="intel-panel" data-intel-panel="'+id+'" '+(i?'hidden':'')+'>'+html+'</div>').join('');
+ host.eventKeys=nextKeys;
+ host.innerHTML='<p class="intel-update" role="status">Provider update: '+esc(d.checkedAt&&Number.isFinite(Date.parse(d.checkedAt))?dayLong(d.checkedAt)+' '+time(d.checkedAt):'Time unavailable')+'</p>'+(d.coverage?'<p class="match-note">'+esc(String(d.coverage.playersWithStatistics))+' players with statistics · '+esc(String(d.coverage.formationTeams))+' formations. Not used in forecast probabilities.</p>':'')+'<div class="match-tabs" role="group" aria-label="Match intelligence">'+panels.map(([id,title],i)=>'<button type="button" data-intel-tab="'+id+'" aria-pressed="'+(id===selected)+'">'+title+'</button>').join('')+'</div>'+panels.map(([id,title,html],i)=>'<div class="intel-panel" data-intel-panel="'+id+'" '+(id!==selected?'hidden':'')+'>'+html+'</div>').join('');
  host.querySelectorAll('[data-intel-tab]').forEach(b=>b.onclick=()=>{host.querySelectorAll('[data-intel-tab]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));host.querySelectorAll('[data-intel-panel]').forEach(p=>p.hidden=p.dataset.intelPanel!==b.dataset.intelTab)});
 
- }catch{host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}
+ for(const detail of host.querySelectorAll('details.roster'))if(opened.includes(detail.querySelector('summary')?.textContent))detail.open=true;
+ }catch{const status=host.querySelector('.intel-update');if(status)status.textContent='Refresh failed · showing last available intelligence';else host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}finally{host.dataset.busy='false';}
 }
 let activeMatchKey=null;
 function updateOpenMatch(){if(!$('dialog').open||!activeMatchKey)return;const header=$('#detail').querySelector('.match-centre');if(!header)return;const m=data.matches.find(x=>keyOf(x)===activeMatchKey);if(!m){const badge=header.querySelector('.status');if(badge){badge.className='status unknown';badge.textContent='Score update unavailable'}return}header.outerHTML=matchHeader(m);const forecast=$('#detail').querySelector('.prematch-content');if(forecast&&matchStatus(m)!=='upcoming')forecast.hidden=true;}
@@ -189,7 +197,7 @@ function openDetail(key){
  activeMatchKey=key;
  const m=data.matches.find(x=>keyOf(x)===key);
  $('#detail').innerHTML=m?details(m):'<p>This fixture is no longer upcoming.</p>';
- if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);}
+ if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.dataset.intelligence='true';host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);}
  if(!$('dialog').open)$('dialog').showModal();
 }
 async function analyse(key){
@@ -235,7 +243,7 @@ async function refresh(){
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('dialog').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;render()});
