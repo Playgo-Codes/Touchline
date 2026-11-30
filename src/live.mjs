@@ -39,13 +39,20 @@ async function fetchLeague(league,id){
   }
  }
 }
+export function feedFreshness(feed,now=Date.now()){
+ const age=now-Date.parse(feed.checkedAt||'');
+ if(!Number.isFinite(age)||age>150000)return {...feed,online:false,state:'stale',games:(feed.games||[]).map(g=>({...g,stale:true})),providers:(feed.providers||[]).map(p=>({...p,online:false,stale:true}))};
+ return feed;
+}
 export async function liveFeed(env,force=false){
  if(livePending)return livePending;
  livePending=(async()=>{
   let saved=liveMemory;
-  try{saved=(await env?.LIVE_CACHE?.get('scoreboard','json'))||saved}catch(error){console.error('Live feed KV read failed',error?.message||'Unknown error')}
-  if(!force&&saved&&Date.now()-Date.parse(saved.checkedAt||'')<55000)return saved;
-  const results=await Promise.all(feedLeagues.map(([league,id])=>fetchLeague(league,id)));
+  try{const persisted=await env?.LIVE_CACHE?.get('scoreboard','json');if(persisted&&(!saved||Date.parse(persisted.checkedAt)>Date.parse(saved.checkedAt)))saved=persisted}catch(error){console.error('Live feed KV read failed',error?.message||'Unknown error')}
+  if(!force&&saved)return feedFreshness(saved);
+  if(!force&&env?.LIVE_CACHE)return {online:false,state:'waiting',checkedAt:null,lastSuccess:null,games:[],providers:[]};
+  const results=[];
+  for(let i=0;i<feedLeagues.length;i+=5)results.push(...await Promise.all(feedLeagues.slice(i,i+5).map(([league,id])=>fetchLeague(league,id))));
   const success=results.filter(r=>r.ok);
   const games=results.flatMap(r=>r.ok?r.games.map(g=>({...g,stale:false})): (saved?.games||[]).filter(g=>g.league===r.league).map(g=>({...g,stale:true})));
   const now=new Date().toISOString();
@@ -56,7 +63,7 @@ export async function liveFeed(env,force=false){
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
    games,
-   providers:results.map(r=>({league:r.league,online:r.ok,lastError:r.error||null,matchCount:r.games.length}))
+   providers:results.map(r=>({league:r.league,online:r.ok,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
   liveMemory=next;
   try{await env?.LIVE_CACHE?.put('scoreboard',JSON.stringify(next),{expirationTtl:86400})}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
@@ -75,7 +82,7 @@ export function mergeLive(matches,feed){
   if(id)seen.add(id);
   const i=out.findIndex(m=>m.league===g.league&&((g.providerId&&m.providerId===g.providerId)||(norm(m.home)===norm(g.home)&&norm(m.away)===norm(g.away)&&Math.abs(Date.parse(m.kickoff)-Date.parse(g.kickoff))<48*3600000)));
   const game={...g};
-  if(game.stale&&game.status==='live')game.status='unknown';
+  if(game.stale&&(game.status==='live'||(game.status==='upcoming'&&Date.parse(game.kickoff)<=Date.now())))game.status='unknown';
   if(i<0)out.push({...game,analysisPending:true});
   else out[i]={...out[i],...game,home:out[i].home,away:out[i].away};
  }
