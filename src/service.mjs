@@ -62,19 +62,19 @@ function forecastList(games,table,stamp,scores=new Map()){
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
- constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.intelligencePending=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
+ constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
   if(path==='/intelligence'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
    const key='intelligence:'+league+':'+id,now=Date.now();
-   const cached=await this.agents.storage.get(key);
+   const cached=this.intelligenceCache.get(key);
    if(cached&&now-Date.parse(cached.checkedAt)<300000)return Response.json(cached);
    if(this.intelligencePending.has(key))return Response.json(await this.intelligencePending.get(key));
    if(now-this.intelligenceWindow>=60000){this.intelligenceWindow=now;this.intelligenceCount=0;}
    if(this.intelligenceCount>=5)return Response.json({error:'Intelligence request limit reached'},{status:429});
    this.intelligenceCount++;
-   const work=(async()=>{try{const data=await fetchIntelligence(league,id);await this.agents.storage.put(key,data);return data;}catch{return {league,eventId:id,checkedAt:new Date().toISOString(),error:'Match intelligence unavailable'};}})();
+   const work=(async()=>{try{const data=await fetchIntelligence(league,id);if(this.intelligenceCache.size>=100)this.intelligenceCache.delete(this.intelligenceCache.keys().next().value);this.intelligenceCache.set(key,data);return data;}catch{return {league,eventId:id,checkedAt:new Date().toISOString(),error:'Match intelligence unavailable'};}})();
    this.intelligencePending.set(key,work);try{return Response.json(await work);}finally{this.intelligencePending.delete(key);}
   }
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
