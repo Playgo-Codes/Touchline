@@ -2,6 +2,7 @@ import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {fetchIntelligence} from './match-intelligence.mjs';
+import {PredictionLedger} from './ledger.mjs';
 import {AgentRegistry} from './agents.mjs';
 import {liveFeed} from './live.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
@@ -62,7 +63,7 @@ function forecastList(games,table,stamp,scores=new Map()){
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
- constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
+ constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
   if(path==='/intelligence'&&request.method==='GET'){
@@ -77,13 +78,29 @@ export class SyncCoordinator {
    const work=(async()=>{try{const data=await fetchIntelligence(league,id);if(this.intelligenceCache.size>=100)this.intelligenceCache.delete(this.intelligenceCache.keys().next().value);this.intelligenceCache.set(key,data);return data;}catch{return {league,eventId:id,checkedAt:new Date().toISOString(),error:'Match intelligence unavailable'};}})();
    this.intelligencePending.set(key,work);try{return Response.json(await work);}finally{this.intelligencePending.delete(key);}
   }
+  if(path==='/ledger'&&request.method==='GET')return Response.json(this.ledger.report());
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
   if(path==='/cycle'&&request.method==='POST'){
    const env=this.env;
    const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);return r.json()})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',()=>syncArchive(env)]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
    const learning=await Promise.allSettled([this.agents.run('learning',()=>syncPerformance(env))]);
-   return Response.json({results:[...results,...learning].map(r=>r.status)});
+   let ledger={state:'waiting'};
+   if(!this.ledgerBusy){
+    this.ledgerBusy=true;
+    try{
+     const live=await liveFeed(env);
+     const settled=this.ledger.reconcile(live.games||[]);
+     let inserted=0;
+     if(Math.floor(Date.now()/60000)%15===0){
+      const fixtures=await fixtureFeed(env);
+      const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
+      inserted=this.ledger.record(rankPredictions(forecasts));
+     }
+     ledger={state:'checked',inserted,settled};
+    }catch(error){ledger={state:'failed'};console.error('Ledger cycle failed',error?.message);}finally{this.ledgerBusy=false;}
+   }
+   return Response.json({results:[...results,...learning].map(r=>r.status),ledger});
   }
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
@@ -118,6 +135,7 @@ export default {
     const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
     const r=await stub.fetch('https://internal/intelligence?'+new URLSearchParams({league,event:id}));return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
+   if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
