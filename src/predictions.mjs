@@ -35,7 +35,9 @@ export function attachForecast(match,history,now=Date.now()){
  const forecast={...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
  let shadow=null;try{shadow=challenger(history.matches,match.home,match.away,new Date(now).toISOString(),estimate)}catch{ /* Shadow failure must not suppress the champion. */ }
  const meetings=headToHead(history.matches,match.home,match.away,now);
- return {...forecast,consensus:consensus(forecast,shadow),verification:verifyForecast(forecast,now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
+ const agreement=consensus(forecast,shadow);
+ const confidenceGrade={grade:Math.min(...estimate.games)>=8&&agreement.state==='agreement'?'stronger-evidence':Math.min(...estimate.games)>=6?'moderate-evidence':'limited-evidence',scope:'Historical sample and model agreement, not calibrated probability of correctness',samples:estimate.games};
+ return {...forecast,confidenceGrade,consensus:agreement,verification:verifyForecast(forecast,now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
