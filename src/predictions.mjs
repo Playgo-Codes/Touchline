@@ -28,7 +28,7 @@ export async function syncHistory(env,now=new Date()){
 }
 export function attachForecast(match,history,now=Date.now(),archive=null){
  if(match.status!=='upcoming')return match;
- const pending=reason=>({...match,predictionReason:reason});
+ const pending=reason=>({...match,analysisPending:true,predictionReason:reason});
  if(match.stale||!Number.isFinite(Date.parse(match.kickoff))||Date.parse(match.kickoff)<=now)return pending('Fixture not fresh or kickoff passed');
  if(!Object.hasOwn(historicalLeagues,match.league))return pending('Historical competition not supported');
  if(!history||history.league!==match.league||!Array.isArray(history.matches))return pending('Historical cache unavailable');
