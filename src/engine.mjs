@@ -65,7 +65,7 @@ function totalProbability(H,A,maximumTotal){
 }
 export function predict(home,away,table){
  const [hp,hf,ha]=table[home],[ap,af,aa]=table[away];
- const useAI=Math.min(hp,ap)>=4 && aiModel.model.logLoss<aiModel.baseline.logLoss;
+ const useAI=false; // Learned candidate remains shadow-only pending independent prospective validation.
  const h=useAI?learnedGoals(hp,hf,ap,aa,true):(hf/hp+aa/ap)/2;
  const a=useAI?learnedGoals(ap,af,hp,ha,false):(af/ap+ha/hp)/2;
  const prob=rate=>{const v=[Math.exp(-rate)];for(let i=1;i<35;i++)v.push(v[i-1]*rate/i);return v};
