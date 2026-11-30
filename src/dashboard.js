@@ -2,6 +2,7 @@ const roles=[
  ['Fixtures','▦','Real match discovery'],['Market Data','▥','Football statistics collection'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Player performance and availability'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Confirmed and expected lineups'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Live Feed','◉','Live scores and final results'],['Learning','⌁','Prediction evaluation']
 ];
 const $=s=>document.querySelector(s);
+const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const format=(value,options)=>new Intl.DateTimeFormat('en-GB',{...options,timeZone:'Africa/Dar_es_Salaam'}).format(new Date(value));
 const day=t=>format(t,{day:'numeric',month:'short'}),dayLong=t=>format(t,{weekday:'short',day:'numeric',month:'short'}),time=t=>format(t,{hour:'2-digit',minute:'2-digit'})+' EAT';
 const pct=v=>Math.round(100*v)+'%';
@@ -27,18 +28,19 @@ function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.
 function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))baseline.set(keyOf(m),snap(m))}
 function valid(next){return Array.isArray(next.matches)&&next.matches.every(m=>typeof m.ai==='boolean'&&Array.isArray(m.goals)&&Array.isArray(m.probs)&&Array.isArray(m.outcomes)&&m.outcomes.length>=13)&&next.evaluation}
 function crest(name){
- const image=crestImages[name.toLowerCase().replaceAll(' ','-')];
+ const slug=name.toLowerCase().replaceAll(' ','-');
+ const image=Object.hasOwn(crestImages,slug)?crestImages[slug]:'';
  return image?'<img class="club-crest" alt="" width="26" height="29" src="'+image+'">':'';
 }
-function teamBlock(name){return '<div class="team">'+crest(name)+name+'</div>'}
+function teamBlock(name){return '<div class="team">'+crest(name)+escapeHTML(name)+'</div>'}
 function roundedProbs(probs){const total=probs.reduce((a,b)=>a+b,0);const raw=probs.map(x=>100*x/total),out=raw.map(Math.floor);const order=[0,1,2].sort((a,b)=>(raw[b]-out[b])-(raw[a]-out[a]));for(let i=0;i<100-out.reduce((a,b)=>a+b,0);){const missing=100-out.reduce((a,b)=>a+b,0);for(let j=0;j<missing;j++)out[order[j]]++;break}return out}
-function probabilityBar(m){const p=roundedProbs(m.probs),names=[m.home,'Draw',m.away];return '<div class="prob-labels">'+names.map((n,i)=>'<span>'+n+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
-function card(m){if(matchStatus(m)!=='upcoming'){return '<article class="card" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">Premier League</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><p>'+day(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):'Result not verified')+'</p></article>'}const i=data.matches.indexOf(m);return '<article class="card" data-match="'+i+'"><div class="row"><span class="comp">'+(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · '+time(m.kickoff)+'</span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+m.pick+'</span><strong>'+m.confidence+'</strong></div>'+probabilityBar(m)+'<div class="actions"><button class="analyse" data-analyse="'+keyOf(m)+'">Analyse</button></div></article>'}
+function probabilityBar(m){const p=roundedProbs(m.probs),names=[m.home,'Draw',m.away];return '<div class="prob-labels">'+names.map((n,i)=>'<span>'+escapeHTML(n)+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
+function card(m){if(matchStatus(m)!=='upcoming'){return '<article class="card" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><p>'+day(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):'Result not verified')+'</p></article>'}const i=data.matches.indexOf(m);return '<article class="card" data-match="'+i+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · '+time(m.kickoff)+'</span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span><strong>'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
 function visible(){const d=chosenDate();return data.matches.filter(m=>(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
 function fillTeams(){
  const select=$('#team'),names=teams();
- select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+n+'</option>').join('');
+ select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');
  team=names.includes(team)?team:'';
  select.value=team;
 }
@@ -56,7 +58,7 @@ function render(){
  $('#title').textContent={overview:'Match overview',fixtures:'Fixtures',agents:'Agent lineup'}[page];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  $('#feature').hidden=page!=='overview'||!first;$('#fixturesPanel').hidden=page==='agents';$('#agentsPanel').hidden=page!=='agents';
- $('#feature').innerHTML=first?'<div class="hero">'+pitch()+'<div class="kicker">▰ &nbsp; FEATURED FIXTURE</div><h2>'+crest(first.home)+first.home+' <em>vs</em><br>'+crest(first.away)+first.away+'</h2><p>Premier League &nbsp; / &nbsp; '+day(first.kickoff)+' · '+time(first.kickoff)+'</p><button data-match="'+data.matches.indexOf(first)+'">View match analysis</button></div>':'';
+ $('#feature').innerHTML=first?'<div class="hero">'+pitch()+'<div class="kicker">▰ &nbsp; FEATURED FIXTURE</div><h2>'+crest(first.home)+escapeHTML(first.home)+' <em>vs</em><br>'+crest(first.away)+escapeHTML(first.away)+'</h2><p>'+escapeHTML(first.league||'Premier League')+' &nbsp; / &nbsp; '+day(first.kickoff)+' · '+time(first.kickoff)+'</p><button data-match="'+data.matches.indexOf(first)+'">View match analysis</button></div>':'';
  fillTeams();
  $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===status)));$('#feed-note').textContent='Premier League · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
  $('#cards').innerHTML=fixtureList(page);
@@ -98,17 +100,17 @@ function changeHTML(ch){
  const rows=[['Home win',a.probs[0],b.probs[0]],['Draw',a.probs[1],b.probs[1]],['Away win',a.probs[2],b.probs[2]],['Over 2.5 goals',a.over25,b.over25]];
  const moved=rows.some(([,x,y])=>Math.round(100*x)!==Math.round(100*y))||a.pick!==b.pick;
  if(!moved)return '<p class="meta">No change since the previous analysis.</p>';
- const lean=a.pick!==b.pick?'<p>Lean changed from '+a.pick+' to '+b.pick+'.</p>':'';
+ const lean=a.pick!==b.pick?'<p>Lean changed from '+escapeHTML(a.pick)+' to '+escapeHTML(b.pick)+'.</p>':'';
  return '<h3>Changes since previous analysis</h3>'+lean+'<dl class="outcomes">'+rows.map(([k,x,y])=>{const d=Math.round(100*(y-x));return '<div><dt>'+k+'</dt><dd>'+pct(x)+' → '+pct(y)+(d?' ('+(d>0?'+':'')+d+' pts)':' (no change)')+'</dd></div>'}).join('')+'</dl>';
 }
-function details(m){if(matchStatus(m)!=='upcoming')return '<small>MATCH DETAILS</small><h2>'+crest(m.home)+m.home+' vs '+crest(m.away)+m.away+'</h2>'+statusBadge(m)+'<p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):'Result not verified')+'</p><p class="meta">No archived pre-match forecast available.</p>'; 
+function details(m){if(matchStatus(m)!=='upcoming')return '<small>MATCH DETAILS</small><h2>'+crest(m.home)+escapeHTML(m.home)+' vs '+crest(m.away)+escapeHTML(m.away)+'</h2>'+statusBadge(m)+'<p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):'Result not verified')+'</p><p class="meta">No archived pre-match forecast available.</p>';
  const key=keyOf(m),[ph,pd,pa]=m.probs;
  const rows=[...m.outcomes,['Over 2.5 goals',pct(m.over25)]];
- return '<small>MATCH ANALYSIS</small><h2>'+crest(m.home)+m.home+' vs '+crest(m.away)+m.away+'</h2><p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p>'
+ return '<small>MATCH ANALYSIS</small><h2>'+crest(m.home)+escapeHTML(m.home)+' vs '+crest(m.away)+escapeHTML(m.away)+'</h2><p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p>'
   +statusBadge(m)+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
-  +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'
-  +'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+key+'">Re-analyse</button></div>'
-  +'<details><summary>AI Agent</summary><p>'+aiText(m)+'</p></details><p class="meta"><a href="'+data.fixtureURL+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+data.statsURL+'">Forecast inputs</a> · '+day(data.statsDate)+'</p>';
+  +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'
+  +'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+escapeHTML(key)+'">Re-analyse</button></div>'
+  +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p>';
 }
 function openDetail(key){
  const m=data.matches.find(x=>keyOf(x)===key);
@@ -137,12 +139,12 @@ async function analyse(key){
 function feedText(){return data.feed?.online?'Score feed online · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
  if(i===13){
-  const providerRows=(data.feed?.providers||[]).map(p=>'<div class="outcomes"><dt>'+p.league+'</dt><dd>'+ (p.online?'Online · '+p.matchCount+' matches':'Offline · '+(p.lastError||'Unavailable'))+'</dd></div>').join('');
+  const providerRows=(data.feed?.providers||[]).map(p=>'<div class="outcomes"><dt>'+escapeHTML(p.league)+'</dt><dd>'+ (p.online?'Online · '+p.matchCount+' matches':'Offline · '+escapeHTML(p.lastError||'Unavailable'))+'</dd></div>').join('');
   $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>Live Feed Agent</h2><p>'+feedText()+'</p><dl class="outcomes">'+providerRows+'</dl><p class="meta">Last success: '+(data.feed?.lastSuccess?dayLong(data.feed.lastSuccess)+' '+time(data.feed.lastSuccess):'Not recorded')+'<br>Checked: '+(data.feed?.checkedAt?dayLong(data.feed.checkedAt)+' '+time(data.feed.checkedAt):'Not recorded')+'</p>';
   if(!$('dialog').open)$('dialog').showModal();return;
  }
  const scope=i===10?'Generated statistical outcome probabilities':i===11?'Synthesizes only verified model and fixture evidence':i===12?'Validates fixture, score and provider freshness':i===14?'Evaluates settled prediction snapshots':roles[i][2];
- $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+roles[i][0]+' Agent</h2><p class="meta">'+scope+'</p><p>Execution status: '+(i===0||i===10||i===11||i===12?'Waiting for scheduled task':'Not yet configured')+'</p>'+data.matches.filter(m=>matchStatus(m)==='upcoming').slice(0,3).map(m=>'<div class="report"><b>'+m.home+' vs '+m.away+'</b>'+report(m,Math.min(i,9))+'</div>').join('');
+ $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+roles[i][0]+' Agent</h2><p class="meta">'+scope+'</p><p>Execution status: '+(i===0||i===10||i===11||i===12?'Waiting for scheduled task':'Not yet configured')+'</p>'+data.matches.filter(m=>matchStatus(m)==='upcoming').slice(0,3).map(m=>'<div class="report"><b>'+escapeHTML(m.home)+' vs '+escapeHTML(m.away)+'</b>'+escapeHTML(report(m,Math.min(i,9)))+'</div>').join('');
  if(!$('dialog').open)$('dialog').showModal();
 }
 document.addEventListener('click',e=>{

@@ -12,12 +12,12 @@ function parseLive(payload,league){
   const home=h?.team?.displayName||h?.team?.shortDisplayName,away=a?.team?.displayName||a?.team?.shortDisplayName;
   if(!home||!away||!t||!Number.isFinite(Date.parse(e.date)))return [];
   let status='unknown';
-  if(t.completed||t.name==='STATUS_FINAL'||t.state==='post')status='finished';
-  else if(t.state==='in'||t.name?.startsWith('STATUS_')&&t.name.includes('HALF'))status='live';
-  else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
-  else if(t.name==='STATUS_POSTPONED')status='postponed';
+  if(t.name==='STATUS_POSTPONED')status='postponed';
   else if(t.name==='STATUS_CANCELED'||t.name==='STATUS_CANCELLED')status='cancelled';
   else if(t.name==='STATUS_SUSPENDED')status='suspended';
+  else if(t.completed||t.name==='STATUS_FINAL'||t.state==='post')status='finished';
+  else if(t.state==='in')status='live';
+  else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
   const scores=[h.score,a.score];
   const score=scores.every(x=>/^\d+$/.test(String(x)))&&['live','finished'].includes(status)?[Number(h.score),Number(a.score)]:undefined;
   const minute=t.detail?.match(/\d+/)?.[0]?Number(t.detail.match(/\d+/)[0]):undefined;
@@ -39,11 +39,11 @@ async function fetchLeague(league,id){
   }
  }
 }
-async function liveFeed(env,force=false){
+export async function liveFeed(env,force=false){
  if(livePending)return livePending;
  livePending=(async()=>{
   let saved=liveMemory;
-  try{saved=(await env?.LIVE_CACHE?.get('scoreboard','json'))||saved}catch{}
+  try{saved=(await env?.LIVE_CACHE?.get('scoreboard','json'))||saved}catch(error){console.error('Live feed KV read failed',error?.message||'Unknown error')}
   if(!force&&saved&&Date.now()-Date.parse(saved.checkedAt||'')<55000)return saved;
   const results=await Promise.all(feedLeagues.map(([league,id])=>fetchLeague(league,id)));
   const success=results.filter(r=>r.ok),games=success.flatMap(r=>r.games);
@@ -57,12 +57,12 @@ async function liveFeed(env,force=false){
    providers:results.map(r=>({league:r.league,online:r.ok,lastError:r.error||null,matchCount:r.games.length}))
   };
   liveMemory=next;
-  try{await env?.LIVE_CACHE?.put('scoreboard',JSON.stringify(next),{expirationTtl:86400})}catch{}
+  try{await env?.LIVE_CACHE?.put('scoreboard',JSON.stringify(next),{expirationTtl:86400})}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
   return next;
  })();
  try{return await livePending}finally{livePending=null}
 }
-function mergeLive(matches,feed){
+export function mergeLive(matches,feed){
  const map=new Map(matches.map(m=>[(m.league||'Premier League')+'|'+m.home+'|'+m.away,m]));
  for(const g of feed.games||[]){
   const key=(g.league||'')+'|'+g.home+'|'+g.away,m=map.get(key);

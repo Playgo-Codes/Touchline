@@ -1,45 +1,82 @@
+import {page,verifiedFixtures} from './generated.mjs';
+import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
+import {liveFeed,mergeLive} from './live.mjs';
+
 async function published(url,parse){
  const response=await fetch(url,{signal:AbortSignal.timeout(4500),headers:{'Accept':'text/html,text/csv,*/*'}});
- if(!response.ok)throw Error('Publisher unavailable');
+ if(!response.ok)throw Error('HTTP '+response.status);
  return parse(await response.text());
 }
 let lastRefresh=0;
+function safeEqual(a,b){
+ if(typeof a!=='string'||typeof b!=='string')return false;
+ const enc=new TextEncoder(),x=enc.encode(a),y=enc.encode(b),limit=256;
+ let diff=((x.length>limit||y.length>limit)?1:0)|(x.length^y.length);
+ for(let i=0;i<limit;i++)diff|=(x[i]||0)^(y[i]||0);
+ return diff===0;
+}
+function authorised(request,env){if(!env?.WORKER_SYNC_SECRET)return 'disabled';const auth=request.headers.get('Authorization')||'';const token=/^Bearer\s+([^\s]+)$/i.exec(auth)?.[1]||'';return safeEqual(token,env.WORKER_SYNC_SECRET)?'ok':'denied';}
 async function schedule(request,env){
+ const refresh=new URL(request.url).searchParams.get('refresh')==='1';
+ if(refresh){
+  const state=authorised(request,env);
+  if(state==='disabled')return new Response('Sync disabled',{status:503});
+  if(state==='denied')return new Response('Unauthorized',{status:401});
+  if(Date.now()-lastRefresh<60000)return new Response('Refresh rate limited',{status:429});
+  lastRefresh=Date.now();
+ }
  const cache=globalThis.caches?.default;
  const key=new Request(new URL('/schedule?model=learned-v2',request.url));
  const now=new Date(),stamp=now.toISOString();
  // Re-analysis: bypass the cache, but at most once a minute so the publishers are not hammered.
- const forced=new URL(request.url).searchParams.get('refresh')==='1'&&Date.now()-lastRefresh>60000;
- if(forced)lastRefresh=Date.now();
+ const forced=refresh;
  const feed=await liveFeed(env);
- const saved=forced?null:await cache?.match(key).catch(()=>null);if(saved){const p=await saved.json();return Response.json({...p,matches:mergeLive(p.matches,feed),feed},{headers:{"Cache-Control":"no-store"}})}
+ const saved=forced?null:await cache?.match(key).catch(error=>{console.warn('Schedule cache read failed',error?.message||'Unknown error');return null});if(saved){const p=await saved.json();return Response.json({...p,matches:mergeLive(p.matches,feed),feed},{headers:{"Cache-Control":"no-store"}})}
  const [scheduleResult,statsResult]=await Promise.allSettled([
   published(fixtureURL,html=>{const list=parseSchedule(html);if(list.length<250)throw Error('Incomplete fixture page');return list}),
   published(statsURL,csv=>({table:resultsTable(csv),scores:resultScores(csv)}))
  ]);
  const fresh=scheduleResult.status==='fulfilled',statsFresh=statsResult.status==='fulfilled';
+ if(!fresh)console.error('Fixture source refresh failed',scheduleResult.reason?.message||'Unknown error');
+ if(!statsFresh)console.error('Statistics source refresh failed',statsResult.reason?.message||'Unknown error');
  const games=fresh?scheduleResult.value:verifiedFixtures,table=statsFresh?statsResult.value.table:initialTable;
  const matches=forecastList(games,table,stamp,statsFresh?statsResult.value.scores:new Map());
  const payload={matches,analysedAt:stamp,fixtureDate:fresh?stamp:snapshotDate,statsDate:statsFresh?stamp:snapshotDate,fixtureURL,statsURL:statsFresh?statsURL:tableURL,fresh,evaluation:evaluation()};
  const result=Response.json(payload,{headers:{'Cache-Control':'public, max-age='+(fresh&&statsFresh?1800:300)}});
- await cache?.put(key,result.clone()).catch(()=>{});return Response.json({...payload,matches:mergeLive(matches,feed),feed},{headers:{"Cache-Control":"no-store"}});
+ await cache?.put(key,result.clone()).catch(error=>console.warn('Schedule cache write failed',error?.message||'Unknown error'));return Response.json({...payload,matches:mergeLive(matches,feed),feed},{headers:{"Cache-Control":"no-store"}});
 }
 function forecastList(games,table,stamp,scores=new Map()){
- return games.map(game=>{const score=scores.get(game.home+"|"+game.away);return {...game,league:"Premier League",status:score?"finished":game.kickoff>stamp?"upcoming":"unknown",score,...predict(game.home,game.away,table)}});
+ return games.map(game=>{
+  const score=scores.get(game.home+"|"+game.away);
+  const providerStatus=['live','finished','upcoming','postponed','cancelled','suspended'].includes(game.status)?game.status:null;
+  const status=score?'finished':providerStatus||(game.kickoff>stamp?'upcoming':'unknown');
+  return {...game,league:game.league||'Premier League',status,score,...predict(game.home,game.away,table)};
+ });
 }
-export default {async scheduled(event,env,ctx){ctx.waitUntil(liveFeed(env,true));},async fetch(request,env){
- const path=new URL(request.url).pathname;
- if(path==='/health'){
-  const feed=await liveFeed(env);
-  return Response.json({worker:'Touchline live-score worker',heartbeat:new Date().toISOString(),feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
+export default {
+ async scheduled(event,env,ctx){
+  ctx.waitUntil(liveFeed(env,true).catch(error=>console.error('Scheduled feed update failed',error?.message||'unknown error')));
+ },
+ async fetch(request,env){
+  try{
+   const path=new URL(request.url).pathname;
+   if(path==='/health'){
+    const feed=await liveFeed(env);
+    return Response.json({worker:'Touchline live-score worker',heartbeat:new Date().toISOString(),feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
+   }
+   if(path==='/sync'){
+    const state=authorised(request,env);
+    if(state==='disabled')return new Response('Sync disabled',{status:503});
+    if(state==='denied')return new Response('Unauthorized',{status:401});
+    return Response.json({heartbeat:new Date().toISOString(),feed:await liveFeed(env,true)},{headers:{'Cache-Control':'no-store'}});
+   }
+   if(path==='/schedule')return await schedule(request,env);
+   if(path!=='/')return new Response('Not found',{status:404});
+   const data={matches:forecastList(verifiedFixtures,initialTable,new Date().toISOString()),analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
+   return new Response(page.replace('__SCHEDULE__',()=>JSON.stringify(data).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
+  }catch(error){
+   console.error('Touchline request failed',error?.message||'unknown error');
+   return Response.json({error:'Internal server error'},{status:500,headers:{'Cache-Control':'no-store'}});
+  }
  }
- if(path==='/sync'){
-  const secret=new URL(request.url).searchParams.get('token');
-  if(env?.WORKER_SYNC_SECRET&&secret!==env.WORKER_SYNC_SECRET)return new Response('Unauthorized',{status:401});
-  return Response.json({heartbeat:new Date().toISOString(),feed:await liveFeed(env,true)},{headers:{'Cache-Control':'no-store'}});
- }
- if(path==='/schedule')return schedule(request,env);
- if(path!=='/')return new Response('Not found',{status:404});
- const data={matches:forecastList(verifiedFixtures,initialTable,new Date().toISOString()),analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
- return new Response(page.replace('__SCHEDULE__',()=>JSON.stringify(data)),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
-}};
+};

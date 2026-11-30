@@ -1,8 +1,10 @@
-const fixtureURL='https://www.premierleague.com/en/news/4675097/all-380-fixtures-for-2026-27';
-const statsURL='https://www.football-data.co.uk/mmz4281/2627/E0.csv';
-const tableURL='https://www.premierleaguefixtures.net/';
-const snapshotDate='2026-11-29T19:00:00Z';
-const initialTable={
+import {aiModel} from './generated.mjs';
+
+export const fixtureURL='https://www.premierleague.com/en/news/4675097/all-380-fixtures-for-2026-27';
+export const statsURL='https://www.football-data.co.uk/mmz4281/2627/E0.csv';
+export const tableURL='https://www.premierleaguefixtures.net/';
+export const snapshotDate='2026-11-29T19:00:00Z';
+export const initialTable={
  'Arsenal':[11,17,7],'Brighton':[12,26,10],'Manchester City':[11,22,14],'Liverpool':[12,19,11],
  'Bournemouth':[12,20,15],'Brentford':[12,24,11],'Leeds United':[12,17,9],'Tottenham':[12,14,11],
  'Hull City':[12,16,13],'Everton':[12,13,15],'Chelsea':[12,22,23],'Newcastle United':[12,16,18],
@@ -12,7 +14,7 @@ const initialTable={
 const aliases={'Spurs':'Tottenham','Tottenham Hotspur':'Tottenham','Man Utd':'Manchester United','Man United':'Manchester United','Man City':'Manchester City','Newcastle':'Newcastle United','Leeds':'Leeds United','Hull':'Hull City','Ipswich':'Ipswich Town','Coventry':'Coventry City','AFC Bournemouth':'Bournemouth','Brighton & Hove Albion':'Brighton',"Nott'm Forest":'Nottingham Forest'};
 function club(name){const n=aliases[name]||name;return Object.hasOwn(initialTable,n)?n:null}
 const months='January February March April May June July August September October November December'.split(' ');
-function parseSchedule(html){
+export function parseSchedule(html){
  const lines=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<br\b[^>]*>|<\/(?:p|li|h[1-6]|div)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/g,'&').replace(/&apos;|&#0?39;|&#x27;|’/gi,"'").split('\n');
  let date=null;const matches=new Map();
  for(const raw of lines){
@@ -32,13 +34,13 @@ function parseSchedule(html){
  }
  return [...matches.values()].sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
 }
-function resultsTable(csv){
+export function resultsTable(csv){
  const [head,...rows]=csv.trim().replace(/^\uFEFF/,'').split(/\r?\n/);
  const cols=['HomeTeam','AwayTeam','FTHG','FTAG'].map(key=>head.split(',').indexOf(key));if(cols.includes(-1))throw Error('Missing columns');
  const table={};
  for(const row of rows){const values=row.split(',');const [h,a,x,y]=cols.map(i=>values[i]);const home=club(h),away=club(a);if(!home||!away||!/^\d+$/.test(x)||!/^\d+$/.test(y))continue;
  for(const [team,gf,ga] of [[home,x,y],[away,y,x]]){const t=table[team]??=[0,0,0];t[0]++;t[1]+=Number(gf);t[2]+=Number(ga)}}
- if(Object.keys(initialTable).some(team=>!table[team]||table[team][0]<initialTable[team][0]))throw Error('Incomplete season results');
+ if(Object.keys(initialTable).some(team=>!table[team]||table[team][0]===0))throw Error('Missing season results for one or more teams');
  return table;
 }
 function learnedGoals(played, scored, opponentPlayed, conceded, home) {
@@ -47,7 +49,7 @@ function learnedGoals(played, scored, opponentPlayed, conceded, home) {
   + attack * Math.log((scored + 7) / (played + 5))
   + defence * Math.log((conceded + 7) / (opponentPlayed + 5)));
 }
-function evaluation(){const e=aiModel;return {tested:e.tested,train:e.train,model:e.model,baseline:e.baseline}}
+export function evaluation(){const e=aiModel;return {tested:e.tested,train:e.train,model:e.model,baseline:e.baseline}}
 function roundedOutcomeProbs(probs){
  const raw=probs.map(v=>100*v);
  const values=raw.map(Math.floor);
@@ -61,7 +63,7 @@ function totalProbability(H,A,maximumTotal){
  H.forEach((h,i)=>A.forEach((a,j)=>{if(i+j<=maximumTotal)result+=h*a}));
  return result;
 }
-function predict(home,away,table){
+export function predict(home,away,table){
  const [hp,hf,ha]=table[home],[ap,af,aa]=table[away];
  const useAI=Math.min(hp,ap)>=4 && aiModel.model.logLoss<aiModel.baseline.logLoss;
  const h=useAI?learnedGoals(hp,hf,ap,aa,true):(hf/hp+aa/ap)/2;
@@ -102,4 +104,4 @@ function predict(home,away,table){
   goals:[h.toFixed(2),a.toFixed(2)],games:[hp,ap],probs:[p[0],p[1],p[2]],over25,btts,over15,over35,exactScore:exact[0]+'-'+exact[1]};
 }
 
-function resultScores(csv){const [head,...rows]=csv.trim().replace(/^\uFEFF/,'').split(/\r?\n/);const cols=['HomeTeam','AwayTeam','FTHG','FTAG'].map(k=>head.split(',').indexOf(k));const scores=new Map();if(cols.includes(-1))return scores;for(const row of rows){const v=row.split(',');const [h,a,x,y]=cols.map(i=>v[i]);const home=club(h),away=club(a);if(home&&away&&/^\d+$/.test(x)&&/^\d+$/.test(y))scores.set(home+'|'+away,[Number(x),Number(y)])}return scores}
+export function resultScores(csv){const [head,...rows]=csv.trim().replace(/^\uFEFF/,'').split(/\r?\n/);const cols=['HomeTeam','AwayTeam','FTHG','FTAG'].map(k=>head.split(',').indexOf(k));const scores=new Map();if(cols.includes(-1))return scores;for(const row of rows){const v=row.split(',');const [h,a,x,y]=cols.map(i=>v[i]);const home=club(h),away=club(a);if(home&&away&&/^\d+$/.test(x)&&/^\d+$/.test(y))scores.set(home+'|'+away,[Number(x),Number(y)])}return scores}

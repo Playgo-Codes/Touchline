@@ -4,15 +4,12 @@ Touchline is a Cloudflare Worker application that preserves the existing Match o
 ## Development
 
 ```powershell
+npm install
 node src/build.mjs
 npx wrangler dev
 ```
 
-The repository has no Node package manifest and uses standard Node.js plus Cloudflare Workers APIs. Install Wrangler only if needed:
-
-```powershell
-npm install --save-dev wrangler
-```
+The build uses esbuild and Wrangler from the existing package manifest. `src/build.mjs` generates ignored `src/generated.mjs` and bundles `dist/server/index.js`.
 
 ## Data providers
 
@@ -38,9 +35,10 @@ The fixture, statistics and prediction data are limited to the existing verified
 - `/` — application
 - `/schedule` — schedule and prediction payload
 - `/health` — worker heartbeat and provider health
-- `/sync?token=...` — authenticated forced live-feed refresh
+- `/sync` — authenticated forced live-feed refresh; send `Authorization: Bearer <WORKER_SYNC_SECRET>`
+- `/schedule?refresh=1` — authenticated fixture/statistics refresh with the same Authorization header
 
-Set `WORKER_SYNC_SECRET` and call the sync endpoint with the same secret. Do not expose provider or AI secrets in frontend code.
+Both synchronization routes fail closed when `WORKER_SYNC_SECRET` is missing. `.dev.vars` may be used for local Wrangler secrets; `.env.example` contains placeholders only. Do not expose provider or AI secrets in frontend code.
 
 ## Cloudflare deployment
 
@@ -48,13 +46,13 @@ Set `WORKER_SYNC_SECRET` and call the sync endpoint with the same secret. Do not
 npx wrangler kv namespace create LIVE_CACHE
 ```
 
-Add the returned namespace ID to `wrangler.toml`, then deploy:
+The configured production namespace ID is in `wrangler.toml`. Confirm it belongs to the intended Cloudflare account. Then validate configuration without deploying:
 
 ```powershell
-npx wrangler deploy
+npx wrangler deploy --dry-run --outdir dist/check
 ```
 
-The Worker cron is configured every minute. Live provider calls use a 55-second cache window, retries and exponential backoff. KV caches the last successful provider response for 24 hours. A browser is not required.
+The Worker cron is configured every minute. Live provider calls use a 55-second KV cache window, request timeouts, three attempts and exponential backoff. KV caches the last successful provider response for 24 hours. A browser is not required.
 
 For Cloudflare secrets:
 
@@ -67,8 +65,9 @@ npx wrangler secret put OPENAI_API_KEY
 
 ## Remaining production work
 
-- Add the real KV namespace ID in `wrangler.toml`.
 - Add authorized Cloudflare deployment credentials.
 - Configure external provider credentials if a paid, documented fallback is later approved.
 - Verify historical and live multi-league coverage with real season data.
 - Replace the bundled Premier League snapshot with durable provider ingestion when an authorized persistent database is configured.
+
+Do not run `npx wrangler deploy` until deployment has been explicitly approved.
