@@ -68,7 +68,7 @@ export class SyncCoordinator {
   if(path==='/analytics'&&request.method==='GET')return Response.json(this.ledger.analytics());
   if(path==='/xlsx'||path==='/pdf'){const report=this.ledger.report();return new Response(path==='/xlsx'?ledgerXLSX(report.rows):ledgerPDF(report),{headers:{'Content-Type':path==='/xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf','Content-Disposition':'attachment; filename=touchline-predictions.'+path.slice(1),'Cache-Control':'no-store'}});}
   if(path==='/export'&&request.method==='GET')return new Response(ledgerCSV(this.ledger.report().rows),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename=touchline-recent-predictions.csv'}});
-  if(path==='/ledger'&&request.method==='GET')return Response.json({...this.ledger.report(),recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint-v2')||null});
+  if(path==='/ledger'&&request.method==='GET'){let report;try{report=this.ledger.reportPage(new URL(request.url).searchParams)}catch(e){if(e instanceof RangeError)return Response.json({error:e.message},{status:400});throw e}return Response.json({...report,recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint-v2')||null});}
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
   if(path==='/cycle'&&request.method==='POST'){
    const env=this.env;
@@ -177,7 +177,7 @@ export default {
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
-   if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
