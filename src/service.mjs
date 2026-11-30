@@ -1,7 +1,7 @@
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {liveFeed,mergeLive} from './live.mjs';
-import {syncHistory,enrichForecasts} from './predictions.mjs';
+import {syncHistory,enrichForecasts,historyHealth} from './predictions.mjs';
 
 async function published(url,parse){
  const response=await fetch(url,{signal:AbortSignal.timeout(4500),headers:{'Accept':'text/html,text/csv,*/*'}});
@@ -84,6 +84,7 @@ export default {
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(path==='/history-health')return Response.json({leagues:await historyHealth(env)},{headers:{'Cache-Control':'no-store'}});
    if(path==='/health'){
     const feed=await liveFeed(env);
     const heartbeat=(await env?.LIVE_CACHE?.get('cron-heartbeat','json').catch(()=>null))?.completedAt||null;
