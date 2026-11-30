@@ -1,9 +1,10 @@
+import {holdoutPolicy,holdoutReport} from './holdout.mjs';
 import {corroborateResult} from './secondary-verification.mjs';
 import {validShadow} from './model-comparison.mjs';
 import {summarize} from './ledger-analytics.mjs';
 export function snapshot(m,now=Date.now()){
  if(!m.verification?.passed||m.stale||m.status!=='upcoming'||!/^\d{1,20}$/.test(String(m.providerId||''))||!(Date.parse(m.kickoff)>now)||!Array.isArray(m.probs)||m.probs.length!==3||!m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(m.probs.reduce((a,b)=>a+b,0)-1)>1e-6)return null;
- return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),recordingScope:m.recordingScope||'legacy-top15',model:m.model,probs:m.probs,recommendation:m.recommendation,games:m.games,historyDate:m.historyDate,evidenceScore:m.evidenceScore||null,teamStrength:m.teamStrength||null,ensembleShadow:m.ensembleShadow?.model==='ensemble-shadow-v1'&&validShadow({...m.ensembleShadow,model:'venue-form-challenger-v1'})?m.ensembleShadow:null,h2hShadow:m.h2hShadow?.model==='h2h-shadow-v1'&&m.h2hShadow?.mode==='shadow'&&Array.isArray(m.h2hShadow.probs)&&m.h2hShadow.probs.length===3&&m.h2hShadow.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(m.h2hShadow.probs.reduce((a,b)=>a+b,0)-1)<1e-6?m.h2hShadow:null,challenger:validShadow(m.challenger)?m.challenger:null};
+ return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),holdoutId:now>=Date.parse(holdoutPolicy.start)&&Date.parse(m.kickoff)<Date.parse(holdoutPolicy.end)?holdoutPolicy.id:null,recordingScope:m.recordingScope||'legacy-top15',model:m.model,probs:m.probs,recommendation:m.recommendation,games:m.games,historyDate:m.historyDate,evidenceScore:m.evidenceScore||null,teamStrength:m.teamStrength||null,ensembleShadow:m.ensembleShadow?.model==='ensemble-shadow-v1'&&validShadow({...m.ensembleShadow,model:'venue-form-challenger-v1'})?m.ensembleShadow:null,h2hShadow:m.h2hShadow?.model==='h2h-shadow-v1'&&m.h2hShadow?.mode==='shadow'&&Array.isArray(m.h2hShadow.probs)&&m.h2hShadow.probs.length===3&&m.h2hShadow.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(m.h2hShadow.probs.reduce((a,b)=>a+b,0)-1)<1e-6?m.h2hShadow:null,challenger:validShadow(m.challenger)?m.challenger:null};
 }
 export function settle(p,m,now=Date.now()){
  if(m.stale||(m.provider==='ESPN'&&m.regulationFinal!==true)||m.status!=='finished'||p.league!==m.league||p.providerId!==String(m.providerId)||p.home!==m.home||p.away!==m.away||p.kickoff!==m.kickoff||!(Date.parse(p.kickoff)<now)||!Array.isArray(m.score)||m.score.length!==2||!m.score.every(n=>Number.isInteger(n)&&n>=0))return null;
@@ -25,6 +26,7 @@ export class PredictionLedger{
  this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result=?',JSON.stringify({...r,secondary}),row.id,row.result);counts.checked++;counts[secondary.state]++;
  }return counts;
  }
+ holdout(){const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.holdoutId')=? ORDER BY kickoff ASC",holdoutPolicy.id).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null}));return holdoutReport(rows);}
  analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
  reportPage(q,now=Date.now()){
  const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
