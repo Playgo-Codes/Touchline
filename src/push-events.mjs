@@ -20,7 +20,9 @@ export async function dispatchEvents(sql,storage,env,feed,now=Date.now()){
  if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)return {state:'unconfigured'};
  sql.exec('CREATE TABLE IF NOT EXISTS push_devices (id TEXT PRIMARY KEY, endpoint TEXT UNIQUE NOT NULL, payload TEXT NOT NULL, updated INTEGER NOT NULL)');
  sql.exec('CREATE TABLE IF NOT EXISTS push_queue (id TEXT PRIMARY KEY, device TEXT NOT NULL, event TEXT NOT NULL, created INTEGER NOT NULL)');
+ sql.exec('CREATE TABLE IF NOT EXISTS push_retry (id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, due INTEGER NOT NULL)');
  sql.exec('DELETE FROM push_queue WHERE created<?',now-300000);
+ sql.exec('DELETE FROM push_retry WHERE id NOT IN (SELECT id FROM push_queue)');
  const devices=[...sql.exec('SELECT id,payload FROM push_devices LIMIT 200')];
  if(!devices.length)return {state:'no-devices'};
  if(feed.online&&Array.isArray(feed.games)){
@@ -36,8 +38,8 @@ export async function dispatchEvents(sql,storage,env,feed,now=Date.now()){
  await storage.put('push-match-state-v1',next);
  }
  let accepted=0,failed=0,expired=0;
- const rows=[...sql.exec('SELECT q.id,q.device,q.event,d.payload FROM push_queue q JOIN push_devices d ON d.id=q.device ORDER BY q.created,q.id LIMIT 5')];
- await Promise.all(rows.map(async r=>{try{const e=JSON.parse(r.event),p=JSON.parse(r.payload),teams=p.teams.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);if(!p.types.includes(e.type)||(teams.length&&!teams.includes(e.home.toLowerCase())&&!teams.includes(e.away.toLowerCase())))return;const result=await sendPush(p.subscription,{title:e.title,body:e.body,tag:e.tag},env);if(result.accepted)accepted++;else if(result.expired){expired++;sql.exec('DELETE FROM push_devices WHERE id=?',r.device)}else failed++}catch{failed++}finally{sql.exec('DELETE FROM push_queue WHERE id=?',r.id)}}));
+ const rows=[...sql.exec('SELECT q.id,q.device,q.event,d.payload,COALESCE(r.attempts,0) AS attempts FROM push_queue q JOIN push_devices d ON d.id=q.device LEFT JOIN push_retry r ON r.id=q.id WHERE COALESCE(r.due,0)<=? ORDER BY q.created,q.id LIMIT 5',now)];
+ await Promise.all(rows.map(async r=>{let retry=false;try{const e=JSON.parse(r.event),p=JSON.parse(r.payload),teams=p.teams.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);if(!p.types.includes(e.type)||(teams.length&&!teams.includes(e.home.toLowerCase())&&!teams.includes(e.away.toLowerCase())))return;const result=await sendPush(p.subscription,{title:e.title,body:e.body,tag:e.tag},env);if(result.accepted)accepted++;else if(result.expired){expired++;sql.exec('DELETE FROM push_devices WHERE id=?',r.device)}else {failed++;retry=result.status===429||result.status>=500}}catch{failed++;retry=true}finally{if(retry&&r.attempts<2){sql.exec('INSERT OR REPLACE INTO push_retry VALUES (?,?,?)',r.id,r.attempts+1,now+60000*(r.attempts+1))}else{sql.exec('DELETE FROM push_queue WHERE id=?',r.id);sql.exec('DELETE FROM push_retry WHERE id=?',r.id)}}}));
  sql.exec('DELETE FROM push_queue WHERE device NOT IN (SELECT id FROM push_devices)');
  return {state:'checked',devices:devices.length,accepted,failed,expired,queued:[...sql.exec('SELECT COUNT(*) AS n FROM push_queue')][0].n};
 }
