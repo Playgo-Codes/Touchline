@@ -27,8 +27,8 @@ export async function fetchCompetitionHistory(league,start,end,{fetcher=fetch,no
 
 const day=86400000;
 export async function syncExpandedHistory(env,now=Date.now()){
- const slot=Math.floor(now/60000);if(slot%5!==0)return {state:'waiting'};
- const league=expandedHistory[Math.floor(slot/5)%expandedHistory.length],key='expanded-history:'+league;
+ const slot=Math.floor(now/60000);if(slot%30!==0)return {state:'waiting'};
+ const league=expandedHistory[Math.floor(slot/30)%expandedHistory.length],key='expanded-history:'+league;
  const old=await env.LIVE_CACHE.get(key,'json');
  if(old&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached'};
  const today=new Date(now).toISOString().slice(0,10);
