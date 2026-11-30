@@ -87,7 +87,11 @@ export function mergeLive(matches,feed){
   const game={...g};
   if(game.stale&&(game.status==='live'||(game.status==='upcoming'&&Date.parse(game.kickoff)<=Date.now())))game.status='unknown';
   if(i<0)out.push({...game,analysisPending:true});
-  else out[i]={...out[i],...game,home:out[i].home,away:out[i].away};
+  else {
+   const previous=out[i];
+   const changed=previous.model&&(previous.providerId!==game.providerId||previous.kickoff!==game.kickoff||norm(previous.home)!==norm(game.home)||norm(previous.away)!==norm(game.away));
+   out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
+  }
  }
  return out.map(m=>m.status==='live'?m:{...m,minute:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
 }
