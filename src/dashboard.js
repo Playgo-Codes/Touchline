@@ -25,7 +25,7 @@ function statusBadge(m){
 function chosenDate(){return shortcut==='today'?dateKey(Date.now()):shortcut==='tomorrow'?dateKey(Date.now()+86400000):date}
 const baseline=new Map(); // match key -> probabilities as last shown or analysed
 const changes=new Map();  // match key -> {before, after} from the latest analysis
-let notice='', syncing=false;
+let notice='', syncing=false, nextRefresh=Date.now()+60000;
 const scoreChanges=new Set();
 function acceptSchedule(next){scoreChanges.clear();const old=new Map(data.matches.map(m=>[keyOf(m),m]));for(const m of next.matches){const prior=old.get(keyOf(m));if(prior?.score&&m.score&&prior.score.join(':')!==m.score.join(':'))scoreChanges.add(keyOf(m));}data=next;remember();}
 function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.confidence}}
@@ -142,7 +142,7 @@ async function analyse(key){
  }
  openDetail(key);
 }
-function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='stale')return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
+function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
  if(i===13){
   const providerRows=(data.feed?.providers||[]).map(p=>'<div class="outcomes"><dt>'+escapeHTML(p.league)+'</dt><dd>'+ (p.online?'Online · '+p.matchCount+' matches':(p.stale?'Stale':'Offline')+' · '+escapeHTML(p.lastError||'Unavailable'))+'</dd></div>').join('');
@@ -163,16 +163,16 @@ document.addEventListener('click',e=>{
  if(ag)agentDetail(Number(ag.dataset.agent));
 });
 async function refresh(){
- if(syncing)return;syncing=true;render();
+ if(syncing)return;syncing=true;nextRefresh=Date.now()+60000;render();
  try{const response=await fetch('/schedule',{signal:AbortSignal.timeout(30000)});if(!response.ok)throw Error('Schedule unavailable');
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch{data.feed={...data.feed,online:false};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=render;
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;render()});
 $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 remember();render();refresh();
-setInterval(()=>{if(!document.hidden&&!$('dialog').open)refresh()},60000);
+setInterval(()=>{if(!document.hidden&&!$('dialog').open&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
