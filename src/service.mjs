@@ -1,7 +1,7 @@
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
-import {runAgent,agentStatus} from './agents.mjs';
+import {AgentRegistry} from './agents.mjs';
 import {liveFeed} from './live.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
 import {rankPredictions} from './ranking.mjs';
@@ -61,8 +61,17 @@ function forecastList(games,table,stamp,scores=new Map()){
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
- constructor(ctx,env){this.env=env;this.pending=null;}
+ constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);}
  async fetch(request){
+  const path=new URL(request.url).pathname;
+  if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
+  if(path==='/cycle'&&request.method==='POST'){
+   const env=this.env;
+   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);return r.json()})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',()=>syncArchive(env)]];
+   const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
+   const learning=await Promise.allSettled([this.agents.run('learning',()=>syncPerformance(env))]);
+   return Response.json({results:[...results,...learning].map(r=>r.status)});
+  }
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
   this.pending=(async()=>{
@@ -83,16 +92,13 @@ async function coordinatedSync(env){
 }
 export default {
  async scheduled(event,env,ctx){
-  ctx.waitUntil(runAgent(env,'live',()=>coordinatedSync(env)).catch(error=>console.error('Live task failed',error?.message)));
-  ctx.waitUntil(runAgent(env,'learning',()=>syncPerformance(env)).catch(error=>console.error('Performance sync failed',error?.message)));
-  ctx.waitUntil(runAgent(env,'fixtures',()=>syncFixtures(env)).catch(error=>console.error('Fixture sync failed',error?.message)));
-  ctx.waitUntil(runAgent(env,'archive',()=>syncArchive(env)).catch(error=>console.error('Archive sync failed',error?.message)));
-  ctx.waitUntil(runAgent(env,'market',()=>syncHistory(env)).catch(error=>console.error('Historical sync failed',error?.message)));
+  const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+  ctx.waitUntil(stub.fetch('https://internal/cycle',{method:'POST'}).then(r=>{if(!r.ok)throw Error('Cycle HTTP '+r.status)}).catch(error=>console.error('Agent cycle failed',error?.message)));
  },
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
-   if(path==='/agent-health')return Response.json({tasks:await agentStatus(env)},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
