@@ -8,7 +8,10 @@ export function parseIntelligence(payload){
  return players.length?[{team:r.team?.displayName||null,players,formation:typeof r.formation==='string'?r.formation:null}]:[];
  });
  const statistics=teams.flatMap(t=>Array.isArray(t.statistics)&&t.statistics.length?[{team:t.team?.displayName||null,statistics:t.statistics.filter(s=>typeof s.name==='string'&&s.displayValue!=null).map(s=>({name:s.name,value:String(s.displayValue)}))}]:[]);
- return {players:{state:lineups.length?'available':'unavailable',teams:lineups},lineups:{state:lineups.filter(t=>t.team&&new Set(t.players.filter(p=>p.starter).map(p=>p.name)).size===11).length===2&&new Set(lineups.map(t=>t.team)).size===2?'available':lineups.length?'partial':'unavailable',teams:lineups},injuries:{state:'unavailable',reason:'No validated injury feed configured'},tactical:{state:statistics.length||lineups.some(t=>t.formation)?'available':'unavailable',statistics,formations:lineups.filter(t=>t.formation).map(t=>({team:t.team,formation:t.formation}))}};
+ const formations=lineups.filter(t=>t.team&&t.formation).map(t=>({team:t.team,formation:t.formation}));
+ const playerStatistics=lineups.flatMap(t=>t.players).filter(p=>p.statistics.length).length;
+ const coverage={rosterTeams:new Set(lineups.map(t=>t.team).filter(Boolean)).size,playersWithStatistics:playerStatistics,playerStatisticsState:playerStatistics?'partial':'unavailable',formationTeams:new Set(formations.map(t=>t.team)).size,teamStatisticsTeams:new Set(statistics.map(t=>t.team).filter(Boolean)).size,injuryState:'unavailable',usedInProbability:false};
+ return {coverage,players:{state:lineups.length?'available':'unavailable',teams:lineups},lineups:{state:lineups.filter(t=>t.team&&new Set(t.players.filter(p=>p.starter).map(p=>p.name)).size===11).length===2&&new Set(lineups.map(t=>t.team)).size===2?'available':lineups.length?'partial':'unavailable',teams:lineups},injuries:{state:'unavailable',reason:'No validated injury feed configured'},tactical:{state:statistics.length||lineups.some(t=>t.formation)?'available':'unavailable',statistics,formations:lineups.filter(t=>t.formation).map(t=>({team:t.team,formation:t.formation}))}};
 }
 export async function fetchIntelligence(league,eventId,fetcher=fetch){
  const id=feedLeagues.find(([name])=>name===league)?.[1];
