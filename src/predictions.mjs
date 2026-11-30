@@ -20,6 +20,7 @@ export async function syncHistory(env,now=new Date()){
  await env.LIVE_CACHE.put(key,JSON.stringify(data),{expirationTtl:604800});
  await env.LIVE_CACHE.put('history-status:'+league,JSON.stringify({league,season:year,state:'ready',checkedAt:now.toISOString(),matches:data.matches.length,source:data.source}),{expirationTtl:604800});
  console.log('Historical sync ready',league,data.matches.length);
+ return {state:'completed',processedCount:data.matches.length};
  } catch(error){
  await env.LIVE_CACHE.put('history-status:'+league,JSON.stringify({league,season:year,state:'failed',checkedAt:now.toISOString(),error:String(error?.message||error).slice(0,200)}),{expirationTtl:604800});
  throw Error(league+': '+error.message);
@@ -65,4 +66,5 @@ export async function syncArchive(env,now=new Date()){
  if(old?.matches?.length&&now.getTime()-Date.parse(old.retrievedAt)<6*86400000)return;
  const data=await fetchHistorical(league,year,{now:now.getTime()});
  await env.LIVE_CACHE.put(key,JSON.stringify(data),{expirationTtl:604800});
+ return {state:'completed',processedCount:data.matches.length};
 }
