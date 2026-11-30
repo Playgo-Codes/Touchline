@@ -1,3 +1,4 @@
+import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
@@ -77,7 +78,8 @@ export class SyncCoordinator {
      const cachedSnapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
      if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=900000){
       const fixtures=await fixtureFeed(env);
-      const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
+      const secondarySnapshot=await secondaryFixtures(env);
+      const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
       await publishSnapshot(env,forecasts);
       const ranked=rankPredictions(forecasts);
       snapshotPublished=true;forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
