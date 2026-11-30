@@ -21,7 +21,7 @@ export function parseLive(payload,league){
   else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
   const scores=[h.score,a.score];
   const score=scores.every(x=>/^\d+$/.test(String(x)))&&['live','finished'].includes(status)?[Number(h.score),Number(a.score)]:undefined;
-  const minute=t.detail?.match(/\d+/)?.[0]?Number(t.detail.match(/\d+/)[0]):undefined;
+  const clock=String(c.status?.displayClock||t.shortDetail||'').match(/^(\d{1,3})(?:\+\d{1,2})?(?:['’]|:\d{2})?$/);const minute=status==='live'&&clock?Number(clock[1]):null;
   return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,providerId:String(e.id||''),provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
  });
 }
