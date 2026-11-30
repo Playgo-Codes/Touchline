@@ -50,11 +50,12 @@ export function feedFreshness(feed,now=Date.now()){
  if(!Number.isFinite(age)||age>150000)return {...feed,online:false,state:'stale',games:(feed.games||[]).map(g=>({...g,stale:true})),providers:(feed.providers||[]).map(p=>({...p,online:false,stale:true}))};
  return feed;
 }
-export async function liveFeed(env,force=false){
+export async function liveFeed(env,force=false,storage=null){
+ if(!storage&&env?.SYNC_COORDINATOR&&!force){try{const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/scoreboard');if(!r.ok)throw Error('Scoreboard unavailable');return feedFreshness(await r.json());}catch{return {online:false,state:'waiting',checkedAt:null,lastSuccess:null,games:[],providers:[]};}}
  if(livePending)return livePending;
  livePending=(async()=>{
   let saved=liveMemory;
-  try{const persisted=await env?.LIVE_CACHE?.get('scoreboard','json');if(persisted&&(!saved||Date.parse(persisted.checkedAt)>Date.parse(saved.checkedAt)))saved=persisted}catch(error){console.error('Live feed KV read failed',error?.message||'Unknown error')}
+  try{const persisted=storage?await storage.get('scoreboard-v1')||await env?.LIVE_CACHE?.get('scoreboard','json'):await env?.LIVE_CACHE?.get('scoreboard','json');if(persisted&&(!saved||Date.parse(persisted.checkedAt)>Date.parse(saved.checkedAt)))saved=persisted}catch(error){console.error('Live feed KV read failed',error?.message||'Unknown error')}
   if(!force&&saved)return feedFreshness(saved);
   if(!force&&env?.LIVE_CACHE)return {online:false,state:'waiting',checkedAt:null,lastSuccess:null,games:[],providers:[]};
   const results=[];
@@ -72,7 +73,7 @@ export async function liveFeed(env,force=false){
    providers:results.map(r=>({league:r.league,online:r.ok,consecutiveFailures:r.ok?0:(saved?.providers?.find(p=>p.league===r.league)?.consecutiveFailures||0)+1,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
   liveMemory=next;
-  try{if(env?.LIVE_CACHE){await env.LIVE_CACHE.put('scoreboard',JSON.stringify(next),{expirationTtl:86400});next.persisted=true}}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
+  try{if(storage){await storage.put('scoreboard-v1',next);next.persisted=true}else if(env?.LIVE_CACHE){await env.LIVE_CACHE.put('scoreboard',JSON.stringify(next),{expirationTtl:86400});next.persisted=true}}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
   return next;
  })();
  try{return await livePending}finally{livePending=null}
