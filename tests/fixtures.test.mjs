@@ -8,7 +8,7 @@ test('fixture failure preserves live cache',async()=>{
  await syncFixtures(env,Date.UTC(2026,10,30),async()=>({ok:false,status:400}));
  assert.equal(map.get('scoreboard').online,true);
  const f=await fixtureFeed(env,Date.UTC(2026,10,30));
- assert.equal(f.providers.filter(p=>p.lastError==='HTTP 400').length,1);
+ assert.equal(f.providers.filter(p=>/^HTTP 400 for \d{4}-\d{2}-\d{2}$/.test(p.lastError||'')).length,1);
 });
 test('live score takes precedence over fixture',()=>{
  const g={league:'Serie A',home:'Lecce',away:'Atalanta',providerId:'1',kickoff:'2026-12-01T20:00:00Z',status:'upcoming'};
