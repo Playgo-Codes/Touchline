@@ -3,7 +3,8 @@ import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluatio
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {liveFeed} from './live.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
-import {syncHistory,enrichForecasts,historyHealth} from './predictions.mjs';
+import {rankPredictions} from './ranking.mjs';
+import {syncHistory,syncArchive,enrichForecasts,historyHealth} from './predictions.mjs';
 
 async function published(url,parse){
  const response=await fetch(url,{signal:AbortSignal.timeout(4500),headers:{'Accept':'text/html,text/csv,*/*'}});
@@ -84,6 +85,7 @@ export default {
   ctx.waitUntil(coordinatedSync(env));
   ctx.waitUntil(syncPerformance(env).catch(error=>console.error('Performance sync failed',error?.message)));
   ctx.waitUntil(syncFixtures(env).catch(error=>console.error('Fixture sync failed',error?.message)));
+  ctx.waitUntil(syncArchive(env).catch(error=>console.error('Archive sync failed',error?.message)));
   ctx.waitUntil(syncHistory(env).catch(error=>console.error('Historical sync failed',error?.message)));
  },
  async fetch(request,env){
@@ -104,6 +106,7 @@ export default {
     if(state==='denied')return new Response('Unauthorized',{status:401});
     const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
+   if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
    const data={matches:forecastList(verifiedFixtures,initialTable,new Date().toISOString()),analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
