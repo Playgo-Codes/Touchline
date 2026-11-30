@@ -26,7 +26,13 @@ export async function dispatchEvents(sql,storage,env,feed,now=Date.now()){
  if(feed.online&&Array.isArray(feed.games)){
  const previous=await storage.get('push-match-state-v1')||{};
  const {next,events}=detectEvents(feed.games,previous,now);
+ sql.exec('CREATE TABLE IF NOT EXISTS push_settled (id TEXT PRIMARY KEY, created INTEGER NOT NULL)');
+ const recent=[...sql.exec("SELECT id,forecast,result FROM predictions WHERE result IS NOT NULL AND json_extract(result,'$.settledAt')>=? AND COALESCE(json_extract(result,'$.secondary.state'),'')!='conflict' AND id NOT IN (SELECT id FROM push_settled) ORDER BY kickoff LIMIT 20",new Date(now-300000).toISOString())];
+ for(const row of recent){const p=JSON.parse(row.forecast),r=JSON.parse(row.result);if(!p.recommendation?.team||typeof r.correct!=='boolean'||!Array.isArray(r.score))continue;
+ const id='prediction:'+row.id;events.push({id,type:'prediction',home:p.home,away:p.away,title:r.correct?'Prediction correct':'Prediction incorrect',body:p.home+' vs '+p.away+' · '+r.score.join(':')+' · Original pick: '+p.recommendation.team,tag:id});}
  for(const e of events)for(const d of devices){const p=JSON.parse(d.payload),teams=p.teams.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);if(!p.types.includes(e.type)||(teams.length&&!teams.includes(e.home.toLowerCase())&&!teams.includes(e.away.toLowerCase())))continue;sql.exec('INSERT OR IGNORE INTO push_queue VALUES (?,?,?,?)',JSON.stringify([d.id,e.id]),d.id,JSON.stringify(e),now)}
+ for(const row of recent)sql.exec('INSERT OR IGNORE INTO push_settled VALUES (?,?)',row.id,now);
+ sql.exec('DELETE FROM push_settled WHERE created<?',now-86400000);
  await storage.put('push-match-state-v1',next);
  }
  let accepted=0,failed=0,expired=0;
