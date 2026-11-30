@@ -1,4 +1,4 @@
-export const taskIds=['fixtures','market','archive','live','learning'];
+export const taskIds=['fixtures','market','archive','live','learning','ledger'];
 export function agentFreshness(record,now=Date.now()){
  if(!record)return {state:'waiting',logs:[]};
  const stamp=Date.parse(record.finishedAt||record.startedAt);
@@ -15,7 +15,7 @@ export class AgentRegistry {
   try{
    old=await this.storage.get('agent:'+id);
    const result=await work();
-   entry={state:result?.busy?'waiting':result?.state==='offline'?'failed':result?.state==='degraded'?'degraded':result===undefined?'checked':'completed',startedAt,finishedAt:new Date(this.clock()).toISOString()};
+   entry={state:result?.busy?'waiting':['offline','failed'].includes(result?.state)?'failed':result?.state==='degraded'?'degraded':result===undefined||result?.state==='checked'?'checked':'completed',startedAt,finishedAt:new Date(this.clock()).toISOString()};
    return result;
   }catch(error){
    entry={state:'failed',startedAt,finishedAt:new Date(this.clock()).toISOString(),error:String(error?.message||error).slice(0,160)};
