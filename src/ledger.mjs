@@ -1,3 +1,4 @@
+import {summarize} from './ledger-analytics.mjs';
 export function snapshot(m,now=Date.now()){
  if(!m.verification?.passed||m.stale||m.status!=='upcoming'||!/^\d{1,20}$/.test(String(m.providerId||''))||!(Date.parse(m.kickoff)>now)||!Array.isArray(m.probs)||m.probs.length!==3||!m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(m.probs.reduce((a,b)=>a+b,0)-1)>1e-6)return null;
  return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),model:m.model,probs:m.probs,recommendation:m.recommendation,games:m.games,historyDate:m.historyDate};
@@ -11,5 +12,6 @@ export class PredictionLedger{
  constructor(sql){this.sql=sql;sql.exec('CREATE TABLE IF NOT EXISTS predictions (id TEXT PRIMARY KEY, kickoff TEXT NOT NULL, forecast TEXT NOT NULL, result TEXT)');}
  record(matches,now=Date.now()){let inserted=0;for(const m of matches){const p=snapshot(m,now);if(!p)continue;const r=this.sql.exec('INSERT OR IGNORE INTO predictions (id,kickoff,forecast) VALUES (?,?,?)',p.id,p.kickoff,JSON.stringify(p));inserted+=r.rowsWritten;}return inserted;}
  reconcile(matches,now=Date.now()){let settled=0;for(const m of matches){if(m.status!=='finished'||m.stale||!m.providerId)continue;const id=JSON.stringify([m.league,String(m.providerId)]);const row=this.sql.exec('SELECT forecast FROM predictions WHERE id=? AND result IS NULL',id).toArray()[0];if(!row)continue;const r=settle(JSON.parse(row.forecast),m,now);if(r)settled+=this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result IS NULL',JSON.stringify(r),id).rowsWritten;}return settled;}
+ analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
  report(){const counts=this.sql.exec('SELECT COUNT(*) AS total, COUNT(result) AS settled FROM predictions').one();const rows=this.sql.exec('SELECT forecast,result FROM predictions ORDER BY kickoff DESC LIMIT 100').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null}));return {...counts,pending:counts.total-counts.settled,rows};}
 }
