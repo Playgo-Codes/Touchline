@@ -1,3 +1,4 @@
+import {cafProbabilities} from './caf-model.mjs';
 import {restEvidence} from './rest-evidence.mjs';
 import {ensemble} from './ensemble.mjs';
 import {evidenceScore} from './evidence-score.mjs';
@@ -61,7 +62,9 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  const histories=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+year,'json').catch(()=>null)])));
  const archives=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+(year-1),'json').catch(()=>null)])));
  if(matches.some(m=>m.status==='upcoming'&&m.league==='Saudi Pro League'))histories.set('Saudi Pro League',await env.LIVE_CACHE.get('expanded-history:Saudi Pro League','json').catch(()=>null));
- return matches.map(m=>{try{return attachForecast(m,histories.get(m.league),now,archives.get(m.league))}catch{return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
+ const cups=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
+ for(const l of cups)if(matches.some(m=>m.status==='upcoming'&&m.league===l))histories.set(l,await env.LIVE_CACHE.get('expanded-history:'+l,'json').catch(()=>null));
+ return matches.map(m=>{try{if(cups.includes(m.league)&&m.status==='upcoming'){const shadow=cafProbabilities(m,histories.get(m.league),now);return {...m,analysisPending:true,predictionReason:shadow?'CAF experimental model awaiting validation':'CAF historical evidence insufficient',cafShadow:shadow};}return attachForecast(m,histories.get(m.league),now,archives.get(m.league))}catch{return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
 }
 
 export async function historyHealth(env){return Promise.all(Object.keys(historicalLeagues).map(async league=>{const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);const [data,status]=await Promise.all([env.LIVE_CACHE.get('history:'+league+':'+year,'json'),env.LIVE_CACHE.get('history-status:'+league,'json')]);return {league,season:year,cached:!!data,matches:data?.matches?.length||0,retrievedAt:data?.retrievedAt||null,lastAttempt:status||null};}));}
