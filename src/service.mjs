@@ -84,7 +84,7 @@ export class SyncCoordinator {
   if(path==='/analytics'&&request.method==='GET')return Response.json(this.ledger.analytics());
   if(path==='/xlsx'||path==='/pdf'){const report=this.ledger.report();return new Response(path==='/xlsx'?ledgerXLSX(report.rows):ledgerPDF(report),{headers:{'Content-Type':path==='/xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf','Content-Disposition':'attachment; filename=touchline-predictions.'+path.slice(1),'Cache-Control':'no-store'}});}
   if(path==='/export'&&request.method==='GET')return new Response(ledgerCSV(this.ledger.report().rows),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename=touchline-recent-predictions.csv'}});
-  if(path==='/ledger'&&request.method==='GET')return Response.json({...this.ledger.report(),recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint')||null});
+  if(path==='/ledger'&&request.method==='GET')return Response.json({...this.ledger.report(),recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint-v2')||null});
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
   if(path==='/cycle'&&request.method==='POST'){
    const env=this.env;
@@ -99,7 +99,7 @@ export class SyncCoordinator {
      const live=await liveFeed(env);
      const settled=this.ledger.reconcile(live.games||[]);
      let inserted=0;
-     const checkpoint=await this.agents.storage.get('ledger-checkpoint');
+     const checkpoint=await this.agents.storage.get('ledger-checkpoint-v2');
      if(!checkpoint||Date.now()-checkpoint>=900000){
       const fixtures=await fixtureFeed(env);
       const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
@@ -108,7 +108,7 @@ export class SyncCoordinator {
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})));
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
-      if(eligible.length)await this.agents.storage.put('ledger-checkpoint',Date.now());
+      if(eligible.length)await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
      }
      const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
