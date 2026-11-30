@@ -1,7 +1,8 @@
+import {validShadow} from './model-comparison.mjs';
 import {summarize} from './ledger-analytics.mjs';
 export function snapshot(m,now=Date.now()){
  if(!m.verification?.passed||m.stale||m.status!=='upcoming'||!/^\d{1,20}$/.test(String(m.providerId||''))||!(Date.parse(m.kickoff)>now)||!Array.isArray(m.probs)||m.probs.length!==3||!m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(m.probs.reduce((a,b)=>a+b,0)-1)>1e-6)return null;
- return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),model:m.model,probs:m.probs,recommendation:m.recommendation,games:m.games,historyDate:m.historyDate};
+ return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),model:m.model,probs:m.probs,recommendation:m.recommendation,games:m.games,historyDate:m.historyDate,challenger:validShadow(m.challenger)?m.challenger:null};
 }
 export function settle(p,m,now=Date.now()){
  if(m.stale||(m.provider==='ESPN'&&m.regulationFinal!==true)||m.status!=='finished'||p.league!==m.league||p.providerId!==String(m.providerId)||p.home!==m.home||p.away!==m.away||p.kickoff!==m.kickoff||!(Date.parse(p.kickoff)<now)||!Array.isArray(m.score)||m.score.length!==2||!m.score.every(n=>Number.isInteger(n)&&n>=0))return null;
