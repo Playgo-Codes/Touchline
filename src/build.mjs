@@ -8,7 +8,8 @@ const crests=Object.fromEntries(readdirSync(crestDir).filter(f=>f.endsWith('.png
 ]));
 
 const heroFile=new URL('touchline-hero.webp',import.meta.url);
-const hero=existsSync(heroFile)?'<img class="site-hero" src="data:image/webp;base64,'+readFileSync(heroFile).toString('base64')+'" alt="Touchline football match intelligence — PlayGO Sports" width="1440" height="720" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 16px" fetchpriority="high">':'';
+if(!existsSync(heroFile))throw Error('Missing required src/touchline-hero.webp');
+const hero='<img id="siteHero" class="site-hero" src="data:image/webp;base64,'+readFileSync(heroFile).toString('base64')+'" alt="Touchline football match intelligence — PlayGO Sports" width="1440" height="720" style="width:100%;height:auto;border-radius:12px;margin:16px 0 0" fetchpriority="high">';
 const page=read('page.html')
   .replace('<!--HERO-->',()=>hero)
   .replace('/*STYLE*/',()=>read('style.css'))
