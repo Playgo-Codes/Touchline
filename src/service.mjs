@@ -74,7 +74,8 @@ export class SyncCoordinator {
      const settled=this.ledger.reconcile(live.games||[]);
      let inserted=0;
      const checkpoint=await this.agents.storage.get('ledger-checkpoint-v2');
-     if(!checkpoint||Date.now()-checkpoint>=900000){
+     const cachedSnapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
+     if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=900000){
       const fixtures=await fixtureFeed(env);
       const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
       await publishSnapshot(env,forecasts);
