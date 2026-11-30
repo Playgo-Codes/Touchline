@@ -1,3 +1,4 @@
+import {h2hModel} from './h2h-model.mjs';
 import {consensus} from './model-comparison.mjs';
 import {challenger} from './challenger.mjs';
 import {historicalLeagues,fetchHistorical} from './historical.mjs';
@@ -34,10 +35,11 @@ export function attachForecast(match,history,now=Date.now()){
  const outcomes=[['Winner',r.qualifies?r.team:'No qualified winner'],['Strongest team',r.team||'No unique favorite'],['Draw',pct(p.probs[1])],['Both teams to score',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Total expected goals',(p.homeGoals+p.awayGoals).toFixed(2)],['Over 1.5 goals',pct(p.over15)],['Under 1.5 goals',pct(1-p.over15)],['Over 2.5 goals',pct(p.over25)],['Under 2.5 goals',pct(1-p.over25)],['Over 3.5 goals',pct(p.over35)],['Under 3.5 goals',pct(1-p.over35)],['Most probable exact score',p.exactScore]];
  const forecast={...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
  let shadow=null;try{shadow=challenger(history.matches,match.home,match.away,new Date(now).toISOString(),estimate)}catch{ /* Shadow failure must not suppress the champion. */ }
+ const h2hShadow=h2hModel(history.matches,match.home,match.away,now,estimate);
  const meetings=headToHead(history.matches,match.home,match.away,now);
  const agreement=consensus(forecast,shadow);
  const confidenceGrade={grade:Math.min(...estimate.games)>=8&&agreement.state==='agreement'?'stronger-evidence':Math.min(...estimate.games)>=6?'moderate-evidence':'limited-evidence',scope:'Historical sample and model agreement, not calibrated probability of correctness',samples:estimate.games};
- return {...forecast,confidenceGrade,consensus:agreement,verification:verifyForecast(forecast,now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
+ return {...forecast,h2hShadow,confidenceGrade,consensus:agreement,verification:verifyForecast(forecast,now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
