@@ -1,7 +1,9 @@
 export const feedLeagues=[
  ['Premier League','eng.1'],['La Liga','esp.1'],['Bundesliga','ger.1'],['Serie A','ita.1'],
  ['Ligue 1','fra.1'],['Eredivisie','ned.1'],['Primeira Liga','por.1'],
- ['UEFA Champions League','uefa.champions'],['UEFA Europa League','uefa.europa'],['UEFA Conference League','uefa.europa.conf']
+ ['UEFA Champions League','uefa.champions'],['UEFA Europa League','uefa.europa'],['UEFA Conference League','uefa.europa.conf'],
+ ['EFL Championship','eng.2'],['Scottish Premiership','sco.1'],['Belgian Pro League','bel.1'],['Turkish Super Lig','tur.1'],
+ ['FA Cup','eng.fa'],['Africa Cup of Nations','caf.nations'],['FIFA World Cup','fifa.world'],['Saudi Pro League','ksa.1']
 ];
 let liveMemory=null,livePending=null;
 export function parseLive(payload,league){
