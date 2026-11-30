@@ -1,4 +1,4 @@
-export const modelPolicy=Object.freeze({version:'policy-v1',production:'venue-poisson-v1',shadow:Object.freeze(['venue-form-challenger-v1','h2h-shadow-v1']),automaticPromotion:false,minimumPaired:100,minimumRelativeGain:.01});
+export const modelPolicy=Object.freeze({version:'policy-v1',production:'venue-poisson-v1',shadow:Object.freeze(['venue-form-challenger-v1','h2h-shadow-v1','ensemble-shadow-v1']),automaticPromotion:false,minimumPaired:100,minimumRelativeGain:.01});
 export function promotionReview(candidate){
  const reasons=[];
  if(!modelPolicy.shadow.includes(candidate?.model))reasons.push('Unknown candidate');
