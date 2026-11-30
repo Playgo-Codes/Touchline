@@ -1,3 +1,4 @@
+import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
@@ -81,6 +82,7 @@ export class SyncCoordinator {
    const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);return r.json()})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',()=>syncArchive(env)]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
    const expanded=await syncExpandedHistory(env).catch(()=>({state:'failed'}));
+   await syncCAFBacktest(env).catch(()=>({state:'failed'}));
    const learning=await Promise.allSettled([this.agents.run('learning',()=>syncPerformance(env))]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
@@ -202,6 +204,7 @@ export default {
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/caf-model-health')return Response.json({competitions:await cafBacktestHealth(env)},{headers:{'Cache-Control':'no-store'}});
    if(path==='/history-health')return Response.json({leagues:[...await historyHealth(env),...await expandedHistoryHealth(env)]},{headers:{'Cache-Control':'no-store'}});
    if(path==='/analysis-health'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
