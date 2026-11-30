@@ -85,6 +85,10 @@ export class SyncCoordinator {
   if(path==='/ledger'&&request.method==='GET'){let report;try{report=this.ledger.reportPage(new URL(request.url).searchParams)}catch(e){if(e instanceof RangeError)return Response.json({error:e.message},{status:400});throw e}return Response.json({...report,recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint-v2')||null});}
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
   if(path==='/cycle'&&request.method==='POST'){
+   if(this.cycleBusy)return Response.json({state:'busy'});
+   this.cycleBusy=true;
+   const started=Date.now();
+   try{
    const env=this.env;
    const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);return r.json()})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',()=>syncArchive(env)]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
@@ -127,7 +131,10 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
-   return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push,expanded});
+   const durationMs=Date.now()-started;
+   console.log('Agent cycle metrics',JSON.stringify({durationMs,ledger:ledger.state,push:push.state,expanded:expanded.state}));
+   return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push,expanded,durationMs});
+   }finally{this.cycleBusy=false;}
   }
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
