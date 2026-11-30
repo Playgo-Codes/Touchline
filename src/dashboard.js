@@ -1,0 +1,169 @@
+const roles=[
+ ['Fixtures','▦','Real match discovery'],['Market Data','▥','Football statistics collection'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Player performance and availability'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Confirmed and expected lineups'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Live Feed','◉','Live scores and final results'],['Learning','⌁','Prediction evaluation']
+];
+const $=s=>document.querySelector(s);
+const format=(value,options)=>new Intl.DateTimeFormat('en-GB',{...options,timeZone:'Africa/Dar_es_Salaam'}).format(new Date(value));
+const day=t=>format(t,{day:'numeric',month:'short'}),dayLong=t=>format(t,{weekday:'short',day:'numeric',month:'short'}),time=t=>format(t,{hour:'2-digit',minute:'2-digit'})+' EAT';
+const pct=v=>Math.round(100*v)+'%';
+const keyOf=m=>(m.league||'Premier League')+'|'+m.home+'|'+m.away;
+let data=JSON.parse($('#schedule-data').textContent);
+let team='',query='',league='',date='',shortcut='all',status='upcoming';
+const dateKey=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Dar_es_Salaam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+const normalize=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+function matchStatus(m){
+ if(['live','finished','postponed','cancelled','suspended','upcoming'].includes(m.status))return m.status;
+ return new Date(m.kickoff)>new Date()?'upcoming':'unknown';
+}
+function statusBadge(m){
+ const k=matchStatus(m);
+ const labels={live:'◉ Live',upcoming:'◷ Upcoming',finished:'✓ Finished',postponed:'▣ Postponed',cancelled:'× Cancelled',suspended:'Ⅱ Suspended',unknown:'? Kickoff TBC'};
+ return '<span class="status '+k+'">'+labels[k]+'</span>';
+}
+function chosenDate(){return shortcut==='today'?dateKey(Date.now()):shortcut==='tomorrow'?dateKey(Date.now()+86400000):date}
+const baseline=new Map(); // match key -> probabilities as last shown or analysed
+const changes=new Map();  // match key -> {before, after} from the latest analysis
+let notice='';
+function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.confidence}}
+function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))baseline.set(keyOf(m),snap(m))}
+function valid(next){return Array.isArray(next.matches)&&next.matches.every(m=>typeof m.ai==='boolean'&&Array.isArray(m.goals)&&Array.isArray(m.probs)&&Array.isArray(m.outcomes)&&m.outcomes.length>=13)&&next.evaluation}
+function crest(name){
+ const image=crestImages[name.toLowerCase().replaceAll(' ','-')];
+ return image?'<img class="club-crest" alt="" width="26" height="29" src="'+image+'">':'';
+}
+function teamBlock(name){return '<div class="team">'+crest(name)+name+'</div>'}
+function roundedProbs(probs){const total=probs.reduce((a,b)=>a+b,0);const raw=probs.map(x=>100*x/total),out=raw.map(Math.floor);const order=[0,1,2].sort((a,b)=>(raw[b]-out[b])-(raw[a]-out[a]));for(let i=0;i<100-out.reduce((a,b)=>a+b,0);){const missing=100-out.reduce((a,b)=>a+b,0);for(let j=0;j<missing;j++)out[order[j]]++;break}return out}
+function probabilityBar(m){const p=roundedProbs(m.probs),names=[m.home,'Draw',m.away];return '<div class="prob-labels">'+names.map((n,i)=>'<span>'+n+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
+function card(m){if(matchStatus(m)!=='upcoming'){return '<article class="card" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">Premier League</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><p>'+day(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):'Result not verified')+'</p></article>'}const i=data.matches.indexOf(m);return '<article class="card" data-match="'+i+'"><div class="row"><span class="comp">'+(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · '+time(m.kickoff)+'</span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+m.pick+'</span><strong>'+m.confidence+'</strong></div>'+probabilityBar(m)+'<div class="actions"><button class="analyse" data-analyse="'+keyOf(m)+'">Analyse</button></div></article>'}
+function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
+function visible(){const d=chosenDate();return data.matches.filter(m=>(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
+function fillTeams(){
+ const select=$('#team'),names=teams();
+ select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+n+'</option>').join('');
+ team=names.includes(team)?team:'';
+ select.value=team;
+}
+function fixtureList(page){
+ const list=page==='overview'?visible().slice(0,15):visible();
+ if(!list.length)return '<p class="empty">'+'No verified matches match these filters.'+'</p>';
+ if(page==='overview')return list.map(card).join('');
+ const groups=[];
+ for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
+ return groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('');
+}
+function render(){
+ const page=['fixtures','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+ const first=visible().find(m=>matchStatus(m)==='upcoming');
+ $('#title').textContent={overview:'Match overview',fixtures:'Fixtures',agents:'Agent lineup'}[page];
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
+ $('#feature').hidden=page!=='overview'||!first;$('#fixturesPanel').hidden=page==='agents';$('#agentsPanel').hidden=page!=='agents';
+ $('#feature').innerHTML=first?'<div class="hero">'+pitch()+'<div class="kicker">▰ &nbsp; FEATURED FIXTURE</div><h2>'+crest(first.home)+first.home+' <em>vs</em><br>'+crest(first.away)+first.away+'</h2><p>Premier League &nbsp; / &nbsp; '+day(first.kickoff)+' · '+time(first.kickoff)+'</p><button data-match="'+data.matches.indexOf(first)+'">View match analysis</button></div>':'';
+ fillTeams();
+ $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===status)));$('#feed-note').textContent='Premier League · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
+ $('#cards').innerHTML=fixtureList(page);
+ $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
+  const operational=i===13?(data.feed?.online?'Online':'Offline'):(i===0||i===10||i===11||i===12?'Waiting':i===14?'Scheduled':'Data needed');
+  const state=i===13?(data.feed?.online?'live':'unknown'):(operational==='Waiting'?'live':'unknown');
+  return '<button class="agent" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+state+'">'+operational+'</span></span></button>';
+ }).join('');
+}
+function aiText(m){
+ const ev=data.evaluation;
+ if(!m.ai)return 'The baseline model is used here: the average of each side\'s scoring rate and the opponent\'s conceding rate. The learned model applies only when both teams have at least four league matches.';
+ return 'The learned model is used here. On '+ev.tested+' matches from a later season it picked '+ev.model.correct+' results correctly, against '+ev.baseline.correct+' for the baseline. Log loss was '+ev.model.logLoss.toFixed(3)+' against '+ev.baseline.logLoss.toFixed(3)+'. That is a small edge, so treat it as one input rather than a verdict.';
+}
+function gapText(m){
+ const [hg,ag]=m.goals.map(Number);
+ if(Math.abs(hg-ag)<0.05)return 'Expected goals are level.';
+ return 'Expected goal gap of '+Math.abs(hg-ag).toFixed(2)+' in favour of '+(hg>ag?m.home:m.away)+'.';
+}
+function reliability(n){return n>=15?'strong':n>=8?'moderate':'limited'}
+function report(m,i){
+ const [ph,pd,pa]=m.probs,top=Math.max(ph,pd,pa),n=m.games,weakest=Math.min(...n);
+ return [
+  'Kick-off is '+dayLong(m.kickoff)+' at '+time(m.kickoff)+'.',
+  m.home+' is expected to score '+m.goals[0]+' and '+m.away+' '+m.goals[1]+'. '+gapText(m),
+  'Forecast uses season form: '+m.home+' has '+n[0]+' league matches on record and '+m.away+' has '+n[1]+'.',
+  'Squad news and injuries are not included, so player availability is unverified.',
+  'Evidence is '+reliability(weakest)+': the weaker side has '+weakest+' league matches on record.',
+  'Both teams to score: '+m.outcomes[3][1]+'. Over 2.5 goals: '+pct(m.over25)+'.',
+  'The most likely result has a '+pct(top)+' chance, so there is a '+pct(1-top)+' chance of a different outcome.',
+  roundedProbs(m.probs).map((v,i)=>[m.home,'Draw',m.away][i]+' '+v+'%').join(' · ')+'.',
+  m.pick+' at '+m.confidence+' confidence. Treat this as a lean, and check team news before relying on it.',
+  aiText(m)
+ ][i];
+}
+function changeHTML(ch){
+ if(!ch)return '<p class="meta">Probabilities move when new results or fixture updates are published. Re-analyse to check for changes.</p>';
+ const a=ch.before,b=ch.after;
+ const rows=[['Home win',a.probs[0],b.probs[0]],['Draw',a.probs[1],b.probs[1]],['Away win',a.probs[2],b.probs[2]],['Over 2.5 goals',a.over25,b.over25]];
+ const moved=rows.some(([,x,y])=>Math.round(100*x)!==Math.round(100*y))||a.pick!==b.pick;
+ if(!moved)return '<p class="meta">No change since the previous analysis.</p>';
+ const lean=a.pick!==b.pick?'<p>Lean changed from '+a.pick+' to '+b.pick+'.</p>':'';
+ return '<h3>Changes since previous analysis</h3>'+lean+'<dl class="outcomes">'+rows.map(([k,x,y])=>{const d=Math.round(100*(y-x));return '<div><dt>'+k+'</dt><dd>'+pct(x)+' → '+pct(y)+(d?' ('+(d>0?'+':'')+d+' pts)':' (no change)')+'</dd></div>'}).join('')+'</dl>';
+}
+function details(m){if(matchStatus(m)!=='upcoming')return '<small>MATCH DETAILS</small><h2>'+crest(m.home)+m.home+' vs '+crest(m.away)+m.away+'</h2>'+statusBadge(m)+'<p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):'Result not verified')+'</p><p class="meta">No archived pre-match forecast available.</p>'; 
+ const key=keyOf(m),[ph,pd,pa]=m.probs;
+ const rows=[...m.outcomes,['Over 2.5 goals',pct(m.over25)]];
+ return '<small>MATCH ANALYSIS</small><h2>'+crest(m.home)+m.home+' vs '+crest(m.away)+m.away+'</h2><p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p>'
+  +statusBadge(m)+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
+  +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'
+  +'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+key+'">Re-analyse</button></div>'
+  +'<details><summary>AI Agent</summary><p>'+aiText(m)+'</p></details><p class="meta"><a href="'+data.fixtureURL+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+data.statsURL+'">Forecast inputs</a> · '+day(data.statsDate)+'</p>';
+}
+function openDetail(key){
+ const m=data.matches.find(x=>keyOf(x)===key);
+ $('#detail').innerHTML=m?details(m):'<p>This fixture is no longer upcoming.</p>';
+ if(!$('dialog').open)$('dialog').showModal();
+}
+async function analyse(key){
+ const before=baseline.get(key)||snap(data.matches.find(m=>keyOf(m)===key)||{probs:[0,0,0],over25:0,pick:'',confidence:''});
+ notice='';
+ $('#detail').innerHTML='<small>MATCH ANALYSIS</small><p>Refreshing results and probabilities…</p>';
+ if(!$('dialog').open)$('dialog').showModal();
+ try{
+  const response=await fetch('/schedule?refresh=1',{signal:AbortSignal.timeout(12000)});
+  const next=await response.json();
+  if(!response.ok||!valid(next))throw Error('Invalid analysis');
+  data=next;remember();
+  const after=data.matches.find(m=>keyOf(m)===key);
+  if(after){baseline.set(key,snap(after));changes.set(key,{before,after:snap(after)})}
+  else notice='This fixture has already kicked off, so it is no longer forecast.';
+  render();
+ }catch{
+  notice='Could not refresh right now. Showing the last analysis.';
+ }
+ openDetail(key);
+}
+function feedText(){return data.feed?.online?'Score feed online · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
+function agentDetail(i){
+ if(i===13){
+  const providerRows=(data.feed?.providers||[]).map(p=>'<div class="outcomes"><dt>'+p.league+'</dt><dd>'+ (p.online?'Online · '+p.matchCount+' matches':'Offline · '+(p.lastError||'Unavailable'))+'</dd></div>').join('');
+  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>Live Feed Agent</h2><p>'+feedText()+'</p><dl class="outcomes">'+providerRows+'</dl><p class="meta">Last success: '+(data.feed?.lastSuccess?dayLong(data.feed.lastSuccess)+' '+time(data.feed.lastSuccess):'Not recorded')+'<br>Checked: '+(data.feed?.checkedAt?dayLong(data.feed.checkedAt)+' '+time(data.feed.checkedAt):'Not recorded')+'</p>';
+  if(!$('dialog').open)$('dialog').showModal();return;
+ }
+ const scope=i===10?'Generated statistical outcome probabilities':i===11?'Synthesizes only verified model and fixture evidence':i===12?'Validates fixture, score and provider freshness':i===14?'Evaluates settled prediction snapshots':roles[i][2];
+ $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+roles[i][0]+' Agent</h2><p class="meta">'+scope+'</p><p>Execution status: '+(i===0||i===10||i===11||i===12?'Waiting for scheduled task':'Not yet configured')+'</p>'+data.matches.filter(m=>matchStatus(m)==='upcoming').slice(0,3).map(m=>'<div class="report"><b>'+m.home+' vs '+m.away+'</b>'+report(m,Math.min(i,9))+'</div>').join('');
+ if(!$('dialog').open)$('dialog').showModal();
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest('.close'))return $('dialog').close();
+ const an=e.target.closest('[data-analyse]');
+ if(an)return analyse(an.dataset.analyse);
+ const mt=e.target.closest('[data-match]');
+ if(mt){notice='';return openDetail(keyOf(data.matches[Number(mt.dataset.match)]))}
+ const ag=e.target.closest('[data-agent]');
+ if(ag)agentDetail(Number(ag.dataset.agent));
+});
+async function refresh(){
+ try{const response=await fetch('/schedule',{signal:AbortSignal.timeout(8000)});if(!response.ok)return;
+  const next=await response.json();
+  if(!valid(next))return;
+  data=next;remember();render();
+ }catch{data.feed={...data.feed,online:false};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown'}:m);render();}
+}
+window.onhashchange=render;
+$('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;render()});
+$('#team').onchange=()=>{team=$('#team').value;render()};
+$('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
+remember();render();refresh();
+setInterval(()=>{if(!document.hidden&&!$('dialog').open)refresh()},60000);

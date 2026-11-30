@@ -1,0 +1,9 @@
+name = "touchline-live"
+main = "dist/server/index.js"
+compatibility_date = "2026-11-30"
+[triggers]
+crons = ["* * * * *"]
+# Create the namespace, then replace YOUR_KV_NAMESPACE_ID with the returned binding ID:
+# [[kv_namespaces]]
+# binding = "LIVE_CACHE"
+# id = "YOUR_KV_NAMESPACE_ID"

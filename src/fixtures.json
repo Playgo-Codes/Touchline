@@ -1,0 +1,1302 @@
+[
+  {
+    "home": "Coventry City",
+    "away": "Ipswich Town",
+    "kickoff": "2026-12-01T20:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Crystal Palace",
+    "kickoff": "2026-12-02T19:30:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Nottingham Forest",
+    "kickoff": "2026-12-02T19:30:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Sunderland",
+    "kickoff": "2026-12-02T19:30:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Leeds United",
+    "kickoff": "2026-12-02T19:30:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Brighton",
+    "kickoff": "2026-12-02T20:15:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Everton",
+    "kickoff": "2026-12-02T20:15:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Arsenal",
+    "kickoff": "2026-12-02T20:15:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Manchester United",
+    "kickoff": "2026-12-02T20:15:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Fulham",
+    "kickoff": "2026-12-03T20:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Liverpool",
+    "kickoff": "2026-12-05T12:30:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Crystal Palace",
+    "kickoff": "2026-12-05T15:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Hull City",
+    "kickoff": "2026-12-05T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Coventry City",
+    "kickoff": "2026-12-05T15:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Ipswich Town",
+    "kickoff": "2026-12-05T15:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Brighton",
+    "kickoff": "2026-12-05T17:30:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Manchester City",
+    "kickoff": "2026-12-05T20:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Fulham",
+    "kickoff": "2026-12-06T14:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Sunderland",
+    "kickoff": "2026-12-06T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Arsenal",
+    "kickoff": "2026-12-06T16:30:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Brentford",
+    "kickoff": "2026-12-12T15:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Newcastle United",
+    "kickoff": "2026-12-12T15:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Leeds United",
+    "kickoff": "2026-12-12T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Chelsea",
+    "kickoff": "2026-12-12T17:30:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Bournemouth",
+    "kickoff": "2026-12-13T14:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Everton",
+    "kickoff": "2026-12-13T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Nottingham Forest",
+    "kickoff": "2026-12-13T14:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Aston Villa",
+    "kickoff": "2026-12-13T16:30:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Manchester United",
+    "kickoff": "2026-12-13T19:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Tottenham",
+    "kickoff": "2026-12-14T20:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Newcastle United",
+    "kickoff": "2026-12-19T12:30:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Coventry City",
+    "kickoff": "2026-12-19T15:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Fulham",
+    "kickoff": "2026-12-19T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Hull City",
+    "kickoff": "2026-12-19T15:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Everton",
+    "kickoff": "2026-12-19T15:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Tottenham",
+    "kickoff": "2026-12-19T17:30:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Ipswich Town",
+    "kickoff": "2026-12-20T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Crystal Palace",
+    "kickoff": "2026-12-20T14:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Manchester United",
+    "kickoff": "2026-12-20T16:30:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Aston Villa",
+    "kickoff": "2026-12-21T20:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Leeds United",
+    "kickoff": "2026-12-26T12:30:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Sunderland",
+    "kickoff": "2026-12-26T15:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Brighton",
+    "kickoff": "2026-12-26T15:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Brentford",
+    "kickoff": "2026-12-26T15:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Bournemouth",
+    "kickoff": "2026-12-26T15:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Liverpool",
+    "kickoff": "2026-12-26T17:30:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Manchester City",
+    "kickoff": "2026-12-26T20:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Chelsea",
+    "kickoff": "2026-12-27T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Nottingham Forest",
+    "kickoff": "2026-12-27T16:30:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Arsenal",
+    "kickoff": "2026-12-27T19:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Leeds United",
+    "kickoff": "2026-12-29T19:30:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Brighton",
+    "kickoff": "2026-12-29T19:30:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Manchester City",
+    "kickoff": "2026-12-29T20:15:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Brentford",
+    "kickoff": "2026-12-30T19:30:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Bournemouth",
+    "kickoff": "2026-12-30T19:30:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Arsenal",
+    "kickoff": "2026-12-30T19:30:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Sunderland",
+    "kickoff": "2026-12-30T19:30:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Nottingham Forest",
+    "kickoff": "2026-12-30T19:30:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Liverpool",
+    "kickoff": "2026-12-30T20:15:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Chelsea",
+    "kickoff": "2026-12-30T20:15:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Everton",
+    "kickoff": "2027-01-01T20:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Manchester United",
+    "kickoff": "2027-01-02T12:30:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Ipswich Town",
+    "kickoff": "2027-01-02T15:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Crystal Palace",
+    "kickoff": "2027-01-02T15:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Coventry City",
+    "kickoff": "2027-01-02T15:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Fulham",
+    "kickoff": "2027-01-02T15:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Hull City",
+    "kickoff": "2027-01-02T15:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Aston Villa",
+    "kickoff": "2027-01-02T17:30:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Newcastle United",
+    "kickoff": "2027-01-03T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Tottenham",
+    "kickoff": "2027-01-03T16:30:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Brentford",
+    "kickoff": "2027-01-05T19:30:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Bournemouth",
+    "kickoff": "2027-01-05T19:30:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Aston Villa",
+    "kickoff": "2027-01-05T19:30:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Hull City",
+    "kickoff": "2027-01-05T19:30:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Liverpool",
+    "kickoff": "2027-01-05T20:15:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Chelsea",
+    "kickoff": "2027-01-06T19:30:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Tottenham",
+    "kickoff": "2027-01-06T19:30:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Coventry City",
+    "kickoff": "2027-01-06T19:30:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Manchester City",
+    "kickoff": "2027-01-06T20:15:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Newcastle United",
+    "kickoff": "2027-01-07T20:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Everton",
+    "kickoff": "2027-01-16T12:30:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Sunderland",
+    "kickoff": "2027-01-16T15:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Arsenal",
+    "kickoff": "2027-01-16T15:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Crystal Palace",
+    "kickoff": "2027-01-16T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-01-16T15:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Fulham",
+    "kickoff": "2027-01-16T15:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Manchester United",
+    "kickoff": "2027-01-16T17:30:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Ipswich Town",
+    "kickoff": "2027-01-17T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Leeds United",
+    "kickoff": "2027-01-17T16:30:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Brighton",
+    "kickoff": "2027-01-18T20:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Aston Villa",
+    "kickoff": "2027-01-23T15:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Hull City",
+    "kickoff": "2027-01-23T15:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Newcastle United",
+    "kickoff": "2027-01-23T17:30:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Manchester City",
+    "kickoff": "2027-01-23T20:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Tottenham",
+    "kickoff": "2027-01-24T14:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Brentford",
+    "kickoff": "2027-01-24T14:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Bournemouth",
+    "kickoff": "2027-01-24T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Coventry City",
+    "kickoff": "2027-01-24T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Liverpool",
+    "kickoff": "2027-01-24T16:30:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Chelsea",
+    "kickoff": "2027-01-25T20:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Everton",
+    "kickoff": "2027-01-30T12:30:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Ipswich Town",
+    "kickoff": "2027-01-30T15:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Brighton",
+    "kickoff": "2027-01-30T15:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-01-30T17:30:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Fulham",
+    "kickoff": "2027-01-31T14:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Leeds United",
+    "kickoff": "2027-01-31T14:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Crystal Palace",
+    "kickoff": "2027-01-31T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Sunderland",
+    "kickoff": "2027-01-31T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Arsenal",
+    "kickoff": "2027-01-31T16:30:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Manchester United",
+    "kickoff": "2027-02-01T20:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Liverpool",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Hull City",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Coventry City",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Newcastle United",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Manchester City",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Tottenham",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Bournemouth",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Chelsea",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Brentford",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Aston Villa",
+    "kickoff": "2027-02-06T15:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Bournemouth",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Liverpool",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Brentford",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Leeds United",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Sunderland",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Arsenal",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Brighton",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Chelsea",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Manchester City",
+    "kickoff": "2027-02-10T20:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Crystal Palace",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Fulham",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Coventry City",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Tottenham",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Ipswich Town",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Aston Villa",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Hull City",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Newcastle United",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Manchester United",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Everton",
+    "kickoff": "2027-02-20T15:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Chelsea",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Bournemouth",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Sunderland",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Leeds United",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Manchester City",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Brighton",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Arsenal",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Brentford",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Liverpool",
+    "kickoff": "2027-02-27T15:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Tottenham",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Crystal Palace",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Ipswich Town",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Fulham",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Coventry City",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Hull City",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Aston Villa",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Everton",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Newcastle United",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Manchester United",
+    "kickoff": "2027-03-03T20:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Newcastle United",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Hull City",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Arsenal",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Manchester City",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Fulham",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Brighton",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Ipswich Town",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Everton",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Brentford",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-03-13T15:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Sunderland",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Bournemouth",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Coventry City",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Tottenham",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Liverpool",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Chelsea",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Crystal Palace",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Manchester United",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Leeds United",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Aston Villa",
+    "kickoff": "2027-03-20T15:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Manchester City",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Brighton",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Fulham",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Arsenal",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Everton",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Newcastle United",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Hull City",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Ipswich Town",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Brentford",
+    "kickoff": "2027-04-10T14:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Aston Villa",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Leeds United",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Chelsea",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Bournemouth",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Sunderland",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Coventry City",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Manchester United",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Crystal Palace",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Tottenham",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Liverpool",
+    "kickoff": "2027-04-17T14:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Arsenal",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Coventry City",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Fulham",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Manchester City",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Brighton",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Liverpool",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Crystal Palace",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Ipswich Town",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Sunderland",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Hull City",
+    "kickoff": "2027-04-24T14:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Tottenham",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Manchester United",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Aston Villa",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Everton",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Bournemouth",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Leeds United",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Chelsea",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Brentford",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Newcastle United",
+    "kickoff": "2027-05-01T14:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Manchester United",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Aston Villa",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Sunderland",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Hull City",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Ipswich Town",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Arsenal",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Liverpool",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Coventry City",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Crystal Palace",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Chelsea",
+    "kickoff": "2027-05-08T14:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Newcastle United",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Everton",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Tottenham",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Brighton",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Fulham",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Manchester City",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Brentford",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Leeds United",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Bournemouth",
+    "kickoff": "2027-05-15T14:00:00.000Z"
+  },
+  {
+    "home": "Bournemouth",
+    "away": "Chelsea",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Brentford",
+    "away": "Hull City",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Brighton",
+    "away": "Liverpool",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Everton",
+    "away": "Arsenal",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Fulham",
+    "away": "Coventry City",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Leeds United",
+    "away": "Sunderland",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester City",
+    "away": "Aston Villa",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Newcastle United",
+    "away": "Crystal Palace",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Nottingham Forest",
+    "away": "Ipswich Town",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Tottenham",
+    "away": "Manchester United",
+    "kickoff": "2027-05-23T14:00:00.000Z"
+  },
+  {
+    "home": "Arsenal",
+    "away": "Brighton",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Aston Villa",
+    "away": "Tottenham",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Chelsea",
+    "away": "Brentford",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Coventry City",
+    "away": "Nottingham Forest",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Crystal Palace",
+    "away": "Leeds United",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Hull City",
+    "away": "Newcastle United",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Ipswich Town",
+    "away": "Everton",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Liverpool",
+    "away": "Bournemouth",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Manchester United",
+    "away": "Fulham",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  },
+  {
+    "home": "Sunderland",
+    "away": "Manchester City",
+    "kickoff": "2027-05-30T14:00:00.000Z"
+  }
+]
