@@ -81,7 +81,7 @@ export class SyncCoordinator {
   }
   if(path==='/analytics'&&request.method==='GET')return Response.json(this.ledger.analytics());
   if(path==='/export'&&request.method==='GET')return new Response(ledgerCSV(this.ledger.report().rows),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename=touchline-recent-predictions.csv'}});
-  if(path==='/ledger'&&request.method==='GET')return Response.json(this.ledger.report());
+  if(path==='/ledger'&&request.method==='GET')return Response.json({...this.ledger.report(),recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint')||null});
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
   if(path==='/cycle'&&request.method==='POST'){
    const env=this.env;
@@ -95,13 +95,18 @@ export class SyncCoordinator {
      const live=await liveFeed(env);
      const settled=this.ledger.reconcile(live.games||[]);
      let inserted=0;
-     if(Math.floor(Date.now()/60000)%15===0){
+     const checkpoint=await this.agents.storage.get('ledger-checkpoint');
+     if(!checkpoint||Date.now()-checkpoint>=900000){
       const fixtures=await fixtureFeed(env);
       const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
-      inserted=this.ledger.record(rankPredictions(forecasts));
+      const ranked=rankPredictions(forecasts);
+      inserted=this.ledger.record(ranked);
+      console.log('Ledger recording',JSON.stringify({eligible:ranked.length,inserted}));
+      if(ranked.length)await this.agents.storage.put('ledger-checkpoint',Date.now());
      }
      ledger={state:'checked',inserted,settled};
-    }catch(error){ledger={state:'failed'};console.error('Ledger cycle failed',error?.message);}finally{this.ledgerBusy=false;}
+    await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
+    }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
    }
    return Response.json({results:[...results,...learning].map(r=>r.status),ledger});
   }
