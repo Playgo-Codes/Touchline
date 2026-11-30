@@ -1,10 +1,12 @@
 import {sendPush} from './web-push.mjs';
 export function detectEvents(games,previous={},now=Date.now()){
  const next={},events=[];
+ // Preserve recent state through partial provider outages; expire after 48 hours.
+ for(const [id,p] of Object.entries(previous)){if(Number.isFinite(p.seenAt)&&now-p.seenAt<172800000&&now>=p.seenAt)next[id]=p;}
  for(const m of games){
  if(m.stale||!m.providerId||typeof m.home!=='string'||typeof m.away!=='string')continue;
  const id=JSON.stringify([m.league,m.providerId,m.kickoff]),p=previous[id],score=Array.isArray(m.score)&&m.score.length===2&&m.score.every(Number.isInteger)?m.score.join(':'):null;
- const state={status:m.status,score,half:m.half||null,sequence:p?.sequence||0,soon:p?.soon||false};
+ const state={status:m.status,score,half:m.half||null,sequence:p?.sequence||0,soon:p?.soon||false,seenAt:now};
  const add=(type,title)=>{state.sequence++;events.push({id:id+':'+state.sequence,type,home:m.home,away:m.away,title,body:m.home+' vs '+m.away+(score?' · '+score:''),tag:id+':'+type+':'+state.sequence})};
  const delta=Date.parse(m.kickoff)-now;
  if(m.status==='upcoming'&&delta>0&&delta<=900000&&!state.soon){add('soon','Match starting soon');state.soon=true}
