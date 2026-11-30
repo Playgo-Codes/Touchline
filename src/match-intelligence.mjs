@@ -1,0 +1,22 @@
+import {feedLeagues} from './live.mjs';
+export function parseIntelligence(payload){
+ const box=payload?.boxscore;
+ const teams=Array.isArray(box?.teams)?box.teams:[];
+ const rosters=Array.isArray(payload?.rosters)?payload.rosters:[];
+ const lineups=rosters.flatMap(r=>{
+ const players=(Array.isArray(r.roster)?r.roster:[]).filter(p=>p.athlete?.displayName&&typeof p.starter==='boolean').map(p=>({name:p.athlete.displayName,starter:p.starter,position:p.position?.abbreviation||null}));
+ return players.length?[{team:r.team?.displayName||null,players,formation:typeof r.formation==='string'?r.formation:null}]:[];
+ });
+ const statistics=teams.flatMap(t=>Array.isArray(t.statistics)&&t.statistics.length?[{team:t.team?.displayName||null,statistics:t.statistics.filter(s=>typeof s.name==='string'&&s.displayValue!=null).map(s=>({name:s.name,value:String(s.displayValue)}))}]:[]);
+ return {players:{state:lineups.length?'available':'unavailable',teams:lineups},lineups:{state:lineups.some(t=>t.players.filter(p=>p.starter).length===11)?'partial':'unavailable',teams:lineups},injuries:{state:'unavailable',reason:'No validated injury feed configured'},tactical:{state:statistics.length||lineups.some(t=>t.formation)?'available':'unavailable',statistics,formations:lineups.filter(t=>t.formation).map(t=>({team:t.team,formation:t.formation}))}};
+}
+export async function fetchIntelligence(league,eventId,fetcher=fetch){
+ const id=feedLeagues.find(([name])=>name===league)?.[1];
+ if(!id||!/^\d{1,20}$/.test(eventId))throw Error('Invalid match identity');
+ const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+id+'/summary?event='+eventId;
+ const r=await fetcher(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
+ if(!r.ok)throw Error('Match intelligence HTTP '+r.status);
+ const payload=await r.json();
+ if(String(payload?.header?.id||payload?.header?.competitions?.[0]?.id||'')!==eventId)throw Error('Match identity not verified');
+ return {league,eventId,source:url,checkedAt:new Date().toISOString(),...parseIntelligence(payload)};
+}
