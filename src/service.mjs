@@ -47,6 +47,7 @@ export class SyncCoordinator {
  async fetch(request){
   const path=new URL(request.url).pathname;
   if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
+  if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
    const key='intelligence:'+league+':'+id,now=Date.now();
@@ -181,6 +182,7 @@ export default {
     const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
     const r=await stub.fetch('https://internal/intelligence?'+new URLSearchParams({league,event:id}));return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
+   if(path==='/prediction-push-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/push-health');}
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
