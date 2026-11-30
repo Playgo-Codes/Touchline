@@ -1,4 +1,4 @@
-name = "touchline-live"
+name = "touchline"
 main = "dist/server/index.js"
 compatibility_date = "2026-11-30"
 
