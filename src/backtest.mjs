@@ -1,3 +1,4 @@
+import {h2hModel} from './h2h-model.mjs';
 import {challenger} from './challenger.mjs';
 import {compareModels} from './model-comparison.mjs';
 import {estimateGoals} from './multi-league.mjs';
@@ -24,10 +25,10 @@ export function backtest(matches){
    const actual=m.homeGoals>m.awayGoals?0:m.homeGoals===m.awayGoals?1:2;
    const counts=[1,1,1];
    for(const r of training)counts[r.homeGoals>r.awayGoals?0:r.homeGoals===r.awayGoals?1:2]++;
-   predictions.push({league:m.league,date:m.date,home:m.home,away:m.away,actual,actualScore:m.homeGoals+'-'+m.awayGoals,actualBTTS:m.homeGoals>0&&m.awayGoals>0,probs:p.probs,challenger:shadow,baseline:counts.map(n=>n/(training.length+3)),recommendation:p.recommendation,exactScore:p.exactScore,btts:p.btts,trainingMatches:training.length,trainingThrough:training.at(-1)?.date||null,model:p.model});
+   predictions.push({league:m.league,date:m.date,home:m.home,away:m.away,actual,actualScore:m.homeGoals+'-'+m.awayGoals,actualBTTS:m.homeGoals>0&&m.awayGoals>0,probs:p.probs,challenger:shadow,h2hShadow:h2hModel(training,m.home,m.away,m.date,estimate),baseline:counts.map(n=>n/(training.length+3)),recommendation:p.recommendation,exactScore:p.exactScore,btts:p.btts,trainingMatches:training.length,trainingThrough:training.at(-1)?.date||null,model:p.model});
   }else skipped.push({league:m.league,date:m.date,home:m.home,away:m.away,reason:'Insufficient pre-match evidence'});
   prior.push(m);leagues.set(m.league,prior);
  }
  const comparison=compareModels(predictions.map(p=>({forecast:p,result:{actual:p.actual}})));
- return {comparison,model:'venue-poisson-v1',method:'walk-forward-strict-date',total:rows.length,evaluated:predictions.length,skipped:skipped.length,predictions,exclusions:skipped};
+ return {h2hComparison:compareModels(predictions.map(p=>({forecast:p,result:{actual:p.actual}})),'h2hShadow'),comparison,model:'venue-poisson-v1',method:'walk-forward-strict-date',total:rows.length,evaluated:predictions.length,skipped:skipped.length,predictions,exclusions:skipped};
 }
