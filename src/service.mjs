@@ -1,3 +1,4 @@
+import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
 import {ledgerCSV,ledgerPage} from './ledger-page.mjs';
 import {page,verifiedFixtures} from './generated.mjs';
@@ -81,6 +82,7 @@ export class SyncCoordinator {
    this.intelligencePending.set(key,work);try{return Response.json(await work);}finally{this.intelligencePending.delete(key);}
   }
   if(path==='/analytics'&&request.method==='GET')return Response.json(this.ledger.analytics());
+  if(path==='/xlsx'||path==='/pdf'){const report=this.ledger.report();return new Response(path==='/xlsx'?ledgerXLSX(report.rows):ledgerPDF(report),{headers:{'Content-Type':path==='/xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf','Content-Disposition':'attachment; filename=touchline-predictions.'+path.slice(1),'Cache-Control':'no-store'}});}
   if(path==='/export'&&request.method==='GET')return new Response(ledgerCSV(this.ledger.report().rows),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename=touchline-recent-predictions.csv'}});
   if(path==='/ledger'&&request.method==='GET')return Response.json({...this.ledger.report(),recorder:await this.agents.storage.get('ledger-status')||null,lastRecording:await this.agents.storage.get('ledger-checkpoint')||null});
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
@@ -149,6 +151,7 @@ export default {
     const r=await stub.fetch('https://internal/intelligence?'+new URLSearchParams({league,event:id}));return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+   if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
