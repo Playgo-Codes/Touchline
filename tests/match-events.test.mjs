@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseIntelligence} from '../src/match-intelligence.mjs';
+test('provider events preserve reported clock and description',()=>{const r=parseIntelligence({keyEvents:[{type:{text:'Goal'},text:'Reported goal',clock:{displayValue:"45+2'"},team:{displayName:'Home'}},{text:'Incomplete'}]});assert.deepEqual(r.events,{state:'available',items:[{type:'Goal',description:'Reported goal',clock:"45+2'",team:'Home'}]})});
+test('missing events do not fabricate a timeline',()=>assert.deepEqual(parseIntelligence({}).events,{state:'unavailable',items:[]}));
