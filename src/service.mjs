@@ -48,6 +48,7 @@ export class SyncCoordinator {
  constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/scoreboard'&&request.method==='GET')return Response.json(await liveFeed(this.env,false,this.agents.storage));
   if(path==='/caf-ledger-health')return Response.json({competitions:cafLedgerHealth(this.pushSQL)});
   if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
@@ -90,7 +91,7 @@ export class SyncCoordinator {
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
-     const live=await liveFeed(env);
+     const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
      reconcileCAF(this.pushSQL,live.games||[]);
      let inserted=0,snapshotPublished=false,forecastCount=0,qualifiedCount=0;
@@ -120,16 +121,16 @@ export class SyncCoordinator {
     });
    }
    let push={state:'busy'};
-   if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
+   if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
    return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push,expanded});
   }
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
   this.pending=(async()=>{
-   const saved=await this.env.LIVE_CACHE.get('scoreboard','json').catch(()=>null);
+   const saved=await this.agents.storage.get('scoreboard-v1');
    const age=Date.now()-Date.parse(saved?.checkedAt||'');
-   if(age>=0&&age<110000)return {...saved,cached:true};
-   const feed=await liveFeed(this.env,true);
+   if(age>=0&&age<55000)return {...saved,cached:true};
+   const feed=await liveFeed(this.env,true,this.agents.storage);
    if(!feed.persisted)throw Error('Scoreboard persistence failed');
    return feed;
   })();
