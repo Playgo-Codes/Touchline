@@ -75,9 +75,13 @@ function render(){
  renderAgents();
 }
 function renderAgents(){
+ const records=Object.entries(telemetry||{});
+ $('#agentSummary').innerHTML='<div class="agent-summary"><strong>Central orchestrator</strong><span>'+records.length+' / 5 background tasks reporting</span><span>'+records.filter(([,r])=>r.state==='running').length+' running</span><span>'+records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length+' attention needed</span></div>';
+ const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
+ $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
- const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,6,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
- return '<button class="agent '+(state==='running'?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+(state==='completed'||state==='running'?'live':'unknown')+'">'+escapeHTML(state)+'</span></span></button>';
+ const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,6,7,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
+ return '<button class="agent '+(state==='running'?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+('agent-state state-'+state.replace(/[^a-z-]/g,'-'))+'">'+escapeHTML(state)+'</span></span></button>';
  }).join('');
 }
 async function refreshAgents(){
@@ -127,6 +131,7 @@ function details(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='
  return '<small>MATCH ANALYSIS</small><h2>'+crest(m.home)+escapeHTML(m.home)+' vs '+crest(m.away)+escapeHTML(m.away)+'</h2><p>'+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</p>'
   +statusBadge(m)+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
   +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'
+  +'<h3>Evidence checks</h3><p>'+escapeHTML(m.verification?.passed?'Internal checks passed':m.verification?.reasons?.join('; ')||'Not verified')+'</p><h3>Historical meetings</h3>'+ (m.headToHead||[]).map(r=>'<p>'+escapeHTML(r.date+' · '+r.home+' '+r.score.join(' – ')+' '+r.away)+'</p>').join('')+(!(m.headToHead||[]).length?'<p>No meetings in available current-season data.</p>':'')
   +'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+escapeHTML(key)+'">Re-analyse</button></div>'
   +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p>';
 }
@@ -157,7 +162,7 @@ async function analyse(key){
 function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
  const r=telemetry?.[agentKeys[i]];
- const state=r?.state||(agentKeys[i]?'waiting for telemetry':[2,6,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
+ const state=r?.state||(agentKeys[i]?'waiting for telemetry':[2,6,7,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+escapeHTML(roles[i][0])+' Agent</h2><p>'+escapeHTML(roles[i][2])+'</p><p>Execution status: '+escapeHTML(state)+'</p>'+(r?.startedAt?'<p>Started: '+escapeHTML(r.startedAt)+'</p>':'')+(r?.finishedAt?'<p>Finished: '+escapeHTML(r.finishedAt)+'</p>':'')+(r?.error?'<p>'+escapeHTML(r.error)+'</p>':'')+'<h3>Recent executions</h3>'+ (r?.logs||[]).map(l=>'<p>'+escapeHTML(l.state)+' · '+escapeHTML(l.finishedAt)+' '+escapeHTML(l.error||'')+'</p>').join('');
  if(!$('dialog').open)$('dialog').showModal();
 }
