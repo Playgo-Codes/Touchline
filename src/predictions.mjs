@@ -34,7 +34,8 @@ export function attachForecast(match,history,now=Date.now()){
  const outcomes=[['Winner',r.qualifies?r.team:'No qualified winner'],['Strongest team',r.team||'No unique favorite'],['Draw',pct(p.probs[1])],['Both teams to score',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Total expected goals',(p.homeGoals+p.awayGoals).toFixed(2)],['Over 1.5 goals',pct(p.over15)],['Under 1.5 goals',pct(1-p.over15)],['Over 2.5 goals',pct(p.over25)],['Under 2.5 goals',pct(1-p.over25)],['Over 3.5 goals',pct(p.over35)],['Under 3.5 goals',pct(1-p.over35)],['Most probable exact score',p.exactScore]];
  const forecast={...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
  let shadow=null;try{shadow=challenger(history.matches,match.home,match.away,new Date(now).toISOString(),estimate)}catch{ /* Shadow failure must not suppress the champion. */ }
- return {...forecast,consensus:consensus(forecast,shadow),verification:verifyForecast(forecast,now),headToHead:headToHead(history.matches,match.home,match.away,now),challenger:shadow};
+ const meetings=headToHead(history.matches,match.home,match.away,now);
+ return {...forecast,consensus:consensus(forecast,shadow),verification:verifyForecast(forecast,now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
