@@ -1,4 +1,4 @@
-export const scheduleCacheKey='forecast-snapshot-v1';
+export const scheduleCacheKey='forecast-snapshot-v2'; // Bump when forecast semantics or team identities change.
 export const maxForecastAge=20*60000;
 export function readSnapshot(snapshot,now=Date.now()){
  const age=now-Date.parse(snapshot?.analysedAt||'');
