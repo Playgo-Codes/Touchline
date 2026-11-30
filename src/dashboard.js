@@ -1,5 +1,7 @@
+let telemetry=null,telemetryBusy=false;
+const agentKeys={0:'fixtures',1:'market',13:'live',14:'learning',15:'archive'};
 const roles=[
- ['Fixtures','▦','Real match discovery'],['Market Data','▥','Football statistics collection'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Player performance and availability'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Confirmed and expected lineups'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Live Feed','◉','Live scores and final results'],['Learning','⌁','Prediction evaluation']
+ ['Fixtures','▦','Real match discovery'],['Market Data','▥','Football statistics collection'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Player performance and availability'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Confirmed and expected lineups'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Live Feed','◉','Live scores and final results'],['Learning','⌁','Historical prediction evaluation'],['Archive','▤','Previous-season statistics']
 ];
 const $=s=>document.querySelector(s);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -70,11 +72,18 @@ function render(){
  $('#league').innerHTML='<option value="">All leagues</option>'+leagues.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');$('#league').value=league;
  $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===status)));$('#feed-note').textContent='Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
  $('#cards').innerHTML=fixtureList(page);
+ renderAgents();
+}
+function renderAgents(){
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
-  const operational=i===13&&syncing?'Checking feed':i===13?(data.feed?.online?(data.feed.state==='degraded'?'Degraded':'Online'):'Offline'):(i===0||i===10||i===11||i===12?'Waiting':i===14?'Scheduled':'Data needed');
-  const state=i===13?(data.feed?.online?'live':'unknown'):(operational==='Waiting'?'live':'unknown');
-  return '<button class="agent '+(i===13&&syncing?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+state+'">'+operational+'</span></span></button>';
+ const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,6,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
+ return '<button class="agent '+(state==='running'?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+(state==='completed'||state==='running'?'live':'unknown')+'">'+escapeHTML(state)+'</span></span></button>';
  }).join('');
+}
+async function refreshAgents(){
+ if(telemetryBusy||document.hidden)return;
+ telemetryBusy=true;
+ try{const r=await fetch('/agent-health',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');telemetry=(await r.json()).tasks;}catch{telemetry=null;}finally{telemetryBusy=false;renderAgents();}
 }
 function aiText(m){
  if(m.model==='venue-poisson-v1')return 'Venue-specific Poisson model using historical league scoring and recent form. Player availability is not included.';
@@ -147,13 +156,9 @@ async function analyse(key){
 }
 function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
- if(i===13){
-  const providerRows=(data.feed?.providers||[]).map(p=>'<div class="outcomes"><dt>'+escapeHTML(p.league)+'</dt><dd>'+ (p.online?'Online · '+p.matchCount+' matches':(p.stale?'Stale':'Offline')+' · '+escapeHTML(p.lastError||'Unavailable'))+'</dd></div>').join('');
-  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>Live Feed Agent</h2><p>'+feedText()+'</p><dl class="outcomes">'+providerRows+'</dl><p class="meta">Last success: '+(data.feed?.lastSuccess?dayLong(data.feed.lastSuccess)+' '+time(data.feed.lastSuccess):'Not recorded')+'<br>Checked: '+(data.feed?.checkedAt?dayLong(data.feed.checkedAt)+' '+time(data.feed.checkedAt):'Not recorded')+'</p>';
-  if(!$('dialog').open)$('dialog').showModal();return;
- }
- const scope=i===10?'Generated statistical outcome probabilities':i===11?'Synthesizes only verified model and fixture evidence':i===12?'Validates fixture, score and provider freshness':i===14?'Evaluates settled prediction snapshots':roles[i][2];
- $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+roles[i][0]+' Agent</h2><p class="meta">'+scope+'</p><p>Execution status: '+(i===0||i===10||i===11||i===12?'Waiting for scheduled task':'Not yet configured')+'</p>'+data.matches.filter(m=>!m.analysisPending&&matchStatus(m)==='upcoming').slice(0,3).map(m=>'<div class="report"><b>'+escapeHTML(m.home)+' vs '+escapeHTML(m.away)+'</b>'+escapeHTML(report(m,Math.min(i,9)))+'</div>').join('');
+ const r=telemetry?.[agentKeys[i]];
+ const state=r?.state||(agentKeys[i]?'waiting for telemetry':[2,6,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
+ $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+escapeHTML(roles[i][0])+' Agent</h2><p>'+escapeHTML(roles[i][2])+'</p><p>Execution status: '+escapeHTML(state)+'</p>'+(r?.startedAt?'<p>Started: '+escapeHTML(r.startedAt)+'</p>':'')+(r?.finishedAt?'<p>Finished: '+escapeHTML(r.finishedAt)+'</p>':'')+(r?.error?'<p>'+escapeHTML(r.error)+'</p>':'')+'<h3>Recent executions</h3>'+ (r?.logs||[]).map(l=>'<p>'+escapeHTML(l.state)+' · '+escapeHTML(l.finishedAt)+' '+escapeHTML(l.error||'')+'</p>').join('');
  if(!$('dialog').open)$('dialog').showModal();
 }
 document.addEventListener('click',e=>{
@@ -179,3 +184,5 @@ $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 remember();render();refresh();
 setInterval(()=>{if(!document.hidden&&!$('dialog').open&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
+
+refreshAgents();setInterval(refreshAgents,10000);
