@@ -1,5 +1,4 @@
 # Touchline
-
 Touchline is a Cloudflare Worker application that preserves the existing Match overview UI and adds server-side live football data.
 
 ## Development
