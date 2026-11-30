@@ -161,6 +161,19 @@ export default {
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/history-health')return Response.json({leagues:await historyHealth(env)},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/analysis-health'){
+    const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
+    const leagues=new Map();
+    for(const m of snapshot.matches){
+     if(m.status!=='upcoming'||Date.parse(m.kickoff)<=Date.now())continue;
+     if(!leagues.has(m.league))leagues.set(m.league,{league:m.league,upcoming:0,analysed:0,pending:0,reasons:{},corroboration:{}});
+     const row=leagues.get(m.league);row.upcoming++;
+     if(m.verification?.passed===true&&!m.analysisPending&&!m.predictionReason&&!m.stale)row.analysed++;
+     else {row.pending++;const reason=m.predictionReason||'Awaiting valid forecast';row.reasons[reason]=(row.reasons[reason]||0)+1;}
+     const state=m.fixtureCorroboration?.state||'pending';row.corroboration[state]=(row.corroboration[state]||0)+1;
+    }
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,secondaryConfigured:!!env.FOOTBALL_DATA_TOKEN,leagues:[...leagues.values()]},{headers:{'Cache-Control':'no-store'}});
+   }
    if(path==='/forecast-health'){
     const started=Date.now();
     const raw=await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null);
