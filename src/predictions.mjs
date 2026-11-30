@@ -1,4 +1,5 @@
 import {historicalLeagues,fetchHistorical} from './historical.mjs';
+import {headToHead,verifyForecast} from './evidence.mjs';
 import {estimateGoals} from './multi-league.mjs';
 import {probabilityForecast} from './probability.mjs';
 export async function syncHistory(env,now=new Date()){
@@ -29,7 +30,8 @@ export function attachForecast(match,history,now=Date.now()){
  const p=probabilityForecast(match.home,match.away,estimate),r=p.recommendation,pct=x=>Math.round(x*100)+'%';
  const pick=r.team?r.team+(r.qualifies?' win':' · strongest team (below threshold)'):'No unique favorite';
  const outcomes=[['Winner',r.qualifies?r.team:'No qualified winner'],['Strongest team',r.team||'No unique favorite'],['Draw',pct(p.probs[1])],['Both teams to score',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Total expected goals',(p.homeGoals+p.awayGoals).toFixed(2)],['Over 1.5 goals',pct(p.over15)],['Under 1.5 goals',pct(1-p.over15)],['Over 2.5 goals',pct(p.over25)],['Under 2.5 goals',pct(1-p.over25)],['Over 3.5 goals',pct(p.over35)],['Under 3.5 goals',pct(1-p.over35)],['Most probable exact score',p.exactScore]];
- return {...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
+ const forecast={...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
+ return {...forecast,verification:verifyForecast(forecast,now),headToHead:headToHead(history.matches,match.home,match.away,now)};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
