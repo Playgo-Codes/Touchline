@@ -1,3 +1,4 @@
+import {ensemble} from './ensemble.mjs';
 import {evidenceScore} from './evidence-score.mjs';
 import {h2hModel} from './h2h-model.mjs';
 import {consensus} from './model-comparison.mjs';
@@ -42,7 +43,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const agreement=consensus(forecast,shadow);
  const confidenceGrade={grade:Math.min(...estimate.games)>=8&&agreement.state==='agreement'?'stronger-evidence':Math.min(...estimate.games)>=6?'moderate-evidence':'limited-evidence',scope:'Historical sample and model agreement, not calibrated probability of correctness',samples:estimate.games};
  const verification=verifyForecast(forecast,now);
- return {...forecast,h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:estimate.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
+ return {...forecast,ensembleShadow:ensemble(forecast,shadow,h2hShadow),h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:estimate.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
