@@ -21,7 +21,7 @@ export class AgentRegistry {
    entry={state:'failed',startedAt,finishedAt:new Date(this.clock()).toISOString(),error:String(error?.message||error).slice(0,160)};
    throw error;
   }finally{
-   try{if(entry){entry.consecutiveFailures=entry.state==='failed'?(old?.consecutiveFailures||0)+1:0;entry.recoveryState=entry.state==='failed'?'retry-next-scheduled-cycle':old?.consecutiveFailures?'recovered':null;entry.durationMs=Math.max(0,Date.parse(entry.finishedAt)-Date.parse(entry.startedAt));}if(entry)await this.storage.put('agent:'+id,{id,...entry,lastChecked:['checked','completed'].includes(entry.state)?entry.finishedAt:old?.lastChecked||null,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
+   try{if(entry){entry.consecutiveFailures=entry.state==='failed'?(old?.consecutiveFailures||0)+1:entry.state==='completed'?0:old?.consecutiveFailures||0;entry.recoveryState=entry.state==='failed'?'retry-next-scheduled-cycle':entry.state==='completed'&&old?.consecutiveFailures?'recovered':entry.consecutiveFailures?'awaiting-success':null;entry.durationMs=Math.max(0,Date.parse(entry.finishedAt)-Date.parse(entry.startedAt));}if(entry)await this.storage.put('agent:'+id,{id,...entry,lastChecked:['checked','completed'].includes(entry.state)?entry.finishedAt:old?.lastChecked||null,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
   }
  }
  async status(){
