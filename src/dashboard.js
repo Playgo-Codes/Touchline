@@ -113,7 +113,7 @@ function renderAgents(){
 async function refreshAgents(){
  if(telemetryBusy||document.hidden||location.hash!=='#agents')return;
  telemetryBusy=true;updateAgentClock();
- try{const r=await fetch('/agent-health',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');const result=await r.json();if(!result.tasks||typeof result.tasks!=='object')throw Error('Invalid telemetry');telemetry=result.tasks;agentReceivedAt=Date.now();agentConnection='online';}catch{agentConnection='offline';}finally{telemetryBusy=false;nextAgentPoll=Date.now()+5000;renderAgents();}
+ try{const r=await fetch('/agent-status',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');const result=await r.json();if(!result.tasks||typeof result.tasks!=='object')throw Error('Invalid telemetry');telemetry=result.tasks;agentReceivedAt=Date.now();agentConnection='online';}catch{agentConnection='offline';}finally{telemetryBusy=false;nextAgentPoll=Date.now()+5000;renderAgents();}
 }
 function aiText(m){
  if(m.model==='venue-poisson-v1')return 'Venue-specific Poisson model using historical league scoring and recent form. Player availability is not included.';
