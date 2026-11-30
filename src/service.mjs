@@ -149,6 +149,14 @@ export default {
   ctx.waitUntil(stub.fetch('https://internal/cycle',{method:'POST'}).then(r=>{if(!r.ok)throw Error('Cycle HTTP '+r.status)}).catch(error=>console.error('Agent cycle failed',error?.message)));
  },
  async fetch(request,env){
+  const response=await this.handleRequest(request,env);
+  const headers=new Headers(response.headers);
+  headers.set('X-Content-Type-Options','nosniff');headers.set('X-Frame-Options','DENY');headers.set('Referrer-Policy','no-referrer');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+  const path=new URL(request.url).pathname;
+  if(path.startsWith('/prediction-')||path==='/performance'||path==='/performance-data')headers.set('Cache-Control','no-store');
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+ },
+ async handleRequest(request,env){
   try{
    const path=new URL(request.url).pathname;
    if(path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
@@ -184,6 +192,7 @@ export default {
     return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
+    if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{Allow:'POST'}});
     const state=authorised(request,env);
     if(state==='disabled')return new Response('Sync disabled',{status:503});
     if(state==='denied')return new Response('Unauthorized',{status:401});
