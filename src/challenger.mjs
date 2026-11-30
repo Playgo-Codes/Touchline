@@ -1,3 +1,4 @@
+import {headToHead} from './evidence.mjs';
 import {teamKey,estimateGoals} from './multi-league.mjs';
 import {probabilityForecast} from './probability.mjs';
 export function teamForm(matches,team,cutoff,venue=null){
@@ -14,6 +15,7 @@ export function challenger(matches,home,away,cutoff,base=estimateGoals(matches,h
  const bound=x=>Math.max(.85,Math.min(1.15,x));
  const adjustment=(attack,defence,expected)=>bound(1+.2*((attack+defence)/2-expected)/Math.max(.5,expected));
  const estimate={...base,homeGoals:base.homeGoals*adjustment(h.scored,a.conceded,base.homeGoals),awayGoals:base.awayGoals*adjustment(a.scored,h.conceded,base.awayGoals),model:'venue-form-challenger-v1'};
+ const meetings=headToHead(matches,home,away,Date.parse(cutoff));
  const forecast=probabilityForecast(home,away,estimate);
- return {model:forecast.model,probs:forecast.probs,recommendation:forecast.recommendation,homeGoals:forecast.homeGoals,awayGoals:forecast.awayGoals,homeForm:h,awayForm:a,mode:'shadow',adjustments:[estimate.homeGoals/base.homeGoals||1,estimate.awayGoals/base.awayGoals||1]};
+ return {model:forecast.model,probs:forecast.probs,recommendation:forecast.recommendation,homeGoals:forecast.homeGoals,awayGoals:forecast.awayGoals,homeForm:h,awayForm:a,mode:'shadow',headToHeadSample:meetings.length,adjustments:[estimate.homeGoals/base.homeGoals||1,estimate.awayGoals/base.awayGoals||1]};
 }
