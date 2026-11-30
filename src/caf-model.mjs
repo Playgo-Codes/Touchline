@@ -18,3 +18,9 @@ export function cafShadow(match,history,now=Date.now()){
  const homeGoals=clamp(rate(x.gf,x.n)*rate(y.ga,y.n)/mean),awayGoals=clamp(rate(y.gf,y.n)*rate(x.ga,x.n)/mean);
  return {model:'caf-neutral-shadow-v1',mode:'shadow',homeGoals,awayGoals,games:[x.n,y.n],leagueMatches:rows.length,venueAssumption:'No home advantage; venue unverified',eligibleForRanking:false};
 }
+
+export function cafProbabilities(match,history,now=Date.now()){
+ const estimate=cafShadow(match,history,now);if(!estimate)return null;
+ const p=probabilityForecast(match.home,match.away,estimate);
+ return {...estimate,...p,recommendation:{...p.recommendation,qualifies:false},mode:'shadow',eligibleForRanking:false};
+}
