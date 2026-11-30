@@ -172,7 +172,7 @@ export default {
      else {row.pending++;const reason=m.predictionReason||'Awaiting valid forecast';row.reasons[reason]=(row.reasons[reason]||0)+1;}
      const state=m.fixtureCorroboration?.state||'pending';row.corroboration[state]=(row.corroboration[state]||0)+1;
     }
-    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,secondaryConfigured:!!env.FOOTBALL_DATA_TOKEN,leagues:[...leagues.values()]},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,secondaryConfigured:!!env.FOOTBALL_DATA_TOKEN,secondaryHealth:await env.LIVE_CACHE.get('secondary-fixtures-status','json').catch(()=>null),leagues:[...leagues.values()]},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/forecast-health'){
     const started=Date.now();
