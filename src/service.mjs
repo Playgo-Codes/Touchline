@@ -1,6 +1,7 @@
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
+import {runAgent,agentStatus} from './agents.mjs';
 import {liveFeed} from './live.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
 import {rankPredictions} from './ranking.mjs';
@@ -82,15 +83,16 @@ async function coordinatedSync(env){
 }
 export default {
  async scheduled(event,env,ctx){
-  ctx.waitUntil(coordinatedSync(env));
-  ctx.waitUntil(syncPerformance(env).catch(error=>console.error('Performance sync failed',error?.message)));
-  ctx.waitUntil(syncFixtures(env).catch(error=>console.error('Fixture sync failed',error?.message)));
-  ctx.waitUntil(syncArchive(env).catch(error=>console.error('Archive sync failed',error?.message)));
-  ctx.waitUntil(syncHistory(env).catch(error=>console.error('Historical sync failed',error?.message)));
+  ctx.waitUntil(runAgent(env,'live',()=>coordinatedSync(env)).catch(error=>console.error('Live task failed',error?.message)));
+  ctx.waitUntil(runAgent(env,'learning',()=>syncPerformance(env)).catch(error=>console.error('Performance sync failed',error?.message)));
+  ctx.waitUntil(runAgent(env,'fixtures',()=>syncFixtures(env)).catch(error=>console.error('Fixture sync failed',error?.message)));
+  ctx.waitUntil(runAgent(env,'archive',()=>syncArchive(env)).catch(error=>console.error('Archive sync failed',error?.message)));
+  ctx.waitUntil(runAgent(env,'market',()=>syncHistory(env)).catch(error=>console.error('Historical sync failed',error?.message)));
  },
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(path==='/agent-health')return Response.json({tasks:await agentStatus(env)},{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
