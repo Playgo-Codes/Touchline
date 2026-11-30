@@ -38,7 +38,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const names=[...new Set(rows.flatMap(m=>[m.home,m.away]))];
  const h=names.filter(n=>teamKey(n)===teamKey(match.home)),a=names.filter(n=>teamKey(n)===teamKey(match.away));
  const homeSample=rows.filter(m=>m.home===h[0]).length,awaySample=rows.filter(m=>m.away===a[0]).length;
- return pending(rows.length<40?'Insufficient league history':h.length!==1||a.length!==1||h[0]===a[0]?'Team identity unresolved':Math.min(homeSample,awaySample)<4?'Insufficient venue history':'Historical model validation failed');
+ return {...pending(rows.length<40?'Insufficient league history':h.length!==1||a.length!==1||h[0]===a[0]?'Team identity unresolved':Math.min(homeSample,awaySample)<4?'Insufficient venue history':'Historical model validation failed'),identityDiagnostics:{homeCandidates:h,awayCandidates:a,homeSample,awaySample,leagueMatches:rows.length,historicalTeams:names.sort()}};
  }
  const p=probabilityForecast(match.home,match.away,estimate),r=p.recommendation,pct=x=>Math.round(x*100)+'%';
  const pick=r.team?r.team+(r.qualifies?' win':' · strongest team (below threshold)'):'No unique favorite';
