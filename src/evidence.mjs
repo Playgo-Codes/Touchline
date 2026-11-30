@@ -6,6 +6,7 @@ export function headToHead(rows,home,away,cutoff){
 }
 export function verifyForecast(m,now=Date.now()){
  const reasons=[];
+ if(typeof m.home==='string'&&typeof m.away==='string'&&teamKey(m.home)===teamKey(m.away))reasons.push('Home and away identities collide');
  if(m.status!=='upcoming'||m.stale||!(Date.parse(m.kickoff)>now))reasons.push('Fixture unavailable or expired');
  if(m.model!=='venue-poisson-v1'||m.predictionReason)reasons.push('Model evidence unavailable');
  if(!Array.isArray(m.probs)||m.probs.length!==3||!m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(m.probs.reduce((a,b)=>a+b,0)-1)>1e-6)reasons.push('Invalid probability distribution');
