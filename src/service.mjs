@@ -53,22 +53,45 @@ function forecastList(games,table,stamp,scores=new Map()){
   return {...game,league:game.league||'Premier League',status,score,...predict(game.home,game.away,table)};
  });
 }
+// One globally named coordinator serializes cron and authenticated sync.
+export class SyncCoordinator {
+ constructor(ctx,env){this.env=env;this.pending=null;}
+ async fetch(request){
+  if(request.method!=='POST')return new Response('Method not allowed',{status:405});
+  if(this.pending)return Response.json({busy:true},{status:409});
+  this.pending=(async()=>{
+   const feed=await liveFeed(this.env,true);
+   if(!feed.persisted)throw Error('Scoreboard persistence failed');
+   await this.env.LIVE_CACHE.put('cron-heartbeat',JSON.stringify({completedAt:new Date().toISOString(),state:feed.state}),{expirationTtl:86400});
+   return feed;
+  })();
+  try{return Response.json(await this.pending)}finally{this.pending=null}
+ }
+}
+async function coordinatedSync(env){
+ const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+ const response=await stub.fetch('https://internal/sync',{method:'POST'});
+ if(response.status===409)return {busy:true};
+ if(!response.ok)throw Error('Coordinator HTTP '+response.status);
+ return response.json();
+}
 export default {
  async scheduled(event,env,ctx){
-  ctx.waitUntil((async()=>{const feed=await liveFeed(env,true);await env?.LIVE_CACHE?.put('cron-heartbeat',JSON.stringify({completedAt:new Date().toISOString(),state:feed.state}),{expirationTtl:86400});})().catch(error=>console.error('Scheduled feed update failed',error?.message||'unknown error')));
+  ctx.waitUntil(coordinatedSync(env));
  },
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
    if(path==='/health'){
     const feed=await liveFeed(env);
-    return Response.json({worker:'Touchline live-score worker',heartbeat:(await env?.LIVE_CACHE?.get('cron-heartbeat','json').catch(()=>null))?.completedAt||null,feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
+    const heartbeat=(await env?.LIVE_CACHE?.get('cron-heartbeat','json').catch(()=>null))?.completedAt||null;
+    return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
     const state=authorised(request,env);
     if(state==='disabled')return new Response('Sync disabled',{status:503});
     if(state==='denied')return new Response('Unauthorized',{status:401});
-    return Response.json({heartbeat:new Date().toISOString(),feed:await liveFeed(env,true)},{headers:{'Cache-Control':'no-store'}});
+    const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
