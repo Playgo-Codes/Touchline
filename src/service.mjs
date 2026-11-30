@@ -1,6 +1,7 @@
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
+import {fetchIntelligence} from './match-intelligence.mjs';
 import {AgentRegistry} from './agents.mjs';
 import {liveFeed} from './live.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
@@ -61,9 +62,21 @@ function forecastList(games,table,stamp,scores=new Map()){
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
- constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);}
+ constructor(ctx,env){this.env=env;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.intelligencePending=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/intelligence'&&request.method==='GET'){
+   const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
+   const key='intelligence:'+league+':'+id,now=Date.now();
+   const cached=await this.agents.storage.get(key);
+   if(cached&&now-Date.parse(cached.checkedAt)<300000)return Response.json(cached);
+   if(this.intelligencePending.has(key))return Response.json(await this.intelligencePending.get(key));
+   if(now-this.intelligenceWindow>=60000){this.intelligenceWindow=now;this.intelligenceCount=0;}
+   if(this.intelligenceCount>=5)return Response.json({error:'Intelligence request limit reached'},{status:429});
+   this.intelligenceCount++;
+   const work=(async()=>{try{const data=await fetchIntelligence(league,id);await this.agents.storage.put(key,data);return data;}catch{return {league,eventId:id,checkedAt:new Date().toISOString(),error:'Match intelligence unavailable'};}})();
+   this.intelligencePending.set(key,work);try{return Response.json(await work);}finally{this.intelligencePending.delete(key);}
+  }
   if(path==='/agents'&&request.method==='GET')return Response.json({tasks:await this.agents.status()});
   if(path==='/cycle'&&request.method==='POST'){
    const env=this.env;
@@ -98,6 +111,13 @@ export default {
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(path==='/match-intelligence'){
+    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
+    const [fixtures,live]=await Promise.all([fixtureFeed(env),liveFeed(env)]);
+    if(![...fixtures.games,...live.games].some(m=>m.league===league&&m.providerId===id&&!m.stale))return Response.json({error:'Match not in fresh provider cache'},{status:404});
+    const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+    const r=await stub.fetch('https://internal/intelligence?'+new URLSearchParams({league,event:id}));return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+   }
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
