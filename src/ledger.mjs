@@ -26,5 +26,16 @@ export class PredictionLedger{
  }return counts;
  }
  analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
+ reportPage(q,now=Date.now()){
+ const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
+ if(!Number.isSafeInteger(page)||page<1||page>10000||!Number.isInteger(limit)||limit<1||limit>100||date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))throw new RangeError('Invalid report filters');
+ const today=new Date(now+10800000).toISOString().slice(0,10),start=new Date(Date.parse(today)-10800000).toISOString(),end=new Date(Date.parse(start)+86400000).toISOString(),overdue=new Date(now-10800000).toISOString();
+ const summary=this.sql.exec('SELECT COUNT(*) AS total,COUNT(result) AS settled,COUNT(CASE WHEN kickoff>=? AND kickoff<? THEN 1 END) AS today,COUNT(CASE WHEN result IS NULL AND kickoff<=? THEN 1 END) AS overdue FROM predictions',start,end,overdue).one();
+ const args=date?[new Date(Date.parse(date)-10800000).toISOString(),new Date(Date.parse(date)+75600000).toISOString()]:[];
+ const where=date?' WHERE p.kickoff>=? AND p.kickoff<?':'';
+ const filtered=this.sql.exec('SELECT COUNT(*) AS count FROM predictions p'+where,...args).one().count;
+ const rows=this.sql.exec('SELECT p.forecast,p.result,r.state AS lifecycle FROM predictions p LEFT JOIN recovery r ON p.id=r.id'+where+' ORDER BY p.kickoff ASC,p.id ASC LIMIT ? OFFSET ?',...args,limit,(page-1)*limit).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null,lifecycle:r.result?'settled':r.lifecycle||'pending'}));
+ return {...summary,pending:summary.total-summary.settled,todayDate:today,overdueDefinition:'Unsettled at least three hours after scheduled kickoff; not proof of failure',page,limit,filtered,pages:Math.ceil(filtered/limit),rows};
+ }
  report(){const counts=this.sql.exec('SELECT COUNT(*) AS total, COUNT(result) AS settled FROM predictions').one();const rows=this.sql.exec('SELECT p.forecast,p.result,r.state AS lifecycle FROM predictions p LEFT JOIN recovery r ON p.id=r.id ORDER BY p.kickoff DESC LIMIT 100').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null,lifecycle:r.result?'settled':r.lifecycle||'pending'}));const lifecycle=this.sql.exec('SELECT r.state,COUNT(*) AS count FROM recovery r JOIN predictions p ON p.id=r.id WHERE p.result IS NULL GROUP BY r.state').toArray();return {...counts,pending:counts.total-counts.settled,lifecycle,rows};}
 }
