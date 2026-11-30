@@ -57,6 +57,14 @@ export class SyncCoordinator {
   }
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
+  if(path==='/match-review'&&request.method==='GET'){
+   const q=new URL(request.url).searchParams,league=q.get('league'),event=q.get('event');
+   if(!league||league.length>100||!/^\d{1,20}$/.test(event||''))return Response.json({error:'Invalid match'},{status:400});
+   const row=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE id=?',JSON.stringify([league,event])).toArray()[0];
+   if(!row)return Response.json({state:'not-recorded'});
+   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+   return Response.json({state:r?.secondary?.state==='conflict'?'conflict':r?'settled':'pending',forecast:{home:p.home,away:p.away,kickoff:p.kickoff,recordedAt:p.recordedAt,probs:p.probs,team:p.recommendation?.team||null},result:r?{score:r.score,actual:r.actual,correct:r.correct,verification:r.verification,secondaryState:r.secondary?.state||null}:null});
+  }
   if(path==='/analytics'&&request.method==='GET')return Response.json(this.ledger.analytics());
   if(path==='/xlsx'||path==='/pdf'){const report=this.ledger.report();return new Response(path==='/xlsx'?ledgerXLSX(report.rows):ledgerPDF(report),{headers:{'Content-Type':path==='/xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf','Content-Disposition':'attachment; filename=touchline-predictions.'+path.slice(1),'Cache-Control':'no-store'}});}
   if(path==='/export'&&request.method==='GET')return new Response(ledgerCSV(this.ledger.report().rows),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename=touchline-recent-predictions.csv'}});
@@ -142,6 +150,13 @@ export default {
     let valid=false;
     try{const basic=/^Basic ([A-Za-z0-9+/=]+)$/i.exec(auth);valid=basic?safeEqual(atob(basic[1]),'admin:'+secret):safeEqual(auth,'Bearer '+secret);}catch{}
     if(!valid)return new Response('Administrator authentication required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Touchline internal reports", charset="UTF-8"','Cache-Control':'no-store'}});
+   }
+   if(path==='/match-review'&&request.method==='GET'){
+    const q=new URL(request.url).searchParams,league=q.get('league'),event=q.get('event');
+    if(!league||league.length>100||!/^\d{1,20}$/.test(event||''))return Response.json({error:'Invalid match'},{status:400});
+    const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+    const r=await stub.fetch('https://internal/match-review?'+new URLSearchParams({league,event}));
+    return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
    if(path==='/match-intelligence'){
     const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
