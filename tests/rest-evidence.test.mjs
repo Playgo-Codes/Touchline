@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {restEvidence} from '../src/rest-evidence.mjs';
+test('rest evidence excludes future and same-day rows',()=>{const r=restEvidence(['2026-11-25','2026-11-30','2026-12-01'].map(date=>({date,home:'Arsenal',away:'Chelsea'})),'Arsenal',Date.parse('2026-11-30T12:00Z'),'2026-12-02T12:00Z');assert.equal(r.calendarDaysSinceLastLeagueMatch,7);assert.equal(r.leagueMatchesLast14Days,1);assert.equal(r.usedInProbability,false)});
+test('missing team history is unavailable',()=>assert.equal(restEvidence([],'Arsenal',Date.parse('2026-11-30'),'2026-12-02').state,'unavailable'));
