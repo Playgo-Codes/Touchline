@@ -20,7 +20,7 @@ export async function secondaryFixtures(env,now=Date.now(),fetcher=fetch){
 export function annotateFixtures(matches,secondary,now=Date.now()){
  return matches.map(m=>{
  if(m.status!=='upcoming')return m;
- const fixtureCorroboration=secondary?.coverageDate&&String(m.kickoff).slice(0,10)!==secondary.coverageDate?{state:'unavailable',independent:false}:corroborateFixture(m,secondary,{now});
+ const fixtureCorroboration=!Object.values(leagues).includes(m.league)?{state:'unavailable',reason:'competition-not-covered',independent:false}:secondary?.coverageDate&&String(m.kickoff).slice(0,10)!==secondary.coverageDate?{state:'unavailable',reason:'date-not-covered',independent:false}:corroborateFixture(m,secondary,{now});
  return fixtureCorroboration.state==='conflict'?{...m,fixtureCorroboration,analysisPending:true,predictionReason:'Fixture sources disagree; forecast withheld',verification:{...m.verification,passed:false}}:{...m,fixtureCorroboration};
  });
 }
