@@ -4,9 +4,10 @@ Touchline is a Cloudflare Worker application that preserves the existing Match o
 ## Development
 
 ```powershell
-npm install
-node src/build.mjs
-npx wrangler dev
+npm ci
+npm test
+npm run build
+npm run dev
 ```
 
 The build uses esbuild and Wrangler from the existing package manifest. `src/build.mjs` generates ignored `src/generated.mjs` and bundles `dist/server/index.js`.
@@ -36,9 +37,11 @@ The fixture, statistics and prediction data are limited to the existing verified
 - `/schedule` — schedule and prediction payload
 - `/health` — worker heartbeat and provider health
 - `/sync` — authenticated forced live-feed refresh; send `Authorization: Bearer <WORKER_SYNC_SECRET>`
-- `/schedule?refresh=1` — authenticated fixture/statistics refresh with the same Authorization header
+- `/schedule?refresh=1` — disabled; returns HTTP 409. Forecasts are refreshed in the background.
+- `/agent-status` — restricted public agent activity.
+- `/agent-health`, `/fixture-health`, `/history-health`, `/caf-model-health`, `/analysis-health`, `/forecast-health`, `/admin` and `/prediction-*` — require admin authentication.
 
-Both synchronization routes fail closed when `WORKER_SYNC_SECRET` is missing. `.dev.vars` may be used for local Wrangler secrets; `.env.example` contains placeholders only. Do not expose provider or AI secrets in frontend code.
+The synchronization endpoint fails closed when `WORKER_SYNC_SECRET` is missing. `.dev.vars` may be used for local Wrangler secrets; `.env.example` contains placeholders only. Do not expose provider or AI secrets in frontend code.
 
 ## Cloudflare deployment
 
@@ -49,7 +52,7 @@ npx wrangler kv namespace create LIVE_CACHE
 The configured production namespace ID is in `wrangler.toml`. Confirm it belongs to the intended Cloudflare account. Then validate configuration without deploying:
 
 ```powershell
-npx wrangler deploy --dry-run --outdir dist/check
+npm run deploy:check
 ```
 
 The Worker cron is configured every minute. Live provider calls use a 55-second KV cache window, request timeouts, three attempts and exponential backoff. KV caches the last successful provider response for 24 hours. A browser is not required.
@@ -58,6 +61,7 @@ For Cloudflare secrets:
 
 ```powershell
 npx wrangler secret put WORKER_SYNC_SECRET
+npx wrangler secret put ADMIN_REPORT_SECRET
 npx wrangler secret put OPENAI_API_KEY
 ```
 
