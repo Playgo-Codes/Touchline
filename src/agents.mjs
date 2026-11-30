@@ -4,11 +4,10 @@ export async function runAgent(env,id,work,clock=Date.now){
  const old=await env.LIVE_CACHE.get(key,'json');
  const startedAt=new Date(clock()).toISOString();
  const running={id,state:'running',startedAt,lastSuccess:old?.lastSuccess||null,logs:old?.logs||[]};
- await env.LIVE_CACHE.put(key,JSON.stringify(running),{expirationTtl:86400});
  try{
   const result=await work();
   const finishedAt=new Date(clock()).toISOString();
-  const state=result?.busy?'waiting':'completed';
+  const state=result?.busy?'waiting':result?.state==='offline'?'failed':result?.state==='degraded'?'degraded':'completed';
   const entry={state,startedAt,finishedAt};
   await env.LIVE_CACHE.put(key,JSON.stringify({...running,...entry,lastSuccess:state==='completed'?finishedAt:running.lastSuccess,logs:[entry,...running.logs].slice(0,10)}),{expirationTtl:86400});
   return result;
