@@ -15,13 +15,14 @@ export function parseLive(payload,league){
   if(t.name==='STATUS_POSTPONED')status='postponed';
   else if(t.name==='STATUS_CANCELED'||t.name==='STATUS_CANCELLED')status='cancelled';
   else if(t.name==='STATUS_SUSPENDED')status='suspended';
-  else if(t.completed||t.name==='STATUS_FINAL'||t.state==='post')status='finished';
+  else if(t.name==='STATUS_FINAL'&&t.completed!==false)status='finished';
+  else if(t.state==='post'||t.completed)status='unknown';
   else if(t.state==='in')status='live';
   else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
   const scores=[h.score,a.score];
   const score=scores.every(x=>/^\d+$/.test(String(x)))&&['live','finished'].includes(status)?[Number(h.score),Number(a.score)]:undefined;
   const minute=t.detail?.match(/\d+/)?.[0]?Number(t.detail.match(/\d+/)[0]):undefined;
-  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,providerId:String(e.id||''),provider:'ESPN'}];
+  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,providerId:String(e.id||''),provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
  });
 }
 async function fetchLeague(league,id){
