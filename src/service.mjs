@@ -104,9 +104,11 @@ export class SyncCoordinator {
       const fixtures=await fixtureFeed(env);
       const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
       const ranked=rankPredictions(forecasts);
-      inserted=this.ledger.record(ranked);
-      console.log('Ledger recording',JSON.stringify({eligible:ranked.length,inserted}));
-      if(ranked.length)await this.agents.storage.put('ledger-checkpoint',Date.now());
+      const eligible=forecasts.filter(m=>m.verification?.passed===true&&Date.parse(m.kickoff)<=Date.now()+14*86400000);
+      const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
+      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})));
+      console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
+      if(eligible.length)await this.agents.storage.put('ledger-checkpoint',Date.now());
      }
      const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
