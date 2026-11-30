@@ -1,3 +1,4 @@
+import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
 import {manifest,icon,worker} from './pwa.mjs';
@@ -79,6 +80,7 @@ export class SyncCoordinator {
    const env=this.env;
    const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);return r.json()})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',()=>syncArchive(env)]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
+   const expanded=await syncExpandedHistory(env).catch(()=>({state:'failed'}));
    const learning=await Promise.allSettled([this.agents.run('learning',()=>syncPerformance(env))]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
@@ -114,7 +116,7 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
-   return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push});
+   return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push,expanded});
   }
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
@@ -200,7 +202,7 @@ export default {
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
-   if(path==='/history-health')return Response.json({leagues:await historyHealth(env)},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/history-health')return Response.json({leagues:[...await historyHealth(env),...await expandedHistoryHealth(env)]},{headers:{'Cache-Control':'no-store'}});
    if(path==='/analysis-health'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
     const leagues=new Map();
