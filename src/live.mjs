@@ -24,8 +24,10 @@ export function parseLive(payload,league){
   else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
   const scores=[h.score,a.score];
   const score=scores.every(x=>/^\d+$/.test(String(x)))&&['live','finished'].includes(status)?[Number(h.score),Number(a.score)]:undefined;
-  const clock=String(c.status?.displayClock||t.shortDetail||'').match(/^(\d{1,3})(?:\+\d{1,2})?(?:['’]|:\d{2})?$/);const minute=status==='live'&&clock?Number(clock[1]):null;
-  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,providerId:String(e.id||''),provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
+  const rawClock=String(c.status?.displayClock||t.shortDetail||'').trim();const clock=rawClock.match(/^(\d{1,3})(?:\+(\d{1,2}))?(?:['’]|:\d{2})?$/);const minute=status==='live'&&clock?Number(clock[1]):null;
+  const period=Number(c.status?.period);const half=status==='live'?(/half.?time/i.test([t.name,t.description,t.shortDetail].join(' '))?'HT':period===1?'H1':period===2?'H2':period===3?'ET1':period===4?'ET2':null):null;
+  const matchClock=minute===null?null:String(minute)+(clock[2]?'+'+clock[2]:'');
+  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,matchClock,half,providerId:String(e.id||''),provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
  });
 }
 async function fetchLeague(league,id){
@@ -94,5 +96,5 @@ export function mergeLive(matches,feed){
    out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
   }
  }
- return out.map(m=>m.status==='live'?m:{...m,minute:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
+ return out.map(m=>m.status==='live'?m:{...m,minute:null,matchClock:null,half:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
 }
