@@ -5,7 +5,7 @@ export function readSnapshot(snapshot,now=Date.now()){
  if(!Array.isArray(snapshot?.matches)||!Number.isFinite(age)||age<0)return {state:'waiting',matches:[],analysedAt:null};
  const expired=age>maxForecastAge;
  return {state:expired?'stale':'ready',analysedAt:snapshot.analysedAt,matches:snapshot.matches.map(m=>{
- const stale=expired||m.stale||(m.status==='upcoming'&&(Date.parse(m.kickoff)<=now||(m.historyDate&&now-Date.parse(m.historyDate)>86400000)));
+ const stale=expired||m.stale||(m.status==='upcoming'&&(Date.parse(m.kickoff)<=now||(m.model&&(!Number.isFinite(Date.parse(m.historyDate))||Date.parse(m.historyDate)>now||now-Date.parse(m.historyDate)>86400000))));
  return stale?{...m,stale:true,analysisPending:true,verification:{passed:false},predictionReason:'Cached forecast expired'}:m;
  })};
 }
