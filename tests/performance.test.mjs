@@ -1,3 +1,4 @@
+import {historicalLeagues} from '../src/historical.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {metrics,calibration,evaluate} from '../src/performance.mjs';
@@ -7,4 +8,4 @@ test('metrics use multiclass Brier and log loss',()=>{const m=metrics([row]);ass
 test('calibration bins include observed frequencies',()=>{const c=calibration([row]);assert.equal(c[0].bins[7].count,1);assert.equal(c[0].bins[7].observed,1);assert.equal(c[0].bins[0].observed,null)});
 test('qualified winners and baseline comparison',()=>{const r=evaluate({total:2,skipped:1,predictions:[row]});assert.equal(r.qualified.accuracy,1);assert.equal(r.below.accuracy,null);assert.ok(r.model.logLoss<r.baseline.logLoss);assert.equal(r.bttsAccuracy,1)});
 test('empty evaluation never fabricates accuracy',()=>{const r=evaluate({total:0,skipped:0,predictions:[]});assert.equal(r.model.accuracy,null);assert.equal(r.model.logLoss,null);assert.ok(r.recommendations.length)});
-test('missing historical cache remains waiting',async()=>{const env={LIVE_CACHE:{get:async()=>null,put:async()=>{throw Error('Unexpected write')}}};await syncPerformance(env,new Date('2026-11-30'));assert.equal((await performanceHealth(env)).leagues.filter(r=>r.state==='waiting').length,7)});
+test('missing historical cache remains waiting',async()=>{const env={LIVE_CACHE:{get:async()=>null,put:async()=>{throw Error('Unexpected write')}}};await syncPerformance(env,new Date('2026-11-30'));assert.deepEqual((await performanceHealth(env)).leagues.filter(r=>r.state==='waiting').map(r=>r.league).sort(),Object.keys(historicalLeagues).sort())});
