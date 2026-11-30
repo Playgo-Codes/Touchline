@@ -93,8 +93,8 @@ export function mergeLive(matches,feed){
   if(i<0)out.push({...game,analysisPending:true});
   else {
    const previous=out[i];
-   const changed=previous.model&&(previous.providerId!==game.providerId||previous.kickoff!==game.kickoff||norm(previous.home)!==norm(game.home)||norm(previous.away)!==norm(game.away));
-   out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
+   const changed=(previous.model||previous.cafShadow)&&(previous.providerId!==game.providerId||previous.kickoff!==game.kickoff||norm(previous.home)!==norm(game.home)||norm(previous.away)!==norm(game.away));
+   out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed||game.stale||game.status!=='upcoming'?{cafShadow:null}:{}),...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
   }
  }
  return out.map(m=>m.status==='live'?m:{...m,minute:null,matchClock:null,half:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
