@@ -1,3 +1,4 @@
+import {corroborateResult} from './secondary-verification.mjs';
 import {validShadow} from './model-comparison.mjs';
 import {summarize} from './ledger-analytics.mjs';
 export function snapshot(m,now=Date.now()){
@@ -15,6 +16,15 @@ export class PredictionLedger{
  reconcile(matches,now=Date.now()){let settled=0;for(const m of matches){if(m.stale||!m.providerId)continue;const id=JSON.stringify([m.league,String(m.providerId)]);const row=this.sql.exec('SELECT forecast FROM predictions WHERE id=? AND result IS NULL',id).toArray()[0];if(!row)continue;const p=JSON.parse(row.forecast);if(p.home!==m.home||p.away!==m.away)continue;if(['cancelled','postponed','suspended'].includes(m.status)||m.kickoff!==p.kickoff){this.noteRecovery(id,now,m.kickoff!==p.kickoff?'rescheduled':m.status);continue;}const r=settle(p,m,now);if(r)settled+=this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result IS NULL',JSON.stringify(r),id).rowsWritten;}return settled;}
  recoveryCandidates(now){return this.sql.exec(`SELECT p.forecast FROM predictions p LEFT JOIN recovery r ON p.id=r.id WHERE p.result IS NULL AND p.kickoff<=? AND (r.state IS NULL OR r.state NOT IN ('cancelled','rescheduled')) AND (r.checked IS NULL OR r.checked<=?) ORDER BY COALESCE(r.checked,0),p.kickoff LIMIT 2`,new Date(now-10800000).toISOString(),now-3600000).toArray().map(r=>JSON.parse(r.forecast));}
  noteRecovery(id,now,state){this.sql.exec('INSERT INTO recovery(id,checked,state) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,state=excluded.state',id,now,state);}
+ async corroborate(env,now=Date.now()){
+ const rows=this.sql.exec("SELECT id,forecast,result FROM predictions WHERE result IS NOT NULL AND COALESCE(json_extract(result,'$.secondary.checkedAt'),0)<=? AND COALESCE(json_extract(result,'$.secondary.state'),'')!='corroborated' ORDER BY COALESCE(json_extract(result,'$.secondary.checkedAt'),0),kickoff LIMIT 5",now-3600000).toArray();
+ const histories=new Map(),counts={checked:0,corroborated:0,conflict:0,unavailable:0};
+ for(const row of rows){const p=JSON.parse(row.forecast),r=JSON.parse(row.result),d=new Date(p.kickoff),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0),key='history:'+p.league+':'+year;
+ if(!histories.has(key))histories.set(key,await env.LIVE_CACHE.get(key,'json').catch(()=>null));
+ const secondary={...corroborateResult(p,r,histories.get(key)),checkedAt:now};
+ this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result=?',JSON.stringify({...r,secondary}),row.id,row.result);counts.checked++;counts[secondary.state]++;
+ }return counts;
+ }
  analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
  report(){const counts=this.sql.exec('SELECT COUNT(*) AS total, COUNT(result) AS settled FROM predictions').one();const rows=this.sql.exec('SELECT p.forecast,p.result,r.state AS lifecycle FROM predictions p LEFT JOIN recovery r ON p.id=r.id ORDER BY p.kickoff DESC LIMIT 100').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null,lifecycle:r.result?'settled':r.lifecycle||'pending'}));const lifecycle=this.sql.exec('SELECT r.state,COUNT(*) AS count FROM recovery r JOIN predictions p ON p.id=r.id WHERE p.result IS NULL GROUP BY r.state').toArray();return {...counts,pending:counts.total-counts.settled,lifecycle,rows};}
 }
