@@ -21,13 +21,18 @@ writeFileSync(new URL('generated.mjs',import.meta.url),[
 ].join('\n'));
 
 mkdirSync('dist/server',{recursive:true});
-await build({
+const result=await build({
   entryPoints:['src/service.mjs'],
   outfile:'dist/server/index.js',
   bundle:true,
   format:'esm',
   platform:'neutral',
   target:'es2022',
-  minify:true,
+  minifyWhitespace:false,
+  minifyIdentifiers:true,
+  minifySyntax:true,
+  metafile:true,
   logLevel:'info',
 });
+const output=Object.values(result.metafile.outputs).find(o=>o.entryPoint?.endsWith('service.mjs'));
+if(!output?.exports.includes('SyncCoordinator')||!output.exports.includes('default'))throw Error('Worker build missing required exports');
