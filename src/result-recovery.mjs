@@ -15,7 +15,7 @@ export async function recoverResults(ledger,now=Date.now(),fetcher=fetch){
    const match=games.find(m=>m.home===p.home&&m.away===p.away);
    if(match?.status==='postponed')postponed++;
    if(match?.status==='cancelled')cancelled++;
-   ledger.noteRecovery(p.id,now,match?.status||'not found');
+   ledger.noteRecovery(p.id,now,match?(match.kickoff!==p.kickoff?'rescheduled':match.status):'not found');
   }catch{errors++;ledger.noteRecovery(p.id,now,'provider error');}
  }
  return {checked,settled,errors,postponed,cancelled};
