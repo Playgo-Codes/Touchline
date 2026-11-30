@@ -10,3 +10,8 @@ fieldset{border:1px solid #d2d9ce;border-radius:8px;margin:18px 0 0;padding:12px
 .status.cancelled{color:#9f3030;background:#feeaea}
 .status.suspended{color:#9a5a13;background:#ffedd8}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}.filters label{margin:0;flex:1;min-width:135px}.filters input,.filters select{width:100%;min-width:0}.shortcuts,.statuses{display:flex;gap:6px;flex-wrap:wrap;width:100%}.filters button{border:1px solid #d2d9ce;background:white;border-radius:7px;padding:8px 12px;font:600 13px Arial;cursor:pointer}.filters button[aria-pressed=true]{outline:2px solid #779b37;outline-offset:1px;background:#edf5dc}.status{display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:4px 8px;border-radius:5px}.statusline{margin-top:10px;display:flex;gap:8px;align-items:center}.live{color:#087c45;background:#e2f7e9}.upcoming{color:#2456aa;background:#e9f0ff}.finished{color:#526174;background:#edf0f4}.unknown{color:#875d12;background:#fff4d9}#feed-note{margin:10px 0 16px;letter-spacing:0} @media(max-width:560px){.filters label{min-width:42%}.filters button{padding:8px}.filters label:first-child{flex-basis:100%}}
+
+@keyframes feedPulse{50%{opacity:.45;transform:scale(.94)}}
+@keyframes scoreFlash{0%,45%{outline:2px solid #22c55e;outline-offset:2px}100%{outline-color:transparent}}
+.sync-active .symbol{animation:feedPulse .85s ease-in-out infinite}.score-changed{animation:scoreFlash 2s ease-out}
+@media(prefers-reduced-motion:reduce){.sync-active .symbol,.score-changed{animation:none}}
