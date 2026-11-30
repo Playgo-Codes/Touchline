@@ -155,12 +155,12 @@ function matchHeader(m){const score=m.score?.every(Number.isInteger)?m.score.joi
 function details(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming')return matchHeader(m)+'<p class="match-note">'+(matchStatus(m)==='upcoming'?escapeHTML(m.predictionReason||'Awaiting background analysis'):'Pre-match forecast not displayed for this match status.')+'</p>';
  const key=keyOf(m),[ph,pd,pa]=m.probs;
  const rows=[...m.outcomes,['Over 2.5 goals',pct(m.over25)]];
- return matchHeader(m)
-  +statusBadge(m)+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
+ return matchHeader(m)+'<div class="prematch-content">'
+  +''+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
   +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'
   +'<h3>Prediction evidence quality</h3><p class="meta">Prospective calibration not established. '+(Math.max(m.probs[0],m.probs[2])>=.8?'High win estimate: treat with additional caution. ':'')+'Minimum venue sample: '+escapeHTML(String(Math.min(...m.games)))+' matches.</p><p>'+escapeHTML(m.confidenceGrade?.grade?.replaceAll('-',' ')||'Not assessed')+'</p><p class="meta">Historical sample and model agreement; not a guarantee of correctness.</p><p>Evidence coverage: '+escapeHTML(String(m.evidenceScore?.score??'Unavailable'))+' / 100</p><h3>Team strength</h3>'+ (m.teamStrength?'<p>Home attack: '+escapeHTML(Number(m.teamStrength.homeAttack).toFixed(2))+' · Away attack: '+escapeHTML(Number(m.teamStrength.awayAttack).toFixed(2))+'</p><p>Home concession: '+escapeHTML(Number(m.teamStrength.homeDefensiveConcession).toFixed(2))+' · Away concession: '+escapeHTML(Number(m.teamStrength.awayDefensiveConcession).toFixed(2))+'</p><p class="meta">Relative to league average (1.00). Higher concession means weaker defense.</p>':'<p>Unavailable</p>')+'<h3>Model agreement</h3><p>'+escapeHTML(m.consensus?.state||'Unavailable')+'</p><p class="meta">Models share historical evidence.</p><h3>Evidence checks</h3><p>'+escapeHTML(m.verification?.passed?'Internal checks passed':m.verification?.reasons?.join('; ')||'Not verified')+'</p><h3>Historical meetings</h3>'+ (m.headToHead||[]).map(r=>'<p>'+escapeHTML(r.date+' · '+r.home+' '+r.score.join(' – ')+' '+r.away)+'</p>').join('')+(!(m.headToHead||[]).length?'<p>No meetings in available current-season data.</p>':'')
   +'<h3>League rest evidence</h3>'+(['home','away'].map(side=>{const r=m.restEvidence?.[side];return '<p>'+escapeHTML(m[side])+': '+escapeHTML(r?.state==='partial'?String(r.calendarDaysSinceLastLeagueMatch)+' calendar days since last recorded league match; '+r.leagueMatchesLast14Days+' league matches in previous 14 days':'Unavailable')+'</p>'}).join(''))+'<p class="meta">Domestic league history only; not actual player fatigue. Not used in probabilities.</p>'+'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+escapeHTML(key)+'">Re-analyse</button></div>'
-  +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p>';
+  +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p></div>';
 }
 async function loadIntelligence(m,host){
  if(!m?.providerId){host.textContent='Provider match identity unavailable.';return;}
@@ -178,13 +178,18 @@ async function loadIntelligence(m,host){
 
  }catch{host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}
 }
+let activeMatchKey=null;
+function updateOpenMatch(){if(!$('dialog').open||!activeMatchKey)return;const header=$('#detail').querySelector('.match-centre');if(!header)return;const m=data.matches.find(x=>keyOf(x)===activeMatchKey);if(!m){const badge=header.querySelector('.status');if(badge){badge.className='status unknown';badge.textContent='Score update unavailable'}return}header.outerHTML=matchHeader(m);const forecast=$('#detail').querySelector('.prematch-content');if(forecast&&matchStatus(m)!=='upcoming')forecast.hidden=true;}
+$('dialog').addEventListener('close',()=>{activeMatchKey=null});
 function openDetail(key){
+ activeMatchKey=key;
  const m=data.matches.find(x=>keyOf(x)===key);
  $('#detail').innerHTML=m?details(m):'<p>This fixture is no longer upcoming.</p>';
  if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);}
  if(!$('dialog').open)$('dialog').showModal();
 }
 async function analyse(key){
+ activeMatchKey=null;
  const before=baseline.get(key)||snap(data.matches.find(m=>keyOf(m)===key)||{probs:[0,0,0],over25:0,pick:'',confidence:''});
  notice='';
  $('#detail').innerHTML='<small>MATCH ANALYSIS</small><p>Refreshing results and probabilities…</p>';
@@ -205,6 +210,7 @@ async function analyse(key){
 }
 function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
+ activeMatchKey=null;
  const r=telemetry?.[agentKeys[i]];
  const state=r?.state||(agentKeys[i]?'waiting for telemetry':[2,3,5,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+escapeHTML(roles[i][0])+' Agent</h2><p>'+escapeHTML(roles[i][2])+'</p><p>Execution status: '+escapeHTML(state)+'</p>'+(r?.startedAt?'<p>Started: '+escapeHTML(r.startedAt)+'</p>':'')+(r?.finishedAt?'<p>Finished: '+escapeHTML(r.finishedAt)+'</p>':'')+(r?.error?'<p>'+escapeHTML(r.error)+'</p>':'')+'<h3>Recent executions</h3>'+ (r?.logs||[]).map(l=>'<p>'+escapeHTML(l.state)+' · '+escapeHTML(l.finishedAt)+' '+escapeHTML(l.error||'')+'</p>').join('');
@@ -225,13 +231,13 @@ async function refresh(){
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;render()});
 $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 remember();render();refresh();
-setInterval(()=>{if(!document.hidden&&!$('dialog').open&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
+setInterval(()=>{if(!document.hidden&&(!$('dialog').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
 refreshAgents();setInterval(()=>{if(location.hash==='#agents'&&!document.hidden){updateAgentClock();if(Date.now()>=nextAgentPoll)refreshAgents()}},250);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
