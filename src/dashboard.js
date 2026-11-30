@@ -52,7 +52,7 @@ function fillTeams(){
 }
 function fixtureList(page){
  const candidates=visible();
- const ranked=candidates.filter(m=>m.model==='venue-poisson-v1'&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
+ const ranked=candidates.filter(m=>m.model==='venue-poisson-v1'&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const list=page==='overview'&&status==='upcoming'?ranked.slice(0,15):page==='overview'?candidates.slice(0,15):candidates;
  if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No verified matches match these filters.')+'</p>';
  if(page==='overview')return list.map(card).join('');
@@ -80,7 +80,7 @@ function renderAgents(){
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
  $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
- const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,6,7,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
+ const key=agentKeys[i],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,3,5,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
  return '<button class="agent '+(state==='running'?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span><b>'+name+' Agent</b>'+desc+'<br><span class="'+('agent-state state-'+state.replace(/[^a-z-]/g,'-'))+'">'+escapeHTML(state)+'</span></span></button>';
  }).join('');
 }
@@ -135,9 +135,18 @@ function details(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='
   +'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+escapeHTML(key)+'">Re-analyse</button></div>'
   +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p>';
 }
+async function loadIntelligence(m,host){
+ if(!m?.providerId){host.textContent='Provider match identity unavailable.';return;}
+ try{
+ const r=await fetch('/match-intelligence?'+new URLSearchParams({league:m.league,event:m.providerId}),{signal:AbortSignal.timeout(10000)});
+ const d=await r.json();if(!r.ok||d.error)throw Error('Provider data unavailable');
+ host.innerHTML=['players','lineups','injuries','tactical'].map(k=>{const v=d[k];return '<h4>'+escapeHTML(k)+'</h4><p>'+escapeHTML(v?.state||'unavailable')+'</p>'+ (k==='injuries'?'<p>'+escapeHTML(v?.reason||'')+'</p>':k==='tactical'?(v?.formations||[]).map(t=>'<p>'+escapeHTML(t.team)+' · '+escapeHTML(t.formation)+'</p>').join('')+(v?.statistics||[]).map(t=>'<p><b>'+escapeHTML(t.team)+'</b></p>'+t.statistics.map(s=>'<p>'+escapeHTML(s.name)+' · '+escapeHTML(s.value)+'</p>').join('')).join(''):(v?.teams||[]).map(t=>'<details><summary>'+escapeHTML(t.team)+'</summary>'+t.players.map(p=>'<p>'+escapeHTML(p.name)+' · '+escapeHTML(p.position||'')+' · '+(p.starter?'Starter':'Non-starter')+'</p>').join('')+'</details>').join(''))}).join('');
+ }catch{host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}
+}
 function openDetail(key){
  const m=data.matches.find(x=>keyOf(x)===key);
  $('#detail').innerHTML=m?details(m):'<p>This fixture is no longer upcoming.</p>';
+ if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);}
  if(!$('dialog').open)$('dialog').showModal();
 }
 async function analyse(key){
@@ -162,7 +171,7 @@ async function analyse(key){
 function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
  const r=telemetry?.[agentKeys[i]];
- const state=r?.state||(agentKeys[i]?'waiting for telemetry':[2,6,7,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
+ const state=r?.state||(agentKeys[i]?'waiting for telemetry':[2,3,5,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+escapeHTML(roles[i][0])+' Agent</h2><p>'+escapeHTML(roles[i][2])+'</p><p>Execution status: '+escapeHTML(state)+'</p>'+(r?.startedAt?'<p>Started: '+escapeHTML(r.startedAt)+'</p>':'')+(r?.finishedAt?'<p>Finished: '+escapeHTML(r.finishedAt)+'</p>':'')+(r?.error?'<p>'+escapeHTML(r.error)+'</p>':'')+'<h3>Recent executions</h3>'+ (r?.logs||[]).map(l=>'<p>'+escapeHTML(l.state)+' · '+escapeHTML(l.finishedAt)+' '+escapeHTML(l.error||'')+'</p>').join('');
  if(!$('dialog').open)$('dialog').showModal();
 }
