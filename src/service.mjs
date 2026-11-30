@@ -1,3 +1,4 @@
+import {recoverResults} from './result-recovery.mjs';
 import {ledgerCSV,ledgerPage} from './ledger-page.mjs';
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
@@ -104,7 +105,8 @@ export class SyncCoordinator {
       console.log('Ledger recording',JSON.stringify({eligible:ranked.length,inserted}));
       if(ranked.length)await this.agents.storage.put('ledger-checkpoint',Date.now());
      }
-     ledger={state:'checked',inserted,settled};
+     const recovery=await recoverResults(this.ledger);
+     ledger={state:recovery.errors?'degraded':'checked',inserted,settled:settled+recovery.settled,recovery};
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
    }
