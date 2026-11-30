@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixtureURL,syncFixtures,fixtureFeed,reconcileFixtures} from '../src/fixtures.mjs';
-test('fixture range uses hyphen and fourteen days',()=>assert.match(fixtureURL('eng.1',Date.UTC(2026,10,30)),/dates=20261130-20261214/));
+test('fixture URL uses single calendar date',()=>assert.match(fixtureURL('eng.1',Date.UTC(2026,10,30)),/dates=20261130&limit=200$/));
 test('fixture failure preserves live cache',async()=>{
  const map=new Map([['scoreboard',{online:true}]]);
  const env={LIVE_CACHE:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,JSON.parse(v))}};
@@ -15,3 +15,5 @@ test('live score takes precedence over fixture',()=>{
  const result=reconcileFixtures([],{games:[g]},{games:[{...g,status:'live',score:[1,0]}]});
  assert.equal(result.length,1);assert.equal(result[0].status,'live');
 });
+
+test('successful fixture refresh queries fifteen calendar dates',async()=>{const map=new Map(),urls=[];const env={LIVE_CACHE:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,JSON.parse(v))}};await syncFixtures(env,Date.UTC(2026,10,30),async url=>{urls.push(url);return {ok:true,json:async()=>({events:[]})}});assert.equal(new Set(urls).size,15);assert.ok(urls.some(u=>u.includes('dates=20261214&')));assert.equal((await fixtureFeed(env,Date.UTC(2026,10,30))).providers.filter(p=>p.online).length,1);});
