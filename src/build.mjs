@@ -1,4 +1,4 @@
-import {readFileSync,readdirSync,writeFileSync,mkdirSync} from 'node:fs';
+import {readFileSync,readdirSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {build} from 'esbuild';
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
@@ -7,7 +7,10 @@ const crests=Object.fromEntries(readdirSync(crestDir).filter(f=>f.endsWith('.png
   f.slice(0,-4),'data:image/png;base64,'+readFileSync(new URL(f,crestDir)).toString('base64')
 ]));
 
+const heroFile=new URL('touchline-hero.webp',import.meta.url);
+const hero=existsSync(heroFile)?'<img class="site-hero" src="data:image/webp;base64,'+readFileSync(heroFile).toString('base64')+'" alt="Touchline football match intelligence — PlayGO Sports" width="1440" height="720" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 16px" fetchpriority="high">':'';
 const page=read('page.html')
+  .replace('<!--HERO-->',()=>hero)
   .replace('/*STYLE*/',()=>read('style.css'))
   .replace('/*APP*/',()=>'const crestImages='+JSON.stringify(crests)+';\n'+read('pitch.js')+read('dashboard.js'));
 
