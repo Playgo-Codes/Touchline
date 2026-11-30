@@ -30,9 +30,10 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  if(match.status!=='upcoming')return match;
  const pending=reason=>({...match,analysisPending:true,predictionReason:reason});
  if(match.stale||!Number.isFinite(Date.parse(match.kickoff))||Date.parse(match.kickoff)<=now)return pending('Fixture not fresh or kickoff passed');
- if(!Object.hasOwn(historicalLeagues,match.league))return pending('Historical competition not supported');
+ if(!Object.hasOwn(historicalLeagues,match.league)&&match.league!=='Saudi Pro League')return pending('Historical competition not supported');
  if(!history||history.league!==match.league||!Array.isArray(history.matches))return pending('Historical cache unavailable');
  const age=now-Date.parse(history.retrievedAt);if(!Number.isFinite(age)||age<0||age>86400000)return pending('Historical cache expired');
+ if(match.league==='Saudi Pro League'){const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);history={...history,matches:history.matches.filter(m=>Date.parse(m.date)>=Date.UTC(year,6,1))};if(history.matches.length<40)return pending('Saudi historical collection: insufficient current-season results');}
  const estimate=estimateGoals(history.matches,match.home,match.away,new Date(now).toISOString());if(!estimate){
  const rows=history.matches.filter(m=>Date.parse(m.date)<now&&m.date<new Date(now).toISOString().slice(0,10));
  const names=[...new Set(rows.flatMap(m=>[m.home,m.away]))];
@@ -59,6 +60,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  const leagues=[...new Set(matches.filter(m=>m.status==='upcoming'&&Object.hasOwn(historicalLeagues,m.league)).map(m=>m.league))];
  const histories=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+year,'json').catch(()=>null)])));
  const archives=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+(year-1),'json').catch(()=>null)])));
+ if(matches.some(m=>m.status==='upcoming'&&m.league==='Saudi Pro League'))histories.set('Saudi Pro League',await env.LIVE_CACHE.get('expanded-history:Saudi Pro League','json').catch(()=>null));
  return matches.map(m=>{try{return attachForecast(m,histories.get(m.league),now,archives.get(m.league))}catch{return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
 }
 
