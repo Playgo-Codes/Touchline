@@ -40,3 +40,13 @@ export async function enrichForecasts(matches,env,now=Date.now()){
 }
 
 export async function historyHealth(env){return Promise.all(Object.keys(historicalLeagues).map(async league=>{const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);const [data,status]=await Promise.all([env.LIVE_CACHE.get('history:'+league+':'+year,'json'),env.LIVE_CACHE.get('history-status:'+league,'json')]);return {league,season:year,cached:!!data,matches:data?.matches?.length||0,retrievedAt:data?.retrievedAt||null,lastAttempt:status||null};}));}
+
+export async function syncArchive(env,now=new Date()){
+ const year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0)-1;
+ const leagues=Object.keys(historicalLeagues),league=leagues[Math.floor(now.getTime()/60000)%leagues.length];
+ const key='history:'+league+':'+year;
+ const old=await env.LIVE_CACHE.get(key,'json');
+ if(old?.matches?.length&&now.getTime()-Date.parse(old.retrievedAt)<6*86400000)return;
+ const data=await fetchHistorical(league,year,{now:now.getTime()});
+ await env.LIVE_CACHE.put(key,JSON.stringify(data),{expirationTtl:604800});
+}
