@@ -22,7 +22,7 @@ export async function syncHistory(env,now=new Date()){
  throw Error(league+': '+error.message);
  }
 }
-export function attachForecast(match,history,now=Date.now()){
+export function attachForecast(match,history,now=Date.now(),archive=null){
  if(match.status!=='upcoming')return match;
  const pending=reason=>({...match,predictionReason:reason});
  if(match.stale||!Number.isFinite(Date.parse(match.kickoff))||Date.parse(match.kickoff)<=now)return pending('Fixture not fresh or kickoff passed');
@@ -35,8 +35,9 @@ export function attachForecast(match,history,now=Date.now()){
  const outcomes=[['Winner',r.qualifies?r.team:'No qualified winner'],['Strongest team',r.team||'No unique favorite'],['Draw',pct(p.probs[1])],['Both teams to score',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Total expected goals',(p.homeGoals+p.awayGoals).toFixed(2)],['Over 1.5 goals',pct(p.over15)],['Under 1.5 goals',pct(1-p.over15)],['Over 2.5 goals',pct(p.over25)],['Under 2.5 goals',pct(1-p.over25)],['Over 3.5 goals',pct(p.over35)],['Under 3.5 goals',pct(1-p.over35)],['Most probable exact score',p.exactScore]];
  const forecast={...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
  let shadow=null;try{shadow=challenger(history.matches,match.home,match.away,new Date(now).toISOString(),estimate)}catch{ /* Shadow failure must not suppress the champion. */ }
- const h2hShadow=h2hModel(history.matches,match.home,match.away,now,estimate);
- const meetings=headToHead(history.matches,match.home,match.away,now);
+ const h2hRows=archive?.league===match.league&&Array.isArray(archive.matches)?[...history.matches,...archive.matches]:history.matches;
+ let h2hShadow=null;try{h2hShadow=h2hModel(h2hRows,match.home,match.away,now,estimate)}catch{}
+ const meetings=headToHead(h2hRows,match.home,match.away,now);
  const agreement=consensus(forecast,shadow);
  const confidenceGrade={grade:Math.min(...estimate.games)>=8&&agreement.state==='agreement'?'stronger-evidence':Math.min(...estimate.games)>=6?'moderate-evidence':'limited-evidence',scope:'Historical sample and model agreement, not calibrated probability of correctness',samples:estimate.games};
  return {...forecast,h2hShadow,confidenceGrade,consensus:agreement,verification:verifyForecast(forecast,now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
@@ -46,7 +47,8 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);
  const leagues=[...new Set(matches.filter(m=>m.status==='upcoming'&&Object.hasOwn(historicalLeagues,m.league)).map(m=>m.league))];
  const histories=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+year,'json').catch(()=>null)])));
- return matches.map(m=>{try{return attachForecast(m,histories.get(m.league),now)}catch{return {...m,predictionReason:'Forecast calculation failed'}}});
+ const archives=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+(year-1),'json').catch(()=>null)])));
+ return matches.map(m=>{try{return attachForecast(m,histories.get(m.league),now,archives.get(m.league))}catch{return {...m,predictionReason:'Forecast calculation failed'}}});
 }
 
 export async function historyHealth(env){return Promise.all(Object.keys(historicalLeagues).map(async league=>{const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);const [data,status]=await Promise.all([env.LIVE_CACHE.get('history:'+league+':'+year,'json'),env.LIVE_CACHE.get('history-status:'+league,'json')]);return {league,season:year,cached:!!data,matches:data?.matches?.length||0,retrievedAt:data?.retrievedAt||null,lastAttempt:status||null};}));}
