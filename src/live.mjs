@@ -87,5 +87,5 @@ export function mergeLive(matches,feed){
   if(i<0)out.push({...game,analysisPending:true});
   else out[i]={...out[i],...game,home:out[i].home,away:out[i].away};
  }
- return out.sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
+ return out.map(m=>m.status==='live'?m:{...m,minute:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
 }
