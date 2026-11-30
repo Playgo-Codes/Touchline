@@ -8,3 +8,14 @@ crons = ["* * * * *"]
 [[kv_namespaces]]
 binding = "LIVE_CACHE"
 id = "baa3ac12f764425d983a33f03706cc10"
+
+[build]
+command = "node src/build.mjs"
+
+[[durable_objects.bindings]]
+name = "SYNC_COORDINATOR"
+class_name = "SyncCoordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncCoordinator"]
