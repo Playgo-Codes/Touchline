@@ -12,6 +12,7 @@ export async function syncPerformance(env,now=new Date()){
  if(old?.historyDate===history.retrievedAt&&old?.archiveDate===(archive?.retrievedAt||null))return;
  const report=evaluate(backtest([...(archive?.matches||[]),...history.matches]));
  await env.LIVE_CACHE.put(key(league,year),JSON.stringify({league,season:year,historyDate:history.retrievedAt,archiveDate:archive?.retrievedAt||null,generatedAt:now.toISOString(),source:history.source,...report}),{expirationTtl:604800});
+ return {state:'completed',processedCount:report.evaluated};
 }
 export async function performanceHealth(env,now=new Date()){
  const year=season(now);
