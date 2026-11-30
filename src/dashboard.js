@@ -22,7 +22,11 @@ function matchStatus(m){
 function statusBadge(m){
  const k=matchStatus(m);
  const labels={live:'◉ Live',upcoming:'◷ Upcoming',finished:'✓ Finished',postponed:'▣ Postponed',cancelled:'× Cancelled',suspended:'Ⅱ Suspended',unknown:'? Kickoff TBC'};
- return '<span class="status '+k+'">'+labels[k]+'</span>';
+ const clock=typeof m.matchClock==='string'&&/^\d{1,3}(?:\+\d{1,2})?$/.test(m.matchClock)?m.matchClock:Number.isInteger(m.minute)?String(m.minute):null;
+ const half=['H1','H2','HT','ET1','ET2'].includes(m.half)?m.half:null;
+ const score=Array.isArray(m.score)&&m.score.length===2&&m.score.every(Number.isInteger)?m.score.join(':'):null;
+ const liveText=k==='live'?[labels[k],half==='HT'?'HT':clock?clock+' mins':null,half==='HT'?null:half,score].filter(Boolean).join(' · '):labels[k];
+ return '<span class="status '+k+'">'+escapeHTML(liveText)+'</span>';
 }
 function chosenDate(){return shortcut==='today'?dateKey(Date.now()):shortcut==='tomorrow'?dateKey(Date.now()+86400000):date}
 const baseline=new Map(); // match key -> probabilities as last shown or analysed
