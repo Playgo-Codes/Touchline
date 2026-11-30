@@ -38,10 +38,10 @@ function crest(name){
  const image=Object.hasOwn(crestImages,slug)?crestImages[slug]:'';
  return image?'<img class="club-crest" alt="" width="26" height="29" src="'+image+'">':'';
 }
-function teamBlock(name){return '<div class="team">'+crest(name)+escapeHTML(name)+'</div>'}
+function teamBlock(name,score){return '<div class="team">'+crest(name)+'<span class="team-name">'+escapeHTML(name)+'</span>'+(Number.isInteger(score)?'<b class="team-score">'+score+'</b>':'')+'</div>'}
 function roundedProbs(probs){const total=probs.reduce((a,b)=>a+b,0);const raw=probs.map(x=>100*x/total),out=raw.map(Math.floor);const order=[0,1,2].sort((a,b)=>(raw[b]-out[b])-(raw[a]-out[a]));for(let i=0;i<100-out.reduce((a,b)=>a+b,0);){const missing=100-out.reduce((a,b)=>a+b,0);for(let j=0;j<missing;j++)out[order[j]]++;break}return out}
-function probabilityBar(m){const p=roundedProbs(m.probs),names=[m.home,'Draw',m.away];return '<div class="prob-labels">'+names.map((n,i)=>'<span>'+escapeHTML(n)+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
-function card(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming'){return '<article class="card '+(scoreChanges.has(keyOf(m))?'score-changed':'')+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><p>'+day(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(m.stale?'Cached score: ':matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):m.analysisPending&&matchStatus(m)==='upcoming'?'Analysis pending':'Result not verified')+'</p></article>'}const i=data.matches.indexOf(m);return '<article class="card '+(scoreChanges.has(keyOf(m))?'score-changed':'')+'" data-match="'+i+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · '+time(m.kickoff)+'</span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span><strong>'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
+function probabilityBar(m){const p=roundedProbs(m.probs),names=['Home','Draw','Away'];return '<div class="prob-labels">'+names.map((n,i)=>'<span>'+escapeHTML(n)+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
+function card(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming'){return '<article class="card '+(scoreChanges.has(keyOf(m))?'score-changed':'')+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0])+teamBlock(m.away,m.score?.[1])+'</div><p>'+day(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(m.stale?'Cached score: ':matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):m.analysisPending&&matchStatus(m)==='upcoming'?'Analysis pending':'Result not verified')+'</p></article>'}const i=data.matches.indexOf(m);return '<article class="card '+(scoreChanges.has(keyOf(m))?'score-changed':'')+'" data-match="'+i+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · '+time(m.kickoff)+'</span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span><strong>'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
 function visible(){const d=chosenDate();return data.matches.filter(m=>(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
 function fillTeams(){
@@ -66,7 +66,7 @@ function render(){
  $('#title').textContent={overview:'Match overview',fixtures:'Fixtures',agents:'Agent lineup'}[page];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  $('#feature').hidden=page!=='overview'||!first;$('#fixturesPanel').hidden=page==='agents';$('#agentsPanel').hidden=page!=='agents';
- $('#feature').innerHTML=first?'<div class="hero">'+pitch()+'<div class="kicker">▰ &nbsp; FEATURED FIXTURE</div><h2>'+crest(first.home)+escapeHTML(first.home)+' <em>vs</em><br>'+crest(first.away)+escapeHTML(first.away)+'</h2><p>'+escapeHTML(first.league||'Premier League')+' &nbsp; / &nbsp; '+day(first.kickoff)+' · '+time(first.kickoff)+'</p><button data-match="'+data.matches.indexOf(first)+'">View match analysis</button></div>':'';
+ $('#feature').innerHTML=first?'<div class="hero">'+'<div class="kicker">▰ &nbsp; FEATURED FIXTURE</div><h2>'+crest(first.home)+escapeHTML(first.home)+' <em>vs</em><br>'+crest(first.away)+escapeHTML(first.away)+'</h2><p>'+escapeHTML(first.league||'Premier League')+' &nbsp; / &nbsp; '+day(first.kickoff)+' · '+time(first.kickoff)+'</p><button data-match="'+data.matches.indexOf(first)+'">Match preview</button></div>':'';
  fillTeams();
  const leagues=[...new Set([...data.matches.map(m=>m.league||'Premier League'),...(data.feed?.providers||[]).map(p=>p.league)])].sort();
  $('#league').innerHTML='<option value="">All leagues</option>'+leagues.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');$('#league').value=league;
@@ -85,7 +85,7 @@ function renderAgents(){
  }).join('');
 }
 async function refreshAgents(){
- if(telemetryBusy||document.hidden)return;
+ if(telemetryBusy||document.hidden||location.hash!=='#agents')return;
  telemetryBusy=true;
  try{const r=await fetch('/agent-health',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');telemetry=(await r.json()).tasks;}catch{telemetry=null;}finally{telemetryBusy=false;renderAgents();}
 }
@@ -192,11 +192,11 @@ async function refresh(){
   acceptSchedule(next);render();
  }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
-window.onhashchange=render;
+window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;render()});
 $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 remember();render();refresh();
 setInterval(()=>{if(!document.hidden&&!$('dialog').open&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
-refreshAgents();setInterval(refreshAgents,10000);
+refreshAgents();setInterval(refreshAgents,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
