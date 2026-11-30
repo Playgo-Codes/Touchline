@@ -8,7 +8,8 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
  const [league,id]=feedLeagues[Math.floor(now/60000)%feedLeagues.length];
  const cacheKey=key+':'+id;
  const old=await env.LIVE_CACHE.get(cacheKey,'json');
- if(old?.lastSuccess&&now-Date.parse(old.lastSuccess)<3600000&&old.online)return;
+ if(old?.lastSuccess&&now-Date.parse(old.lastSuccess)<10800000&&old.online)return;
+ if(old&&!old.online&&now-Date.parse(old.checkedAt)<3600000)return;
  const checkedAt=new Date(now).toISOString();
  let next;
  try{
@@ -29,7 +30,7 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
 }
 export async function fixtureFeed(env,now=Date.now()){
  const rows=await Promise.all(feedLeagues.map(async ([league,id])=>{try{return await env.LIVE_CACHE.get(key+':'+id,'json')||{league,online:false,games:[]}}catch{return {league,online:false,games:[]}}}));
- const providers=rows.map(({games,...r})=>({...r,matchCount:games.length,online:!!r.online&&now-Date.parse(r.lastSuccess)<7200000}));
+ const providers=rows.map(({games,...r})=>({...r,matchCount:games.length,online:!!r.online&&now-Date.parse(r.lastSuccess)<14400000}));
  const games=rows.flatMap((r,i)=>r.games.filter(g=>Date.parse(g.kickoff)>now).map(g=>({...g,stale:!providers[i].online})));
  return {providers,games};
 }
