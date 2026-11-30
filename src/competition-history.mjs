@@ -24,3 +24,24 @@ export async function fetchCompetitionHistory(league,start,end,{fetcher=fetch,no
  const matches=parseCompetitionHistory(await response.json(),league,now);
  return {league,source,retrievedAt:new Date(now).toISOString(),matches,state:matches.length?'collected':'empty',modelEnabled:false};
 }
+
+const day=86400000;
+export async function syncExpandedHistory(env,now=Date.now()){
+ const slot=Math.floor(now/60000);if(slot%5!==0)return {state:'waiting'};
+ const league=expandedHistory[Math.floor(slot/5)%expandedHistory.length],key='expanded-history:'+league;
+ const old=await env.LIVE_CACHE.get(key,'json');
+ if(old&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached'};
+ const offset=Number.isInteger(old?.cursor)?old.cursor:0;
+ const date=new Date(now-(offset+1)*day).toISOString().slice(0,10).replace(/-/g,'');
+ try{
+ const data=await fetchCompetitionHistory(league,date,date,{now});
+ const rows=new Map((old?.matches||[]).filter(m=>Date.parse(m.date)>=now-730*day).map(m=>[m.providerId,m]));
+ for(const m of data.matches){const prior=rows.get(m.providerId);if(prior&&JSON.stringify(prior)!==JSON.stringify(m))throw Error('Historical result conflict');rows.set(m.providerId,m)}
+ const matches=[...rows.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-3000);
+ const cursor=(offset+1)%730;
+ await env.LIVE_CACHE.put(key,JSON.stringify({...data,matches,cursor}),{expirationTtl:604800});
+ await env.LIVE_CACHE.put('expanded-history-status:'+league,JSON.stringify({league,state:'collecting',matches:matches.length,checkedAt:new Date(now).toISOString(),cursor,modelEnabled:false}),{expirationTtl:604800});
+ return {state:'completed',processedCount:data.matches.length};
+ }catch(error){await env.LIVE_CACHE.put('expanded-history-status:'+league,JSON.stringify({league,state:'failed',matches:old?.matches?.length||0,checkedAt:new Date(now).toISOString(),error:String(error.message).slice(0,150),modelEnabled:false}),{expirationTtl:604800});return {state:'failed'};}
+}
+export async function expandedHistoryHealth(env){return Promise.all(expandedHistory.map(async league=>await env.LIVE_CACHE.get('expanded-history-status:'+league,'json').catch(()=>null)||{league,state:'waiting',matches:0,modelEnabled:false}));}
