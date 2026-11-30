@@ -1,29 +1,30 @@
 export const taskIds=['fixtures','market','archive','live','learning'];
-export async function runAgent(env,id,work,clock=Date.now){
- const key='agent-v1:'+id;
- const old=await env.LIVE_CACHE.get(key,'json');
- const startedAt=new Date(clock()).toISOString();
- const running={id,state:'running',startedAt,lastSuccess:old?.lastSuccess||null,logs:old?.logs||[]};
- try{
-  const result=await work();
-  const finishedAt=new Date(clock()).toISOString();
-  const state=result?.busy?'waiting':result?.state==='offline'?'failed':result?.state==='degraded'?'degraded':'completed';
-  const entry={state,startedAt,finishedAt};
-  await env.LIVE_CACHE.put(key,JSON.stringify({...running,...entry,lastSuccess:state==='completed'?finishedAt:running.lastSuccess,logs:[entry,...running.logs].slice(0,10)}),{expirationTtl:86400});
-  return result;
- }catch(error){
-  const entry={state:'failed',startedAt,finishedAt:new Date(clock()).toISOString(),error:String(error?.message||error).slice(0,160)};
-  await env.LIVE_CACHE.put(key,JSON.stringify({...running,...entry,logs:[entry,...running.logs].slice(0,10)}),{expirationTtl:86400});
-  throw error;
- }
-}
 export function agentFreshness(record,now=Date.now()){
  if(!record)return {state:'waiting',logs:[]};
  const stamp=Date.parse(record.finishedAt||record.startedAt);
  if(!Number.isFinite(stamp)||now-stamp>180000)return {...record,state:'stale'};
  return record;
 }
-export async function agentStatus(env,now=Date.now()){
- const entries=await Promise.all(taskIds.map(async id=>[id,agentFreshness(await env.LIVE_CACHE.get('agent-v1:'+id,'json'),now)]));
- return Object.fromEntries(entries);
+export class AgentRegistry {
+ constructor(storage,clock=Date.now){this.storage=storage;this.clock=clock;this.active=new Map();}
+ async run(id,work){
+  if(this.active.has(id))return {busy:true};
+  const startedAt=new Date(this.clock()).toISOString();
+  this.active.set(id,{id,state:'running',startedAt});
+  let old,entry;
+  try{
+   old=await this.storage.get('agent:'+id);
+   const result=await work();
+   entry={state:result?.busy?'waiting':result?.state==='offline'?'failed':result?.state==='degraded'?'degraded':result===undefined?'checked':'completed',startedAt,finishedAt:new Date(this.clock()).toISOString()};
+   return result;
+  }catch(error){
+   entry={state:'failed',startedAt,finishedAt:new Date(this.clock()).toISOString(),error:String(error?.message||error).slice(0,160)};
+   throw error;
+  }finally{
+   try{if(entry)await this.storage.put('agent:'+id,{id,...entry,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
+  }
+ }
+ async status(){
+  return Object.fromEntries(await Promise.all(taskIds.map(async id=>{const old=await this.storage.get('agent:'+id);return [id,this.active.has(id)?{...old,...this.active.get(id),finishedAt:null}:agentFreshness(old,this.clock())]})));
+ }
 }
