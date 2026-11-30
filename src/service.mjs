@@ -40,7 +40,9 @@ async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env)]);
  const snapshot=readSnapshot(raw);
- const matches=reconcileFixtures(snapshot.matches,{games:[]},feed).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=Date.now()?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
+ const now=Date.now();
+ // Public schedule is a rolling window; the immutable ledger retains older results.
+ const matches=reconcileFixtures(snapshot.matches,{games:[]},feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
  return Response.json({matches,feed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
 }
 // One globally named coordinator serializes cron and authenticated sync.
