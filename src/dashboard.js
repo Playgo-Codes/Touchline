@@ -190,6 +190,17 @@ async function loadIntelligence(m,host){
  for(const detail of host.querySelectorAll('details.roster'))if(opened.includes(detail.querySelector('summary')?.textContent))detail.open=true;
  }catch{const status=host.querySelector('.intel-update');if(status)status.textContent='Refresh failed · showing last available intelligence';else host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}finally{host.dataset.busy='false';}
 }
+async function loadMatchReview(m,host){
+ if(!m?.providerId||host.dataset.busy==='true')return;
+ host.dataset.busy='true';
+ try{const r=await fetch('/match-review?'+new URLSearchParams({league:m.league,event:m.providerId}),{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!host.isConnected)return;
+ const p=d.forecast,v=d.result,esc=escapeHTML;
+ if(!p){host.textContent='No original forecast recorded for this match.';return}
+ if(p.home!==m.home||p.away!==m.away||p.kickoff!==m.kickoff){host.textContent='Recorded fixture identity differs; comparison withheld.';return}
+ const verdict=d.state==='conflict'?'Result conflict — under review':d.state!=='settled'?'Awaiting verified settlement':!p.team?'No team recommendation recorded':v.correct?'Correct team prediction':'Incorrect team prediction';
+ host.innerHTML='<div class="match-note"><strong>'+esc(verdict)+'</strong><p>Original recommendation: '+esc(p.team||'None')+'</p><p>Recorded: '+esc(dayLong(p.recordedAt)+' '+time(p.recordedAt))+' EAT</p><p>Home / Draw / Away: '+p.probs.map(n=>esc((n*100).toFixed(1)+'%')).join(' / ')+'</p>'+(v?'<p>Final score: '+esc(v.score.join(':'))+' · '+esc(v.secondaryState==='corroborated'?'Secondary source corroborated':v.verification||'Verification unavailable')+'</p>':'')+'</div>';
+ }catch{host.textContent='Recorded prediction review temporarily unavailable.'}finally{host.dataset.busy='false'}
+}
 let activeMatchKey=null;
 function updateOpenMatch(){if(!$('dialog').open||!activeMatchKey)return;const header=$('#detail').querySelector('.match-centre');if(!header)return;const m=data.matches.find(x=>keyOf(x)===activeMatchKey);if(!m){const badge=header.querySelector('.status');if(badge){badge.className='status unknown';badge.textContent='Score update unavailable'}return}header.outerHTML=matchHeader(m);const forecast=$('#detail').querySelector('.prematch-content');if(forecast&&matchStatus(m)!=='upcoming')forecast.hidden=true;}
 $('dialog').addEventListener('close',()=>{activeMatchKey=null});
@@ -197,7 +208,7 @@ function openDetail(key){
  activeMatchKey=key;
  const m=data.matches.find(x=>keyOf(x)===key);
  $('#detail').innerHTML=m?details(m):'<p>This fixture is no longer upcoming.</p>';
- if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.dataset.intelligence='true';host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);}
+ if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.dataset.intelligence='true';host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);const review=document.createElement('section');const title=document.createElement('h3');title.textContent='Original prediction review';review.append(title);const body=document.createElement('div');body.dataset.matchReview='true';body.textContent='Checking recorded forecast…';review.append(body);$('#detail').append(review);loadMatchReview(m,body);}
  if(!$('dialog').open)$('dialog').showModal();
 }
 async function analyse(key){
@@ -243,7 +254,7 @@ async function refresh(){
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('dialog').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('dialog').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('dialog').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;render()});
