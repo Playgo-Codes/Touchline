@@ -158,6 +158,13 @@ export default {
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/history-health')return Response.json({leagues:await historyHealth(env)},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/forecast-health'){
+    const started=Date.now();
+    const raw=await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null);
+    const snapshot=readSnapshot(raw);
+    const ranked=rankPredictions(snapshot.matches);
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,ageSeconds:snapshot.analysedAt?Math.floor((Date.now()-Date.parse(snapshot.analysedAt))/1000):null,matchCount:snapshot.matches.length,rankedCount:ranked.length,qualifiedCount:ranked.filter(m=>m.qualified).length,highEstimateCount:ranked.filter(m=>m.rankProbability>=.8).length,readDurationMs:Date.now()-started},{status:snapshot.state==='ready'?200:503,headers:{'Cache-Control':'no-store'}});
+   }
    if(path==='/health'){
     const feed=await liveFeed(env);
     const heartbeat=(await env?.LIVE_CACHE?.get('cron-heartbeat','json').catch(()=>null))?.completedAt||null;
