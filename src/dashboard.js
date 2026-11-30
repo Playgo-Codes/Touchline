@@ -1,7 +1,7 @@
 let telemetry=null,telemetryBusy=false;
-const agentKeys={0:'fixtures',1:'market',13:'live',14:'learning',15:'archive'};
+const agentKeys={0:'fixtures',1:'market',13:'live',14:'learning',15:'archive',16:'ledger'};
 const roles=[
- ['Fixtures','▦','Real match discovery'],['Market Data','▥','Football statistics collection'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Player performance and availability'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Confirmed and expected lineups'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Live Feed','◉','Live scores and final results'],['Learning','⌁','Historical prediction evaluation'],['Archive','▤','Previous-season statistics']
+ ['Fixtures','▦','Real match discovery'],['Market Data','▥','Football statistics collection'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Player performance and availability'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Confirmed and expected lineups'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Live Feed','◉','Live scores and final results'],['Learning','⌁','Historical prediction evaluation'],['Archive','▤','Previous-season statistics'],['Prediction Ledger','▥','Prediction recording and result recovery']
 ];
 const $=s=>document.querySelector(s);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -76,7 +76,7 @@ function render(){
 }
 function renderAgents(){
  const records=Object.entries(telemetry||{});
- $('#agentSummary').innerHTML='<div class="agent-summary"><strong>Central orchestrator</strong><span>'+records.length+' / 5 background tasks reporting</span><span>'+records.filter(([,r])=>r.state==='running').length+' running</span><span>'+records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length+' attention needed</span></div>';
+ $('#agentSummary').innerHTML='<div class="agent-summary"><strong>Central orchestrator</strong><span>'+records.filter(([,r])=>r.startedAt||r.finishedAt).length+' / 6 background tasks reporting</span><span>'+records.filter(([,r])=>r.state==='running').length+' running</span><span>'+records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length+' attention needed</span></div>';
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
  $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
