@@ -69,6 +69,7 @@ function fixtureList(page){
 function render(){
  const page=['fixtures','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
  const first=visible().find(m=>matchStatus(m)==='upcoming');
+ const hero=$('#siteHero');if(hero)hero.hidden=page!=='overview';
  $('#title').textContent={overview:'Match overview',fixtures:'Fixtures',agents:'Agent lineup'}[page];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  $('#feature').hidden=page!=='overview'||!first;$('#fixturesPanel').hidden=page==='agents';$('#agentsPanel').hidden=page!=='agents';
