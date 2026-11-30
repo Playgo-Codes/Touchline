@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {feedLeagues} from '../src/live.mjs';import {fixtureURL} from '../src/fixtures.mjs';
+test('expanded competition registry has unique names and provider IDs',()=>{assert.equal(feedLeagues.length,18);assert.equal(new Set(feedLeagues.map(x=>x[0])).size,18);assert.equal(new Set(feedLeagues.map(x=>x[1])).size,18);for(const [name,id] of feedLeagues){assert.ok(name);assert.ok(fixtureURL(id,Date.UTC(2026,10,30)).includes('/'+id+'/scoreboard?dates=20261130'))}});
