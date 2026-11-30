@@ -19,20 +19,24 @@ export async function syncHistory(env,now=new Date()){
  }
 }
 export function attachForecast(match,history,now=Date.now()){
- if(match.status!=='upcoming'||match.stale||Date.parse(match.kickoff)<=now||!history||history.league!==match.league||!Array.isArray(history.matches))return match;
- const age=now-Date.parse(history.retrievedAt);if(!Number.isFinite(age)||age<0||age>86400000)return match;
- const estimate=estimateGoals(history.matches,match.home,match.away,new Date(now).toISOString());if(!estimate)return match;
+ if(match.status!=='upcoming')return match;
+ const pending=reason=>({...match,predictionReason:reason});
+ if(match.stale||!Number.isFinite(Date.parse(match.kickoff))||Date.parse(match.kickoff)<=now)return pending('Fixture not fresh or kickoff passed');
+ if(!Object.hasOwn(historicalLeagues,match.league))return pending('Historical competition not supported');
+ if(!history||history.league!==match.league||!Array.isArray(history.matches))return pending('Historical cache unavailable');
+ const age=now-Date.parse(history.retrievedAt);if(!Number.isFinite(age)||age<0||age>86400000)return pending('Historical cache expired');
+ const estimate=estimateGoals(history.matches,match.home,match.away,new Date(now).toISOString());if(!estimate)return pending('Team identity or minimum historical sample not satisfied');
  const p=probabilityForecast(match.home,match.away,estimate),r=p.recommendation,pct=x=>Math.round(x*100)+'%';
  const pick=r.team?r.team+(r.qualifies?' win':' · strongest team (below threshold)'):'No unique favorite';
  const outcomes=[['Winner',r.qualifies?r.team:'No qualified winner'],['Strongest team',r.team||'No unique favorite'],['Draw',pct(p.probs[1])],['Both teams to score',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Total expected goals',(p.homeGoals+p.awayGoals).toFixed(2)],['Over 1.5 goals',pct(p.over15)],['Under 1.5 goals',pct(1-p.over15)],['Over 2.5 goals',pct(p.over25)],['Under 2.5 goals',pct(1-p.over25)],['Over 3.5 goals',pct(p.over35)],['Under 3.5 goals',pct(1-p.over35)],['Most probable exact score',p.exactScore]];
- return {...match,...p,analysisPending:false,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
+ return {...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(r.winProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:estimate.games,outcomes,historySource:history.source,historyDate:history.retrievedAt};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
  const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);
  const leagues=[...new Set(matches.filter(m=>m.status==='upcoming'&&Object.hasOwn(historicalLeagues,m.league)).map(m=>m.league))];
  const histories=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+year,'json').catch(()=>null)])));
- return matches.map(m=>{try{return attachForecast(m,histories.get(m.league),now)}catch{return m}});
+ return matches.map(m=>{try{return attachForecast(m,histories.get(m.league),now)}catch{return {...m,predictionReason:'Forecast calculation failed'}}});
 }
 
 export async function historyHealth(env){return Promise.all(Object.keys(historicalLeagues).map(async league=>{const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);const [data,status]=await Promise.all([env.LIVE_CACHE.get('history:'+league+':'+year,'json'),env.LIVE_CACHE.get('history-status:'+league,'json')]);return {league,season:year,cached:!!data,matches:data?.matches?.length||0,retrievedAt:data?.retrievedAt||null,lastAttempt:status||null};}));}
