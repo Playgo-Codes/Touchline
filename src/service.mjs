@@ -1,6 +1,7 @@
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
-import {liveFeed,mergeLive} from './live.mjs';
+import {liveFeed} from './live.mjs';
+import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
 import {syncHistory,enrichForecasts,historyHealth} from './predictions.mjs';
 
 async function published(url,parse){
@@ -32,7 +33,8 @@ async function schedule(request,env){
  // Re-analysis: bypass the cache, but at most once a minute so the publishers are not hammered.
  const forced=refresh;
  const feed=await liveFeed(env);
- const saved=forced?null:await cache?.match(key).catch(error=>{console.warn('Schedule cache read failed',error?.message||'Unknown error');return null});if(saved){const p=await saved.json();return Response.json({...p,matches:await enrichForecasts(mergeLive(p.matches,feed),env),feed},{headers:{"Cache-Control":"no-store"}})}
+ const fixtures=await fixtureFeed(env);
+ const saved=forced?null:await cache?.match(key).catch(error=>{console.warn('Schedule cache read failed',error?.message||'Unknown error');return null});if(saved){const p=await saved.json();return Response.json({...p,matches:await enrichForecasts(reconcileFixtures(p.matches,fixtures,feed),env),feed},{headers:{"Cache-Control":"no-store"}})}
  const [scheduleResult,statsResult]=await Promise.allSettled([
   published(fixtureURL,html=>{const list=parseSchedule(html);if(list.length<250)throw Error('Incomplete fixture page');return list}),
   published(statsURL,csv=>({table:resultsTable(csv),scores:resultScores(csv)}))
@@ -44,7 +46,7 @@ async function schedule(request,env){
  const matches=forecastList(games,table,stamp,statsFresh?statsResult.value.scores:new Map());
  const payload={matches,analysedAt:stamp,fixtureDate:fresh?stamp:snapshotDate,statsDate:statsFresh?stamp:snapshotDate,fixtureURL,statsURL:statsFresh?statsURL:tableURL,fresh,evaluation:evaluation()};
  const result=Response.json(payload,{headers:{'Cache-Control':'public, max-age='+(fresh&&statsFresh?1800:300)}});
- await cache?.put(key,result.clone()).catch(error=>console.warn('Schedule cache write failed',error?.message||'Unknown error'));return Response.json({...payload,matches:await enrichForecasts(mergeLive(matches,feed),env),feed},{headers:{"Cache-Control":"no-store"}});
+ await cache?.put(key,result.clone()).catch(error=>console.warn('Schedule cache write failed',error?.message||'Unknown error'));return Response.json({...payload,matches:await enrichForecasts(reconcileFixtures(matches,fixtures,feed),env),feed},{headers:{"Cache-Control":"no-store"}});
 }
 function forecastList(games,table,stamp,scores=new Map()){
  return games.map(game=>{
@@ -79,11 +81,13 @@ async function coordinatedSync(env){
 export default {
  async scheduled(event,env,ctx){
   ctx.waitUntil(coordinatedSync(env));
+  ctx.waitUntil(syncFixtures(env).catch(error=>console.error('Fixture sync failed',error?.message)));
   ctx.waitUntil(syncHistory(env).catch(error=>console.error('Historical sync failed',error?.message)));
  },
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
+   if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/history-health')return Response.json({leagues:await historyHealth(env)},{headers:{'Cache-Control':'no-store'}});
    if(path==='/health'){
     const feed=await liveFeed(env);
