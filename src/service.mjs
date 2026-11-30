@@ -1,3 +1,4 @@
+import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
@@ -29,42 +30,11 @@ function safeEqual(a,b){
 }
 function authorised(request,env){if(!env?.WORKER_SYNC_SECRET)return 'disabled';const auth=request.headers.get('Authorization')||'';const token=/^Bearer\s+([^\s]+)$/i.exec(auth)?.[1]||'';return safeEqual(token,env.WORKER_SYNC_SECRET)?'ok':'denied';}
 async function schedule(request,env){
- const refresh=new URL(request.url).searchParams.get('refresh')==='1';
- if(refresh){
-  const state=authorised(request,env);
-  if(state==='disabled')return new Response('Sync disabled',{status:503});
-  if(state==='denied')return new Response('Unauthorized',{status:401});
-  if(Date.now()-lastRefresh<60000)return new Response('Refresh rate limited',{status:429});
-  lastRefresh=Date.now();
- }
- const cache=globalThis.caches?.default;
- const key=new Request(new URL('/schedule?model=learned-v2',request.url));
- const now=new Date(),stamp=now.toISOString();
- // Re-analysis: bypass the cache, but at most once a minute so the publishers are not hammered.
- const forced=refresh;
- const feed=await liveFeed(env);
- const fixtures=await fixtureFeed(env);
- const saved=forced?null:await cache?.match(key).catch(error=>{console.warn('Schedule cache read failed',error?.message||'Unknown error');return null});if(saved){const p=await saved.json();return Response.json({...p,matches:await enrichForecasts(reconcileFixtures(p.matches,fixtures,feed),env),feed},{headers:{"Cache-Control":"no-store"}})}
- const [scheduleResult,statsResult]=await Promise.allSettled([
-  published(fixtureURL,html=>{const list=parseSchedule(html);if(list.length<250)throw Error('Incomplete fixture page');return list}),
-  published(statsURL,csv=>({table:resultsTable(csv),scores:resultScores(csv)}))
- ]);
- const fresh=scheduleResult.status==='fulfilled',statsFresh=statsResult.status==='fulfilled';
- if(!fresh)console.error('Fixture source refresh failed',scheduleResult.reason?.message||'Unknown error');
- if(!statsFresh)console.error('Statistics source refresh failed',statsResult.reason?.message||'Unknown error');
- const games=fresh?scheduleResult.value:verifiedFixtures,table=statsFresh?statsResult.value.table:initialTable;
- const matches=forecastList(games,table,stamp,statsFresh?statsResult.value.scores:new Map());
- const payload={matches,analysedAt:stamp,fixtureDate:fresh?stamp:snapshotDate,statsDate:statsFresh?stamp:snapshotDate,fixtureURL,statsURL:statsFresh?statsURL:tableURL,fresh,evaluation:evaluation()};
- const result=Response.json(payload,{headers:{'Cache-Control':'public, max-age='+(fresh&&statsFresh?1800:300)}});
- await cache?.put(key,result.clone()).catch(error=>console.warn('Schedule cache write failed',error?.message||'Unknown error'));return Response.json({...payload,matches:await enrichForecasts(reconcileFixtures(matches,fixtures,feed),env),feed},{headers:{"Cache-Control":"no-store"}});
-}
-function forecastList(games,table,stamp,scores=new Map()){
- return games.map(game=>{
-  const score=scores.get(game.home+"|"+game.away);
-  const providerStatus=['live','finished','upcoming','postponed','cancelled','suspended'].includes(game.status)?game.status:null;
-  const status=score?'finished':providerStatus||(game.kickoff>stamp?'upcoming':'unknown');
-  return {...game,league:game.league||'Premier League',status,score,...predict(game.home,game.away,table)};
- });
+ if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
+ const [raw,feed]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env)]);
+ const snapshot=readSnapshot(raw);
+ const matches=reconcileFixtures(snapshot.matches,{games:[]},feed).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=Date.now()?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
+ return Response.json({matches,feed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
@@ -107,6 +77,7 @@ export class SyncCoordinator {
      if(!checkpoint||Date.now()-checkpoint>=900000){
       const fixtures=await fixtureFeed(env);
       const forecasts=await enrichForecasts(reconcileFixtures([],fixtures,live),env);
+      await publishSnapshot(env,forecasts);
       const ranked=rankPredictions(forecasts);
       const eligible=forecasts.filter(m=>m.verification?.passed===true&&Date.parse(m.kickoff)<=Date.now()+14*86400000);
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
