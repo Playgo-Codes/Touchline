@@ -201,7 +201,7 @@ export default {
    if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
-   const data={matches:forecastList(verifiedFixtures,initialTable,new Date().toISOString()),analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
+   const data={matches:[],feed:{state:'waiting',online:false},analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
    return new Response(page.replace('__SCHEDULE__',()=>JSON.stringify(data).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
   }catch(error){
    console.error('Touchline request failed',error?.message||'unknown error');
