@@ -91,6 +91,7 @@ export class SyncCoordinator {
    const learning=await Promise.allSettled([this.agents.run('learning',()=>syncPerformance(env))]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
+    await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
      const live=await liveFeed(env);
@@ -109,6 +110,8 @@ export class SyncCoordinator {
      ledger={state:recovery.errors?'degraded':'checked',inserted,settled:settled+recovery.settled,recovery};
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
+    return ledger;
+    });
    }
    return Response.json({results:[...results,...learning].map(r=>r.status),ledger});
   }
