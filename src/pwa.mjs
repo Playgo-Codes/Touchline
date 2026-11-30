@@ -4,5 +4,6 @@ export const worker=`
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.mode==='navigate'&&u.origin===self.location.origin&&u.pathname==='/')e.respondWith(fetch(e.request).catch(()=>new Response('<!doctype html><meta name="viewport" content="width=device-width"><title>Touchline offline</title><h1>Touchline is offline</h1><p>Reconnect to see current fixtures and scores.</p><a href="/">Retry</a>',{headers:{'Content-Type':'text/html; charset=utf-8'}})))});
+self.addEventListener('push',e=>{let d;try{d=e.data?.json()}catch{}if(!d||typeof d.title!=='string'||typeof d.body!=='string')return;e.waitUntil(self.registration.showNotification(d.title.slice(0,100),{body:d.body.slice(0,300),tag:typeof d.tag==='string'?d.tag.slice(0,150):'touchline',icon:'/app-icon.svg'}))});
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{const c=cs.find(c=>new URL(c.url).pathname==='/');return c?c.focus():self.clients.openWindow('/#fixtures')}))});
 `;
