@@ -1,3 +1,4 @@
+import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
 import {manifest,icon,worker} from './pwa.mjs';
 import {adminPage} from './admin-page.mjs';
@@ -110,7 +111,9 @@ export class SyncCoordinator {
     return ledger;
     });
    }
-   return Response.json({results:[...results,...learning].map(r=>r.status),ledger});
+   let push={state:'busy'};
+   if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
+   return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push});
   }
   if(request.method!=='POST')return new Response('Method not allowed',{status:405});
   if(this.pending)return Response.json({busy:true},{status:409});
