@@ -12,5 +12,5 @@ export function estimateGoals(matches,home,away,cutoff){
  const smooth=(sum,n,mean)=>(sum+5*mean)/(n+5);
  const recent=(name,mean)=>{const games=rows.filter(m=>m.home===name||m.away===name).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);return smooth(games.reduce((s,m)=>s+(m.home===name?m.homeGoals:m.awayGoals),0),games.length,mean)/mean};
  const mean=(hg+ag)/2;
- return {homeGoals:hg*(smooth(hs.scored,hs.played,hg)/hg)*(smooth(as.conceded,as.played,hg)/hg)*(0.8+0.2*recent(h,mean)),awayGoals:ag*(smooth(as.scored,as.played,ag)/ag)*(smooth(hs.conceded,hs.played,ag)/ag)*(0.8+0.2*recent(a,mean)),games:[hs.played,as.played],leagueMatches:rows.length,model:'venue-poisson-v1',cutoff};
+ return {strength:{homeAttack:smooth(hs.scored,hs.played,hg)/hg,homeDefensiveConcession:smooth(hs.conceded,hs.played,ag)/ag,awayAttack:smooth(as.scored,as.played,ag)/ag,awayDefensiveConcession:smooth(as.conceded,as.played,hg)/hg,leagueHomeGoals:hg,leagueAwayGoals:ag},homeGoals:hg*(smooth(hs.scored,hs.played,hg)/hg)*(smooth(as.conceded,as.played,hg)/hg)*(0.8+0.2*recent(h,mean)),awayGoals:ag*(smooth(as.scored,as.played,ag)/ag)*(smooth(hs.conceded,hs.played,ag)/ag)*(0.8+0.2*recent(a,mean)),games:[hs.played,as.played],leagueMatches:rows.length,model:'venue-poisson-v1',cutoff};
 }
