@@ -43,7 +43,9 @@ async function schedule(request,env){
  const now=Date.now();
  // Public schedule is a rolling window; the immutable ledger retains older results.
  const matches=reconcileFixtures(snapshot.matches,{games:[]},feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
- return Response.json({matches,feed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
+ const publicMatches=matches.map(({identityDiagnostics,...match})=>match);
+ const {games:feedGames,...publicFeed}=feed;
+ return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
