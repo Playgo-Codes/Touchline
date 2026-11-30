@@ -20,3 +20,17 @@ export function backtestCAF(league,history){
  const avg=n=>evaluated?n/evaluated:null;
  return {league,mode:'retrospective-shadow',available:rows.length,evaluated,accuracy:avg(correct),brier:avg(brier),logLoss:avg(logLoss),baselineBrier:avg(baselineBrier),baselineLogLoss:avg(baselineLogLoss),qualified,qualifiedAccuracy:qualified?qualifiedCorrect/qualified:null,calibration:bins.map((b,i)=>({lower:i/10,count:b.count,meanProbability:b.count?b.probabilitySum/b.count:null,accuracy:b.count?b.correct/b.count:null})),reviewEligible:evaluated>=100&&brier<baselineBrier&&logLoss<baselineLogLoss,modelEnabled:false};
 }
+
+const cups=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
+export async function syncCAFBacktest(env,now=Date.now()){
+ const slot=Math.floor(now/60000);if(slot%15!==1)return {state:'waiting'};
+ const league=cups[Math.floor(slot/15)%cups.length],key='caf-backtest:'+league;
+ const history=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
+ if(!history?.matches?.length)return {state:'waiting'};
+ const previous=await env.LIVE_CACHE.get(key,'json');
+ if(previous&&now-Date.parse(previous.checkedAt)<86400000)return {state:'cached'};
+ const result={...backtestCAF(league,history),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt};
+ await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:604800});
+ return {state:'completed',processedCount:result.evaluated};
+}
+export async function cafBacktestHealth(env){return Promise.all(cups.map(async league=>await env.LIVE_CACHE.get('caf-backtest:'+league,'json').catch(()=>null)||{league,mode:'retrospective-shadow',evaluated:0,accuracy:null,modelEnabled:false}));}
