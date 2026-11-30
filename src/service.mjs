@@ -1,3 +1,4 @@
+import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {dispatchEvents} from './push-events.mjs';
@@ -48,6 +49,7 @@ export class SyncCoordinator {
  constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/caf-ledger-health')return Response.json({competitions:cafLedgerHealth(this.pushSQL)});
   if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
@@ -91,6 +93,7 @@ export class SyncCoordinator {
     try{
      const live=await liveFeed(env);
      const settled=this.ledger.reconcile(live.games||[]);
+     reconcileCAF(this.pushSQL,live.games||[]);
      let inserted=0,snapshotPublished=false,forecastCount=0,qualifiedCount=0;
      const checkpoint=await this.agents.storage.get('ledger-checkpoint-v2');
      const cachedSnapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
@@ -99,6 +102,7 @@ export class SyncCoordinator {
       const secondarySnapshot=await secondaryFixtures(env);
       const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
       await publishSnapshot(env,forecasts);
+      recordCAF(this.pushSQL,forecasts);
       const ranked=rankPredictions(forecasts);
       snapshotPublished=true;forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
       const eligible=forecasts.filter(m=>m.verification?.passed===true&&Date.parse(m.kickoff)<=Date.now()+14*86400000);
