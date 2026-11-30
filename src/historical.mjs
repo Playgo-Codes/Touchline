@@ -1,5 +1,5 @@
 // Historical domestic league results. Cup competitions require separate sources.
-export const historicalLeagues=Object.freeze({'Premier League':'E0','La Liga':'SP1','Bundesliga':'D1','Serie A':'I1','Ligue 1':'F1','Eredivisie':'N1','Primeira Liga':'P1'});
+export const historicalLeagues=Object.freeze({'Premier League':'E0','La Liga':'SP1','Bundesliga':'D1','Serie A':'I1','Ligue 1':'F1','Eredivisie':'N1','Primeira Liga':'P1','Turkish Super Lig':'T1','EFL Championship':'E1','Scottish Premiership':'SC0','Belgian Pro League':'B1'});
 export function seasonCode(year){if(!Number.isInteger(year)||year<2000||year>2098)throw Error('Invalid season');return String(year).slice(-2)+String(year+1).slice(-2)}
 export function historicalURL(league,year){const code=historicalLeagues[league];if(!Object.hasOwn(historicalLeagues,league))throw Error('Unsupported league');return 'https://www.football-data.co.uk/mmz4281/'+seasonCode(year)+'/'+code+'.csv'}
 function fields(line){const out=[];let value='',quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(quoted&&line[i+1]==='"'){value+='"';i++}else quoted=!quoted}else if(c===','&&!quoted){out.push(value.trim());value=''}else value+=c}if(quoted)throw Error('Malformed CSV');out.push(value.trim());return out}
