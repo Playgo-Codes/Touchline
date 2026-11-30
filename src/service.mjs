@@ -55,14 +55,14 @@ function forecastList(games,table,stamp,scores=new Map()){
 }
 export default {
  async scheduled(event,env,ctx){
-  ctx.waitUntil(liveFeed(env,true).catch(error=>console.error('Scheduled feed update failed',error?.message||'unknown error')));
+  ctx.waitUntil((async()=>{const feed=await liveFeed(env,true);await env?.LIVE_CACHE?.put('cron-heartbeat',JSON.stringify({completedAt:new Date().toISOString(),state:feed.state}),{expirationTtl:86400});})().catch(error=>console.error('Scheduled feed update failed',error?.message||'unknown error')));
  },
  async fetch(request,env){
   try{
    const path=new URL(request.url).pathname;
    if(path==='/health'){
     const feed=await liveFeed(env);
-    return Response.json({worker:'Touchline live-score worker',heartbeat:new Date().toISOString(),feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({worker:'Touchline live-score worker',heartbeat:(await env?.LIVE_CACHE?.get('cron-heartbeat','json').catch(()=>null))?.completedAt||null,feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providers:feed.providers||[]},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
     const state=authorised(request,env);
