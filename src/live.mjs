@@ -46,14 +46,16 @@ export async function liveFeed(env,force=false){
   try{saved=(await env?.LIVE_CACHE?.get('scoreboard','json'))||saved}catch(error){console.error('Live feed KV read failed',error?.message||'Unknown error')}
   if(!force&&saved&&Date.now()-Date.parse(saved.checkedAt||'')<55000)return saved;
   const results=await Promise.all(feedLeagues.map(([league,id])=>fetchLeague(league,id)));
-  const success=results.filter(r=>r.ok),games=success.flatMap(r=>r.games);
+  const success=results.filter(r=>r.ok);
+  const games=results.flatMap(r=>r.ok?r.games.map(g=>({...g,stale:false})): (saved?.games||[]).filter(g=>g.league===r.league).map(g=>({...g,stale:true})));
   const now=new Date().toISOString();
   const next={
    online:success.length>0,
+   state:success.length===results.length?'online':success.length?'degraded':'offline',
    checkedAt:now,
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
-   games:success.length>0?games:(saved?.games||[]),
+   games,
    providers:results.map(r=>({league:r.league,online:r.ok,lastError:r.error||null,matchCount:r.games.length}))
   };
   liveMemory=next;
@@ -62,12 +64,20 @@ export async function liveFeed(env,force=false){
  })();
  try{return await livePending}finally{livePending=null}
 }
+const aliases={'tottenham hotspur':'tottenham','brighton & hove albion':'brighton','afc bournemouth':'bournemouth','man city':'manchester city','man united':'manchester united','leeds':'leeds united','newcastle':'newcastle united'};
+const norm=n=>{const k=n.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim();return aliases[k]||k};
 export function mergeLive(matches,feed){
- const map=new Map(matches.map(m=>[(m.league||'Premier League')+'|'+m.home+'|'+m.away,m]));
+ const out=matches.map(m=>({...m}));
+ const seen=new Set();
  for(const g of feed.games||[]){
-  const key=(g.league||'')+'|'+g.home+'|'+g.away,m=map.get(key);
-  if(!m||Math.abs(Date.parse(m.kickoff)-Date.parse(g.kickoff))>7*86400000)continue;
-  map.set(key,{...m,...g});
+  const id=g.providerId?g.league+'|'+g.providerId:null;
+  if(id&&seen.has(id))continue;
+  if(id)seen.add(id);
+  const i=out.findIndex(m=>m.league===g.league&&((g.providerId&&m.providerId===g.providerId)||(norm(m.home)===norm(g.home)&&norm(m.away)===norm(g.away)&&Math.abs(Date.parse(m.kickoff)-Date.parse(g.kickoff))<48*3600000)));
+  const game={...g};
+  if(game.stale&&game.status==='live')game.status='unknown';
+  if(i<0)out.push({...game,analysisPending:true});
+  else out[i]={...out[i],...game,home:out[i].home,away:out[i].away};
  }
- return [...map.values()];
+ return out.sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
 }
