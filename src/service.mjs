@@ -1,3 +1,4 @@
+import {adminPage} from './admin-page.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
@@ -134,7 +135,7 @@ export default {
  async handleRequest(request,env){
   try{
    const path=new URL(request.url).pathname;
-   if(path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
+   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')){
     const secret=env.ADMIN_REPORT_SECRET;
     if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
     const auth=request.headers.get('Authorization')||'';
@@ -152,6 +153,7 @@ export default {
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/admin')return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
