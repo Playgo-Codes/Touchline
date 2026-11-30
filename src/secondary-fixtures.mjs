@@ -3,7 +3,9 @@ const key='secondary-fixtures-v2';
 const leagues={PL:'Premier League',PD:'La Liga',BL1:'Bundesliga',SA:'Serie A',FL1:'Ligue 1',DED:'Eredivisie',PPL:'Primeira Liga',CL:'UEFA Champions League',ELC:'EFL Championship',WC:'FIFA World Cup'};
 export async function secondaryFixtures(env,now=Date.now(),fetcher=fetch){
  const report=async(state,details={})=>{await env.LIVE_CACHE.put('secondary-fixtures-status',JSON.stringify({state,checkedAt:new Date(now).toISOString(),...details}),{expirationTtl:86400}).catch(()=>{});};
- if(!env.FOOTBALL_DATA_TOKEN){await report('unconfigured');return null;}
+ const status=await env.LIVE_CACHE.get('secondary-fixtures-status','json').catch(()=>null);
+ if(!env.FOOTBALL_DATA_TOKEN){if(status?.state!=='unconfigured'||now-Date.parse(status.checkedAt)>=21600000)await report('unconfigured');return null;}
+ if(status&&status.state!=='ready'&&now-Date.parse(status.checkedAt)<1800000)return null;
  const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);
  const age=now-Date.parse(cached?.retrievedAt);
  if(Number.isFinite(age)&&age>=0&&age<1800000)return cached;
