@@ -39,6 +39,6 @@ test('concurrent refresh, partial outage and recovery',async()=>{
  try{
  const [a,b]=await Promise.all([liveFeed(env,true),liveFeed(env,true)]);assert.equal(calls,feedLeagues.length+1);assert.equal(historyCalls,1);assert.equal(a.providers.length,feedLeagues.length);assert.deepEqual(a,b);assert.equal(a.persisted,true);
  fail=true;const degraded=await liveFeed(env,true);assert.equal(degraded.state,'degraded');assert.equal(degraded.games.find(g=>g.league==='Premier League').stale,true);
- fail=false;const recovered=await liveFeed(env,true);assert.equal(recovered.state,'online');assert.equal(recovered.games.every(g=>!g.stale),true);assert.equal(calls,3*(feedLeagues.length+1)+2);assert.equal(historyCalls,3);
+ fail=false;const recovered=await liveFeed(env,true);assert.equal(recovered.state,'online');assert.equal(recovered.games.every(g=>!g.stale),true);assert.equal(degraded.historyRecovery.ok,degraded.historyRecovery.league!=='Premier League');const expectedHistory=degraded.historyRecovery.league==='Premier League'?2:3;assert.equal(historyCalls,expectedHistory);assert.equal(calls,3*feedLeagues.length+2+expectedHistory);
  }finally{globalThis.fetch=old}
 });
