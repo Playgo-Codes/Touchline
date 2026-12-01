@@ -19,7 +19,7 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
    const rows=await Promise.allSettled(batch.map(async date=>{
     const r=await fetcher(fixtureURL(id,date),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
     if(!r.ok)throw Error('HTTP '+r.status+' for '+new Date(date).toISOString().slice(0,10));
-    return parseLive(await r.json(),league);
+    return parseLive(await r.json(),league).map(g=>({...g,fixtureVerifiedAt:checkedAt}));
    }));
    for(const row of rows){if(row.status==='fulfilled')results.push(...row.value);else failures.push(String(row.reason?.message||row.reason));}
    if(failures.some(e=>/HTTP (403|429)/.test(e)))break;
@@ -33,7 +33,7 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
 export async function fixtureFeed(env,now=Date.now()){
  const rows=await Promise.all(feedLeagues.map(async ([league,id])=>{try{return await env.LIVE_CACHE.get(key+':'+id,'json')||{league,online:false,games:[]}}catch{return {league,online:false,games:[]}}}));
  const providers=rows.map(({games,...r})=>({...r,matchCount:games.length,online:!!r.online&&now-Date.parse(r.lastSuccess)<14400000}));
- const games=rows.flatMap((r,i)=>r.games.filter(g=>Date.parse(g.kickoff)>now).map(g=>({...g,stale:!providers[i].online})));
+ const games=rows.flatMap((r,i)=>r.games.filter(g=>Date.parse(g.kickoff)>now).map(g=>({...g,stale:g.fixtureVerifiedAt?(!Number.isFinite(Date.parse(g.fixtureVerifiedAt))||Date.parse(g.fixtureVerifiedAt)>now||now-Date.parse(g.fixtureVerifiedAt)>=14400000):!providers[i].online})));
  return {providers,games};
 }
 export function reconcileFixtures(base,fixtures,live){
