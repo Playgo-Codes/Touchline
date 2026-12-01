@@ -43,7 +43,19 @@ async function schedule(request,env){
  const now=Date.now();
  // Public schedule is a rolling window; the immutable ledger retains older results.
  const matches=reconcileFixtures(snapshot.matches,{games:[]},feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
- const publicMatches=matches.map(({identityDiagnostics,...match})=>match);
+ const finished=matches.filter(m=>m.status==='finished'&&m.providerId);
+ let reviews=null;
+ if(finished.length)try{
+  const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+  const r=await stub.fetch('https://internal/fixture-reviews');
+  if(r.ok)reviews=await r.json();
+ }catch{}
+ const publicMatches=matches.map(({identityDiagnostics,...match})=>{
+  if(match.status!=='finished')return match;
+  const r=reviews?.[JSON.stringify([match.league,String(match.providerId)])];
+  const same=r&&r.home===match.home&&r.away===match.away&&r.kickoff===match.kickoff;
+  return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same?'conflict':r.state,predictedTeam:same?r.team:null};
+ });
  const {games:feedGames,...publicFeed}=feed;
  return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
 }
@@ -71,6 +83,13 @@ export class SyncCoordinator {
   }
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
+  if(path==='/fixture-reviews'&&request.method==='GET'){
+   const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
+   return Response.json(Object.fromEntries(rows.map(row=>{
+    const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,team=p.recommendation?.team||null;
+    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
+   })));
+  }
   if(path==='/match-review'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),event=q.get('event');
    if(!league||league.length>100||!/^\d{1,20}$/.test(event||''))return Response.json({error:'Invalid match'},{status:400});
