@@ -3,6 +3,14 @@ import {corroborateResult} from './secondary-verification.mjs';
 import {validShadow} from './model-comparison.mjs';
 import {summarize} from './ledger-analytics.mjs';
 export const marketEligibilityThresholds=Object.freeze({oneXTwo:0.5,btts:0.6,over25:0.6,minimumVenueSamples:4});
+function qualifiedMarket(forecast,key){
+ const market=forecast.markets?.[key];
+ if(!market)return false;
+ if(typeof market.qualified==='boolean')return market.qualified;
+ const evidence=Array.isArray(forecast.games)&&forecast.games.length===2&&forecast.games.every(Number.isSafeInteger)&&Math.min(...forecast.games)>=marketEligibilityThresholds.minimumVenueSamples;
+ if(key==='oneXTwo')return evidence&&!!forecast.recommendation?.team&&forecast.recommendation?.qualifies===true&&forecast.recommendation?.winProbability>=marketEligibilityThresholds.oneXTwo;
+ return evidence&&Number.isFinite(market.probability)&&Math.max(market.probability,1-market.probability)>=marketEligibilityThresholds[key];
+}
 export function marketForecast(m){
  const evidence=m.verification?.passed===true&&Array.isArray(m.games)&&m.games.length===2&&m.games.every(Number.isSafeInteger)&&Math.min(...m.games)>=marketEligibilityThresholds.minimumVenueSamples;
  const binary=(p,threshold)=>Number.isFinite(p)&&p>=0&&p<=1?{probability:p,pick:p===.5?null:p>.5,probabilities:{yes:p,no:1-p},threshold,qualified:evidence&&Math.max(p,1-p)>=threshold,evidenceEligible:evidence}:null;
@@ -57,7 +65,7 @@ export class PredictionLedger{
   const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
   monthly[state]++;
   if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
-  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!p.markets?.[k]||p.markets[k].qualified===false||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
+  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!qualifiedMarket(p,k)||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
   if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
   if(!leagues.has(p.league))leagues.set(p.league,empty());
   leagues.get(p.league)[state]++;
