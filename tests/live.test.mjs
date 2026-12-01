@@ -8,8 +8,11 @@ test('expired feed is not presented as live',()=>{
 });
 test('stage metadata does not invent neutral-site evidence',()=>{
  const event={id:'1',date:'2026-11-30T00:00:00Z',season:{year:2026,slug:'league-phase'},competitions:[{status:{type:{name:'STATUS_SCHEDULED',state:'pre'}},competitors:[{homeAway:'home',team:{id:'10',displayName:'Home'}},{homeAway:'away',team:{id:'20',displayName:'Away'}}]}]};
- assert.equal(parseLive({events:[event]},'UEFA Champions League')[0].stage,'league-phase');
- assert.equal(parseLive({events:[event]},'UEFA Champions League')[0].neutralSite,null);
+ const [match]=parseLive({events:[event]},'UEFA Champions League');
+ assert.equal(match.stage,'league-phase');
+ assert.equal(match.neutralSite,null);
+ assert.equal(match.homeProviderTeamId,'10');
+ assert.equal(match.awayProviderTeamId,'20');
  event.competitions[0].neutralSite=false;
  assert.equal(parseLive({events:[event]},'UEFA Champions League')[0].neutralSite,false);
 });

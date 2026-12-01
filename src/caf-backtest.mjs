@@ -1,36 +1,39 @@
 import {cafProbabilities} from './caf-model.mjs';
+import {scoreChronologicalRows} from './model-validation.mjs';
+import {modelPolicy} from './model-policy.mjs';
+import {cupCompetitions} from './cup-model.mjs';
+import {backtestCup} from './cup-backtest.mjs';
 export function backtestCAF(league,history){
- const rows=(history?.matches||[]).filter(r=>r.league===league&&Number.isFinite(Date.parse(r.date))&&Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0).sort((a,b)=>a.date.localeCompare(b.date));
- let evaluated=0,correct=0,brier=0,logLoss=0,baselineBrier=0,baselineLogLoss=0,qualified=0,qualifiedCorrect=0;
- const bins=Array.from({length:10},()=>({count:0,probabilitySum:0,correct:0}));
+ const rows=(history?.matches||[]).filter(r=>r.league===league&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isFinite(Date.parse(r.date))&&new Date(Date.parse(r.date)).toISOString().slice(0,10)===r.date&&typeof r.home==='string'&&typeof r.away==='string'&&r.home!==r.away&&Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0&&r.homeGoals<=30&&r.awayGoals<=30).sort((a,b)=>a.date.localeCompare(b.date));
+ const evaluatedRows=[],qualifiedRows=[];
  for(const r of rows.slice(-200)){
  const now=Date.parse(r.date),prior=rows.filter(x=>x.date<r.date);
  const p=cafProbabilities({league,home:r.home,away:r.away,status:'upcoming',kickoff:new Date(now+3600000).toISOString()},{league,matches:prior,retrievedAt:new Date(now).toISOString()},now);
  if(!p)continue;
  const actual=r.homeGoals>r.awayGoals?0:r.homeGoals===r.awayGoals?1:2;
  const counts=[1,1,1];for(const x of prior)counts[x.homeGoals>x.awayGoals?0:x.homeGoals===x.awayGoals?1:2]++;
- const base=counts.map(n=>n/(prior.length+3)),idx=p.probs.indexOf(Math.max(...p.probs));
- evaluated++;correct+=Number(idx===actual);
- brier+=p.probs.reduce((s,v,i)=>s+(v-Number(i===actual))**2,0);
- baselineBrier+=base.reduce((s,v,i)=>s+(v-Number(i===actual))**2,0);
- logLoss-=Math.log(Math.max(1e-15,p.probs[actual]));baselineLogLoss-=Math.log(base[actual]);
- const win=p.recommendation.winProbability;if(p.recommendation.team&&win>=.5&&win>p.probs[1]){qualified++;qualifiedCorrect+=Number((p.recommendation.team===r.home?0:2)===actual)}
- const bin=bins[Math.min(9,Math.floor(p.probs[idx]*10))];bin.count++;bin.probabilitySum+=p.probs[idx];bin.correct+=Number(idx===actual);
+ evaluatedRows.push({date:r.date,actual,probs:p.probs,baseline:counts.map(n=>n/(prior.length+3))});
+ const recommendation=p.recommendation;if(recommendation.team&&recommendation.winProbability>=.5&&recommendation.winProbability>p.probs[1])qualifiedRows.push({actual,pick:recommendation.team===r.home?0:2});
  }
- const avg=n=>evaluated?n/evaluated:null;
- return {league,mode:'retrospective-shadow',available:rows.length,evaluated,accuracy:avg(correct),brier:avg(brier),logLoss:avg(logLoss),baselineBrier:avg(baselineBrier),baselineLogLoss:avg(baselineLogLoss),qualified,qualifiedAccuracy:qualified?qualifiedCorrect/qualified:null,calibration:bins.map((b,i)=>({lower:i/10,count:b.count,meanProbability:b.count?b.probabilitySum/b.count:null,accuracy:b.count?b.correct/b.count:null})),reviewEligible:evaluated>=100&&brier<baselineBrier&&logLoss<baselineLogLoss,modelEnabled:false};
+ const scored=scoreChronologicalRows(evaluatedRows),evaluated=evaluatedRows.length,tested=rows.slice(-200).length;
+ const seasons=new Set(rows.map(r=>r.season).filter(Number.isInteger)),teams=new Set(rows.flatMap(r=>[r.homeProviderTeamId||r.home,r.awayProviderTeamId||r.away]));
+ const qualified=qualifiedRows.length,qualifiedAccuracy=qualified?qualifiedRows.filter(row=>row.pick===row.actual).length/qualified:null;
+ const reviewEligible=evaluated>=modelPolicy.shadowValidation.minimumOutOfSample&&seasons.size>=modelPolicy.shadowValidation.minimumSeasons&&teams.size>=modelPolicy.shadowValidation.minimumTeams&&evaluated/tested>=modelPolicy.shadowValidation.minimumCoverage&&scored.model.brier<scored.baseline.brier&&scored.model.logLoss<scored.baseline.logLoss&&scored.calibrationError<=modelPolicy.shadowValidation.maximumCalibrationError;
+ return {league,mode:'chronological-retrospective-shadow',method:'Strict prior-date walk-forward; same-day results excluded',available:rows.length,evaluated,skipped:tested-evaluated,coverage:tested?evaluated/tested:0,accuracy:scored.model.accuracy,baselineAccuracy:scored.baseline.accuracy,brier:scored.model.brier,logLoss:scored.model.logLoss,baselineBrier:scored.baseline.brier,baselineLogLoss:scored.baseline.logLoss,calibration:scored.calibration,calibrationError:scored.calibrationError,qualified,qualifiedAccuracy,reviewEligible,modelEnabled:false,productionRecommendationsEnabled:false};
 }
 
 const cups=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
+const competitions=[...cups,...cupCompetitions];
+const backtestKey=league=>(cupCompetitions.includes(league)?'cup-backtest:':'caf-backtest:')+league;
 export async function syncCAFBacktest(env,now=Date.now()){
  const slot=Math.floor(now/60000);if(slot%15!==1)return {state:'waiting'};
- const league=cups[Math.floor(slot/15)%cups.length],key='caf-backtest:'+league;
+ const league=competitions[Math.floor(slot/15)%competitions.length],key=backtestKey(league);
  const history=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
- if(!history?.matches?.length)return {state:'waiting'};
+ if(!history?.matches?.length)return {state:'waiting',skipReason:'historical-sample-unavailable'};
  const previous=await env.LIVE_CACHE.get(key,'json');
- if(previous&&now-Date.parse(previous.checkedAt)<86400000)return {state:'cached'};
- const result={...backtestCAF(league,history),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt};
+ if(previous&&now-Date.parse(previous.checkedAt)<86400000)return {state:'cached',skipReason:'evaluation-cache-fresh'};
+ const result={...(cupCompetitions.includes(league)?backtestCup(league,history):backtestCAF(league,history)),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt};
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:604800});
  return {state:'completed',processedCount:result.evaluated};
 }
-export async function cafBacktestHealth(env){return Promise.all(cups.map(async league=>await env.LIVE_CACHE.get('caf-backtest:'+league,'json').catch(()=>null)||{league,mode:'retrospective-shadow',evaluated:0,accuracy:null,modelEnabled:false}));}
+export async function cafBacktestHealth(env){return Promise.all(competitions.map(async league=>await env.LIVE_CACHE.get(backtestKey(league),'json').catch(()=>null)||{league,mode:'chronological-retrospective-shadow',evaluated:0,accuracy:null,baselineAccuracy:null,brier:null,baselineBrier:null,logLoss:null,baselineLogLoss:null,coverage:0,reviewEligible:false,modelEnabled:false,productionRecommendationsEnabled:false}));}

@@ -51,7 +51,25 @@ test('duplicate historical labels mapping to one identity are rejected',()=>{
 
 test('ambiguous short names and cross-league identities do not auto-resolve',()=>{
  assert.equal(resolveHistoricalTeam('La Liga',teamProviders.espn,'Deportivo',['Alaves','La Coruna']).status,'unresolved');
+ assert.equal(resolveHistoricalTeam('La Liga',teamProviders.espn,'Deportivo',['Alaves','La Coruna']).name,null);
  assert.notEqual(canonicalTeamId('Premier League',teamProviders.espn,'Coventry City'),canonicalTeamId('EFL Championship',teamProviders.espn,'Coventry City'));
+});
+
+test('verified La Liga provider ID resolves Deportivo without trusting its ambiguous name',()=>{
+ const names=['Alaves','La Coruna'];
+ const unresolved=resolveHistoricalTeam('La Liga',teamProviders.espn,'Deportivo',names);
+ const resolved=resolveHistoricalTeam('La Liga',teamProviders.espn,'Deportivo',names,'90');
+ assert.equal(unresolved.status,'unresolved');
+ assert.equal(resolved.status,'resolved');
+ assert.equal(resolved.name,'La Coruna');
+});
+
+test('verified Belgian provider ID and exact name alias resolve Waasland-Beveren to Beveren',()=>{
+ for(const [name,id] of [['Waasland-Beveren','13450'],['Waasland-Beveren',null]]){
+  const resolved=resolveHistoricalTeam('Belgian Pro League',teamProviders.espn,name,['Beveren'],id);
+  assert.equal(resolved.status,'resolved');
+  assert.equal(resolved.name,'Beveren');
+ }
 });
 
 test('forecasting an aliased promoted team without rows remains pending for evidence',()=>{

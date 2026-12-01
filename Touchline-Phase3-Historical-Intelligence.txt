@@ -1,0 +1,204 @@
+TOUCHLINE - PHASE 3: HISTORICAL INTELLIGENCE
+Engineering and production recovery report
+Report snapshot: 2026-12-01 05:38 UTC
+Production: https://touchline.mgyf97n49t.workers.dev
+
+STATUS
+-------
+The Phase 3 implementation is on feature/phase3-historical-intelligence.
+Local validation is complete. It has not yet been deployed. The active
+production version remains 1d358206-dab9-4582-ba55-434538a02863 at 100%.
+No production sync, cache deletion, Durable Object reset, or manual deployment
+was run during this work.
+
+PRODUCTION COVERAGE
+-------------------
+Baseline at 2026-12-01 05:14 UTC:
+  Upcoming fixtures: 334
+  Verified forecasts: 212
+  Pending forecasts: 122
+
+Latest protected snapshot at 2026-12-01 05:30:24 UTC:
+  Upcoming fixtures: 334
+  Verified forecasts: 220
+  Pending forecasts: 114
+  Coverage: 65.9%
+
+The production count increased by 8 verified forecasts while the population
+remained 334. The active Worker version did not change; this increase is an
+observed production change and is not attributed to the un-deployed Phase 3
+branch.
+
+Remaining pending reasons:
+  Team identity unresolved: 3 fixtures
+  CAF historical evidence insufficient: 18 fixtures
+  Saudi current-season evidence insufficient: 19 fixtures
+  Competition format or historical evidence insufficient: 74 fixtures
+
+By competition, pending counts are: CAF Confederation Cup 10; CAF Champions
+League 8; Saudi Pro League 19; FA Cup 20; UEFA Champions League 18; UEFA Europa
+League 18; UEFA Conference League 18; La Liga 2; Belgian Pro League 1.
+
+IDENTITY RECOVERY
+-----------------
+The latest production diagnostics contain 2 unique unresolved teams across 3
+fixtures:
+
+  Deportivo (La Liga): 2 fixtures, ESPN provider team ID 90. The production
+  historical dataset contains the exact label "La Coruna". The ESPN team slug
+  identifies Deportivo Coruna, and the 2026-27 football-data La Liga CSV has
+  14 rows for "La Coruna". The feature branch maps ESPN ID 90 to this
+  league-scoped historical identity. The ambiguous bare name is not accepted
+  without the provider ID.
+
+  Waasland-Beveren (Belgian Pro League): 1 fixture, ESPN provider team ID
+  13450. ESPN identifies the fixture team as Waasland-Beveren; the 2026-27
+  football-data Belgian CSV has 13 rows under "Beveren". The club history
+  source documents the Waasland-SK Beveren name through 2022 and the
+  Sportkring Beveren name thereafter. The feature branch maps the exact ESPN
+  name and ID to the league-scoped "Beveren" label.
+
+  Sources: ESPN scoreboard API (event 401878921, team ID 13450);
+  https://www.football-data.co.uk/mmz4281/2627/B1.csv;
+  https://www.football-data.co.uk/mmz4281/2627/SP1.csv;
+  https://en.wikipedia.org/wiki/Waasland-Beveren.
+
+The mappings are exact, competition-scoped provider aliases/IDs. They do not
+use fuzzy matching. Regression tests also confirm that ambiguous Deportivo
+without ID 90 stays unresolved.
+
+HISTORICAL COLLECTION
+---------------------
+The active production history-health snapshot reports:
+
+  Saudi Pro League: 3 matches; state failed; error "Historical scoreboard
+  HTTP 400".
+  CAF Champions League: 0 matches; state failed; error "Historical scoreboard
+  HTTP 400".
+  CAF Confederation Cup: 2 matches; state collecting.
+  Africa Cup of Nations: 0 matches; state collecting.
+  UEFA Champions League: 0 matches; state waiting.
+  UEFA Europa League: 0 matches; state waiting.
+  UEFA Conference League: 0 matches; state waiting.
+  FA Cup: 0 matches; state waiting.
+
+The active version does not expose the exact failed request date or response
+body for the Saudi/CAF 400s, nor queue checkpoints for all competitions. A
+read-only direct probe on 2026-11-30 returned HTTP 200 with zero events for
+each configured ESPN competition. A read-only probe of Saudi 2024-12-01 and
+CAF Champions League 2023-12-02 also returned HTTP 200; the latter had 6
+events. Running the new collector/parser on that CAF date accepted 6 actual
+completed results with provider team IDs. These direct reads were not written
+to production storage.
+
+The feature branch retains the existing collector and adds date checkpoints,
+bounded one-to-seven-day windows, exact-result deduplication, capped retries,
+recovery/backoff state, per-competition freshness and measured progress. It
+also catches up missed recent dates after a failed request rather than
+advancing past the gap. A focused regression test verifies this behavior.
+Production historical totals remain the values above until deployment and
+scheduled collection.
+
+COMPETITION MODEL VALIDATION
+----------------------------
+Production's current CAF model endpoint reports zero evaluated out-of-sample
+matches for the CAF competitions. Recommendations remain disabled. The
+current production version does not expose the Phase 3 shadow-model endpoint,
+so no production European/FA Cup metrics can be claimed.
+
+The feature branch adds strictly chronological shadow evaluation, comparison
+to a simple prior-result baseline, Brier score, log loss, calibration and
+coverage. It requires at least 100 out-of-sample matches, 2 seasons, 12 teams,
+50% coverage, improved Brier and log loss, and calibration error no greater
+than 10% before manual review. Automatic promotion remains disabled. Current
+samples do not meet these gates; no shadow model is enabled for production.
+
+PERFORMANCE LEDGER
+------------------
+At the same production snapshot, prediction history contained 227 records:
+220 pending and 7 settled. The production December performance summary
+reported zero won, lost, pending and excluded records despite those pending
+forecasts. The underlying defect is that the active summary omits future
+kickoffs. The feature branch queries the full Tanzania-local month using a
+half-open interval and counts future forecasts as pending. The fix has
+regression coverage for Tanzania day/month boundaries and next-month
+exclusion. The production summary remains unchanged until deployment.
+
+AGENT ACTIVITY
+--------------
+Protected production agent telemetry at approximately 2026-12-01 05:37 UTC:
+  live: completed; processed 219 records; last successful processing
+  2026-12-01 05:37:22 UTC.
+  fixtures: skipped because the fixture cache was fresh.
+  market: skipped because historical cache was fresh.
+  archive: skipped because archive cache was fresh.
+  learning: checked; no processing count reported.
+  ledger: checked; last successful processing 2026-12-01 05:30:26 UTC.
+
+The branch distinguishes checks/skips from successful processing and exposes
+processed counts, last successful processing, next execution, failure and
+recovery state. The history dashboard exposes per-competition queue progress
+and freshness. This telemetry is not yet active in production.
+
+MODIFIED FILES
+--------------
+.github/workflows/deploy.yml
+.github/workflows/verify.yml
+README.md
+src/admin-page.mjs
+src/agents.mjs
+src/caf-backtest.mjs
+src/competition-history.mjs
+src/cup-backtest.mjs (new)
+src/history-revision.mjs (new)
+src/ledger.mjs
+src/model-policy.mjs
+src/model-validation.mjs (new)
+src/performance-service.mjs
+src/performance.mjs
+src/predictions.mjs
+src/service.mjs
+src/team-identity.mjs
+tests/agents.test.mjs
+tests/caf-regression.test.mjs
+tests/cup-model.test.mjs
+tests/expanded-history.test.mjs
+tests/history-revision.test.mjs (new)
+tests/ledger-sqlite.test.mjs
+tests/live.test.mjs
+tests/team-identity.test.mjs
+
+CI AND BUILD RESULTS
+--------------------
+  npm ci: passed; 79 packages installed; 0 vulnerabilities reported.
+  npm test: passed; 200 tests, 0 failures, 0 skipped.
+  npm run build: passed; Worker bundle 967.2 KiB.
+  npm run deploy:check: passed; Wrangler 4.169.1 dry-run, 970.34 KiB
+  estimated upload and 600.31 KiB gzip.
+  git diff --check: passed.
+
+The original 188-test baseline remains included; 12 focused tests were added
+or extended. The GitHub Actions verification and deployment workflows have
+been updated to supported action versions. The deployment workflow continues
+to use --keep-vars and deploys only from main.
+
+RELEASE STATUS AND REMAINING BLOCKERS
+-------------------------------------
+The current production version is 1d358206-dab9-4582-ba55-434538a02863.
+No Phase 3 PR, merge, or deployment has completed at this report snapshot.
+Production after-change metrics are therefore not available.
+
+Remaining blockers:
+  - Saudi Pro League and CAF Champions League production history still show
+    HTTP 400. The exact failing dates and response bodies are absent from the
+    active Worker; the Phase 3 collector will retain that diagnostic evidence.
+  - European/FA Cup history is not yet collected in production.
+  - CAF and cup shadow models have insufficient production evidence and remain
+    disabled.
+  - 114 upcoming fixtures remain pending; the 90% coverage target is not met.
+  - The production December ledger summary still omits pending future
+    kickoffs.
+  - Production has not yet received the Phase 3 per-provider processing and
+    backfill telemetry.
+
+No secrets are included in this report.
