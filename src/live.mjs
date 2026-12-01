@@ -65,7 +65,7 @@ export async function liveFeed(env,force=false,storage=null){
   const now=new Date().toISOString();
   // Keep provider-confirmed finals when the default scoreboard rolls to a new day.
   const ids=new Set(games.map(g=>JSON.stringify([g.league,g.providerId])));
-  for(const g of saved?.games||[]){const id=JSON.stringify([g.league,g.providerId]);const t=Date.parse(g.kickoff);if(g.status==='finished'&&g.providerId&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0)&&t>=Date.parse(now)-7*86400000&&t<=Date.parse(now)&&!ids.has(id)){games.push({...g,stale:true});ids.add(id);}}
+  for(const g of saved?.games||[]){const id=JSON.stringify([g.league,g.providerId]);const t=Date.parse(g.kickoff);if(g.providerId&&(['postponed','cancelled','suspended'].includes(g.status)||(g.status==='finished'&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0)&&t<=Date.parse(now)))&&t>=Date.parse(now)-7*86400000&&t<=Date.parse(now)+14*86400000&&!ids.has(id)){games.push({...g,stale:true});ids.add(id);}}
   const next={
    online:success.length>0,
    state:success.length===results.length?'online':success.length?'degraded':'offline',
