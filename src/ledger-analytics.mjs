@@ -1,3 +1,14 @@
+function binaryHoldout(rows,key){
+ const pairs=rows.flatMap(r=>{const p=r.forecast.markets?.[key]?.probability,a=r.result.markets?.[key]?.actual;return Number.isFinite(p)&&p>=0&&p<=1&&typeof a==='boolean'?[{p,a:Number(a),kickoff:Date.parse(r.forecast.kickoff),settled:Date.parse(r.result.settledAt)}]:[]}).sort((a,b)=>a.kickoff-b.kickoff);
+ const boundary=pairs[Math.floor(pairs.length*.7)]?.kickoff;
+ const train=pairs.filter(x=>x.settled<boundary),hold=pairs.filter(x=>x.kickoff>=boundary);
+ const base={training:train.length,holdout:hold.length,automaticPromotion:false,futureHoldoutValidated:false};
+ if(train.length<100||hold.length<50)return {...base,state:'collecting'};
+ const adjust=(p,t)=>{const q=Math.max(1e-9,Math.min(1-1e-9,p));return 1/(1+Math.exp(-Math.log(q/(1-q))/t));};
+ const score=(rs,t)=>{let brier=0,logLoss=0;for(const x of rs){const p=adjust(x.p,t);brier+=(p-x.a)**2;logLoss-=Math.log(Math.max(1e-15,x.a?p:1-p));}return {brier:brier/rs.length,logLoss:logLoss/rs.length};};
+ const temperature=[1,.8,.9,1.1,1.2].sort((a,b)=>score(train,a).logLoss-score(train,b).logLoss)[0];
+ return {...base,state:'retrospective-review',temperature,baseline:score(hold,1),candidate:score(hold,temperature)};
+}
 export function binaryMarketDiagnostics(rows){
  const valid=rows.filter(r=>r.result?.secondary?.state!=='conflict'&&Date.parse(r.forecast?.recordedAt)<Date.parse(r.forecast?.kickoff)&&Date.parse(r.result?.settledAt)>=Date.parse(r.forecast?.kickoff));
  const score=(rs,key)=>{
@@ -5,7 +16,7 @@ export function binaryMarketDiagnostics(rows){
  const n=pairs.length,mean=f=>n?pairs.reduce((s,x)=>s+f(x),0)/n:null;
  return {sample:n,brier:mean(x=>(x.p-x.a)**2),logLoss:mean(x=>-Math.log(Math.max(1e-15,x.a?x.p:1-x.p))),expected:mean(x=>x.p),observed:mean(x=>x.a),calibration:Array.from({length:10},(_,i)=>{const b=pairs.filter(x=>Math.min(9,Math.floor(x.p*10))===i);return {lower:i/10,count:b.length,expected:b.length?b.reduce((s,x)=>s+x.p,0)/b.length:null,observed:b.length?b.reduce((s,x)=>s+x.a,0)/b.length:null}})};
  };
- return Object.fromEntries(['btts','over25'].map(key=>[key,{...score(valid,key),competitions:Object.fromEntries([...new Set(valid.map(r=>r.forecast.league).filter(Boolean))].map(l=>[l,score(valid.filter(r=>r.forecast.league===l),key)])),automaticPromotion:false}]));
+ return Object.fromEntries(['btts','over25'].map(key=>[key,{...score(valid,key),competitions:Object.fromEntries([...new Set(valid.map(r=>r.forecast.league).filter(Boolean))].map(l=>[l,{...score(valid.filter(r=>r.forecast.league===l),key),holdout:binaryHoldout(valid.filter(r=>r.forecast.league===l),key)}])),automaticPromotion:false}]));
 }
 import {adaptiveEnsembleReview} from './adaptive-ensemble-review.mjs';
 import {learningReview} from './learning-review.mjs';
