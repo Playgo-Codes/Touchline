@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,parseCompetitionHistory,historyLookbackDays,historyCollectionPolicy} from '../src/competition-history.mjs';
+import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,expandedHistoryHealth,parseCompetitionHistory,historyLookbackDays,historyCollectionPolicy} from '../src/competition-history.mjs';
 import {scheduleCacheKey} from '../src/schedule-cache.mjs';
 
 const leagueFor=now=>expandedHistory[Math.floor(now/300000)%expandedHistory.length];
@@ -58,6 +58,14 @@ test('collection records successful processing and next execution',async()=>{
  assert.equal(status.state,'collecting');
  assert.equal(status.processedRecords,0);
  assert.ok(Date.parse(status.nextScheduledAt)>now);
+});
+
+test('provider freshness uses seconds against the scheduled collection interval',async()=>{
+ const now=Date.parse('2026-11-30T00:00:00Z'),lastSuccessfulProcessing=new Date(now-300000).toISOString();
+ const env={LIVE_CACHE:{get:async key=>key==='expanded-history-status:FA Cup'?{lastSuccessfulProcessing}:null}};
+ const status=(await expandedHistoryHealth(env,now)).find(row=>row.league==='FA Cup');
+ assert.equal(status.freshness.expectedIntervalSeconds,9600);
+ assert.equal(status.freshness.state,'healthy');
 });
 
 test('fresh legacy history initializes its persistent backfill queue',async()=>{
