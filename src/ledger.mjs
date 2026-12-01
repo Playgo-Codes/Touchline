@@ -38,6 +38,27 @@ export class PredictionLedger{
  }
  holdout(){const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.holdoutId')=? ORDER BY kickoff ASC",holdoutPolicy.id).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null}));return holdoutReport(rows);}
  analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
+ performanceSummary(now=Date.now()){
+ const local=new Date(now+10800000).toISOString(),day=local.slice(0,10),month=local.slice(0,7);
+ const firstOfMonth=Date.parse(month+'-01T00:00:00Z');
+ const start=new Date(firstOfMonth-10800000).toISOString();
+ const nextMonth=new Date(firstOfMonth);nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
+ const end=new Date(nextMonth.getTime()-10800000).toISOString();
+ const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<?',start,end).toArray();
+ const empty=()=>({won:0,lost:0,pending:0,excluded:0});
+ const today=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
+ for(const row of rows){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+  const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
+  monthly[state]++;
+  if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
+  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!p.markets?.[k]||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
+  if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
+  if(!leagues.has(p.league))leagues.set(p.league,empty());
+  leagues.get(p.league)[state]++;
+ }
+ return {day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
+ }
  reportPage(q,now=Date.now()){
  const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
  if(!Number.isSafeInteger(page)||page<1||page>10000||!Number.isInteger(limit)||limit<1||limit>100||date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))throw new RangeError('Invalid report filters');

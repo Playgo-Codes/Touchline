@@ -16,6 +16,7 @@ import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluatio
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {fetchIntelligence} from './match-intelligence.mjs';
 import {PredictionLedger,snapshot as ledgerSnapshot} from './ledger.mjs';
+import {forecastHistoryRevision} from './history-revision.mjs';
 import {modelPolicy} from './model-policy.mjs';
 import {AgentRegistry} from './agents.mjs';
 import {liveFeed} from './live.mjs';
@@ -85,22 +86,7 @@ export class SyncCoordinator {
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
   if(path==='/performance-summary'&&request.method==='GET'){
-   const now=Date.now(),local=new Date(now+10800000).toISOString(),day=local.slice(0,10),month=local.slice(0,7);
-   const start=new Date(Date.parse(month+'-01T00:00:00Z')-10800000).toISOString();
-   const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',start,new Date(now).toISOString()).toArray();
-   const empty=()=>({won:0,lost:0,pending:0,excluded:0});
-   const today=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
-   for(const row of rows){
-    const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
-    const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
-    monthly[state]++;
-    if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
-    for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!p.markets?.[k]||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
-    if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
-    if(!leagues.has(p.league))leagues.set(p.league,empty());
-    leagues.get(p.league)[state]++;
-   }
-   return Response.json({day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))});
+   return Response.json(this.ledger.performanceSummary(Date.now()));
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
    const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
@@ -128,11 +114,31 @@ export class SyncCoordinator {
    const started=Date.now();
    try{
    const env=this.env;
-   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:feed.historyRecovery?.error||failedProviders.map(provider=>provider.lastError).filter(Boolean).join('; ').slice(0,160)||null}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',()=>syncArchive(env)]];
+   let expanded={state:'waiting'};
+   const collectHistory=async()=>{
+    const [archive,expandedResult]=await Promise.allSettled([syncArchive(env),syncExpandedHistory(env)]);
+    expanded=expandedResult.status==='fulfilled'?expandedResult.value:{state:'failed',failureReason:String(expandedResult.reason?.message||expandedResult.reason).slice(0,160)};
+    const results=[archive,expandedResult],failures=[];
+    for(let i=0;i<results.length;i++){
+     const result=results[i];
+     if(result.status==='rejected')failures.push(String(result.reason?.message||result.reason).slice(0,160));
+     else if(result.value?.state==='failed')failures.push(String(result.value.failureReason||'Historical collection failed').slice(0,160));
+    }
+    const processedCount=results.reduce((sum,result)=>sum+(result.status==='fulfilled'&&Number.isSafeInteger(result.value?.processedCount)?result.value.processedCount:0),0);
+    if(failures.length)return {state:'degraded',processedCount,failureReason:failures.join('; ')};
+    if(results.some(result=>result.status==='fulfilled'&&result.value?.state==='completed'))return {state:'completed',processedCount};
+    return {state:'skipped',processedCount,skipReason:'Historical sources are fresh or their collection slot is not due'};
+   };
+   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:feed.historyRecovery?.error||failedProviders.map(provider=>provider.lastError).filter(Boolean).join('; ').slice(0,160)||null}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
-   const expanded=await syncExpandedHistory(env).catch(()=>({state:'failed'}));
-   await syncCAFBacktest(env).catch(()=>({state:'failed'}));
-   const learning=await Promise.allSettled([this.agents.run('learning',()=>syncPerformance(env))]);
+   const learning=await Promise.allSettled([this.agents.run('learning',async()=>{
+    const [performance,backtest]=await Promise.allSettled([syncPerformance(env),syncCAFBacktest(env)]);
+    const values=[performance,backtest],failures=values.filter(result=>result.status==='rejected').map(result=>String(result.reason?.message||result.reason).slice(0,160));
+    const processedCount=values.reduce((sum,result)=>sum+(result.status==='fulfilled'&&Number.isSafeInteger(result.value?.processedCount)?result.value.processedCount:0),0);
+    if(failures.length)return {state:'degraded',processedCount,failureReason:failures.join('; ')};
+    if(values.some(result=>result.status==='fulfilled'&&result.value?.state==='completed'))return {state:'completed',processedCount};
+    return {state:'skipped',processedCount,skipReason:'Learning and model evaluation are not due'};
+   })]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
     await this.agents.run('ledger',async()=>{
@@ -145,7 +151,14 @@ export class SyncCoordinator {
      let recordingDiagnostics=await this.agents.storage.get('recording-diagnostics')||null;
      const checkpoint=await this.agents.storage.get('ledger-checkpoint-v2');
      const cachedSnapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
-     if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=900000){
+     const revisionCheckedAt=await this.agents.storage.get('forecast-history-revision-check-v1'),storedHistoryRevision=await this.agents.storage.get('forecast-history-revision-v1');
+     let historyRevision=storedHistoryRevision,historyChanged=false;
+     if(!revisionCheckedAt||Date.now()-revisionCheckedAt>=300000){
+      historyRevision=await forecastHistoryRevision(env,cachedSnapshot.matches);
+      historyChanged=historyRevision!==storedHistoryRevision;
+      await this.agents.storage.put('forecast-history-revision-check-v1',Date.now());
+     }
+     if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=900000||historyChanged){
       const fixtures=await fixtureFeed(env);
       const secondarySnapshot=await secondaryFixtures(env);
       const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
@@ -173,6 +186,7 @@ export class SyncCoordinator {
       if(recordingDiagnostics.missing>0)throw Error('Eligible forecasts missing from ledger');
       recordCAF(this.pushSQL,forecasts);
       await publishSnapshot(env,forecasts);
+      await this.agents.storage.put('forecast-history-revision-v1',historyRevision);
       snapshotPublished=true;
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
       await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
@@ -240,7 +254,7 @@ export default {
    if(request.method==='GET'&&['/app-icon-192.png','/app-icon-512.png','/apple-touch-icon.png'].includes(path))return new Response(await pngIcon(path==='/apple-touch-icon.png'?180:path.includes('192')?192:512),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'}});
    if(request.method==='GET'&&path==='/app-icon.svg')return new Response(icon,{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
    if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
-   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')||['/agent-health','/fixture-health','/caf-model-health','/history-health','/analysis-health','/forecast-health'].includes(path)){
+   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')||['/agent-health','/fixture-health','/caf-model-health','/shadow-model-health','/history-health','/analysis-health','/forecast-health'].includes(path)){
     const secret=env.ADMIN_REPORT_SECRET;
     if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
     const auth=request.headers.get('Authorization')||'';
@@ -276,7 +290,7 @@ export default {
    if(path==='/admin')return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-coverage-diagnostics'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
-    const pending=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&(m.stale||m.analysisPending||m.predictionReason||m.verification?.passed!==true)).map(m=>({league:m.league,home:m.home,away:m.away,kickoff:m.kickoff,reason:m.predictionReason||'Awaiting valid forecast',identity:m.identityDiagnostics||null}));
+    const pending=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&(m.stale||m.analysisPending||m.predictionReason||m.verification?.passed!==true)).map(m=>({league:m.league,provider:m.provider||'ESPN',providerEventId:String(m.providerId||''),homeProviderTeamId:String(m.homeProviderTeamId||''),awayProviderTeamId:String(m.awayProviderTeamId||''),home:m.home,away:m.away,kickoff:m.kickoff,reason:m.predictionReason||'Awaiting valid forecast',identity:m.identityDiagnostics||null}));
     const upcoming=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now());
     const reasons=Object.create(null),competitions=Object.create(null);
     for(const m of pending){reasons[m.reason]=(reasons[m.reason]||0)+1;competitions[m.league]=(competitions[m.league]||0)+1;}
@@ -291,7 +305,7 @@ export default {
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
-   if(path==='/caf-model-health')return Response.json({competitions:await cafBacktestHealth(env)},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/caf-model-health'||path==='/shadow-model-health')return Response.json({competitions:await cafBacktestHealth(env)},{headers:{'Cache-Control':'no-store'}});
    if(path==='/history-health')return Response.json({leagues:[...await historyHealth(env),...await expandedHistoryHealth(env)]},{headers:{'Cache-Control':'no-store'}});
    if(path==='/analysis-health'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));

@@ -1,4 +1,5 @@
 import {parseLive,feedLeagues} from './live.mjs';
+import {recordHistoryRevision} from './history-revision.mjs';
 export const expandedHistory=Object.freeze(['Saudi Pro League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup']);
 function sameHistoricalResult(a,b){return ['league','providerId','date','home','away','homeGoals','awayGoals'].every(key=>a[key]===b[key]);}
 export function historicalScoreboardURL(league,start,end){
@@ -50,31 +51,79 @@ export async function fetchCompetitionHistory(league,start,end,{fetcher=fetch,no
  return {league,source:sources[0],sources,retrievedAt:new Date(now).toISOString(),matches,state:matches.length?'collected':'empty',modelEnabled:false};
 }
 
-const day=86400000;
+const day=86400000,slotDuration=30*60000;
+export const historyLookbackDays=Object.freeze({'Saudi Pro League':730,'CAF Champions League':1095,'CAF Confederation Cup':1095,'Africa Cup of Nations':1825,'UEFA Champions League':730,'UEFA Europa League':730,'UEFA Conference League':730,'FA Cup':730});
+const isoDay=value=>new Date(value).toISOString().slice(0,10);
+const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(Date.parse(value)).toISOString().slice(0,10)===value;
+const daysInclusive=(start,end)=>Math.max(0,Math.floor((Date.parse(end)-Date.parse(start))/day)+1);
+function nextLeagueSlot(league,now){
+ let slot=Math.floor(now/slotDuration)+1;
+ const index=expandedHistory.indexOf(league),offset=(index-slot%expandedHistory.length+expandedHistory.length)%expandedHistory.length;
+ slot+=offset;
+ return new Date(slot*slotDuration).toISOString();
+}
+function freshness(lastSuccess,now){
+ const age=Date.parse(lastSuccess||'');
+ const ageMs=now-age,expectedIntervalSeconds=expandedHistory.length*30*60;
+ return {state:Number.isFinite(ageMs)&&ageMs>=0?ageMs<=expectedIntervalSeconds*1.5?'healthy':'stale':'unavailable',ageSeconds:Number.isFinite(ageMs)&&ageMs>=0?Math.floor(ageMs/1000):null,expectedIntervalSeconds};
+}
 export async function syncExpandedHistory(env,now=Date.now(),fetcher=fetch){
- const slot=Math.floor(now/60000);if(slot%30!==0)return {state:'waiting'};
- const league=expandedHistory[Math.floor(slot/30)%expandedHistory.length],key='expanded-history:'+league;
+ const slot=Math.floor(now/slotDuration),minuteSlot=Math.floor(now/60000);
+ if(minuteSlot%30!==0)return {state:'waiting',skipReason:'not-collection-slot',nextScheduledAt:new Date((slot+1)*slotDuration).toISOString()};
+ const league=expandedHistory[slot%expandedHistory.length],key='expanded-history:'+league;
  const statusKey='expanded-history-status:'+league,priorStatus=await env.LIVE_CACHE.get(statusKey,'json');
  const old=await env.LIVE_CACHE.get(key,'json');
- if(old&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached'};
+ if(old&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached',skipReason:'history-cache-fresh',nextScheduledAt:nextLeagueSlot(league,now)};
  if(Number.isFinite(Date.parse(priorStatus?.retryAt))&&Date.parse(priorStatus.retryAt)>now)return {state:'waiting',skipReason:'provider-backoff',nextScheduledAt:priorStatus.retryAt};
- const today=new Date(now).toISOString().slice(0,10);
- const yesterday=new Date(Date.parse(today)-day).toISOString().slice(0,10);
- const recent=old?.latestCollected!==yesterday;
- const next=old?.nextBackfillDate;
- const target=recent?yesterday:typeof next==='string'&&Date.parse(next)>=Date.parse(today)-730*day&&next<yesterday?next:new Date(Date.parse(yesterday)-day).toISOString().slice(0,10);
- const start=recent?target:new Date(Math.max(Date.parse(today)-730*day,Date.parse(target)-6*day)).toISOString().slice(0,10);
- const date=target.replace(/-/g,'');
+ const today=isoDay(now),yesterday=isoDay(Date.parse(today)-day),lookbackDays=historyLookbackDays[league];
+ const backfillStartDate=validDay(old?.backfillStartDate)?old.backfillStartDate:isoDay(Date.parse(today)-lookbackDays*day);
+ const backfillEndDate=validDay(old?.backfillEndDate)?old.backfillEndDate:isoDay(Date.parse(yesterday)-day);
+ const backfillDatesTotal=daysInclusive(backfillStartDate,backfillEndDate);
+ const cursor=validDay(old?.nextBackfillDate)?old.nextBackfillDate:backfillEndDate;
+ const lastRecent=validDay(old?.latestCollected)&&Date.parse(old.latestCollected)<=Date.parse(yesterday)?old.latestCollected:null;
+ const recent=!lastRecent||Date.parse(lastRecent)<Date.parse(yesterday);
+ if(!recent&&Date.parse(cursor)<Date.parse(backfillStartDate)){
+  const completed={...priorStatus,league,state:'complete',backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed:backfillDatesTotal,backfillDatesRemaining:0,backfillProgress:1,backfillComplete:true,checkedAt:new Date(now).toISOString(),nextScheduledAt:nextLeagueSlot(league,now),freshness:freshness(priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),modelEnabled:false};
+  await env.LIVE_CACHE.put(statusKey,JSON.stringify(completed),{expirationTtl:604800});
+  return {state:'waiting',skipReason:'historical-backfill-complete',nextScheduledAt:completed.nextScheduledAt};
+ }
+ const recentStart=lastRecent?isoDay(Math.max(Date.parse(backfillStartDate),Date.parse(lastRecent)+day)):yesterday;
+ const start=recent?recentStart:isoDay(Math.max(Date.parse(backfillStartDate),Date.parse(cursor)-6*day));
+ const target=recent?isoDay(Math.min(Date.parse(yesterday),Date.parse(start)+6*day)):cursor;
+ const date=target.replace(/-/g,''),checkedAt=new Date(now).toISOString();
  try{
- const data=await fetchCompetitionHistory(league,start.replace(/-/g,''),date,{now,fetcher});
- const rows=new Map((old?.matches||[]).filter(m=>Date.parse(m.date)>=now-730*day).map(m=>[m.providerId,m]));
- for(const m of data.matches){const prior=rows.get(m.providerId);if(prior&&!sameHistoricalResult(prior,m))throw Error('Historical result conflict');rows.set(m.providerId,prior?{...prior,...m}:m)}
- const matches=[...rows.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-3000);
- const latestCollected=recent?target:old.latestCollected;
- const nextBackfillDate=recent?old?.nextBackfillDate||new Date(Date.parse(target)-day).toISOString().slice(0,10):new Date(Date.parse(start)-day).toISOString().slice(0,10);
- await env.LIVE_CACHE.put(key,JSON.stringify({...data,matches,latestCollected,nextBackfillDate}),{expirationTtl:604800});
- await env.LIVE_CACHE.put(statusKey,JSON.stringify({league,state:'collecting',lastCollectionState:data.state,lastTargetDate:target,lastWindowStart:start,lastCollectedCount:data.matches.length,processedRecords:data.matches.length,matches:matches.length,checkedAt:new Date(now).toISOString(),lastSuccessfulProcessing:new Date(now).toISOString(),latestCollected,nextBackfillDate,consecutiveFailures:0,failureReason:null,retryAt:null,recoveryState:priorStatus?.consecutiveFailures?'recovered':null,nextScheduledAt:new Date(now+expandedHistory.length*30*60000).toISOString(),modelEnabled:false}),{expirationTtl:604800});
- return {state:'completed',processedCount:data.matches.length};
- }catch(error){const consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryMs=Math.min(24*3600000,2*3600000*2**Math.min(consecutiveFailures-1,3)),failureReason=String(error?.message||error).slice(0,220);await env.LIVE_CACHE.put(statusKey,JSON.stringify({league,state:'failed',matches:old?.matches?.length||0,checkedAt:new Date(now).toISOString(),failureReason,error:failureReason,consecutiveFailures,retryAt:new Date(now+retryMs).toISOString(),recoveryState:'retry-scheduled',nextScheduledAt:new Date(now+retryMs).toISOString(),modelEnabled:false}),{expirationTtl:604800});return {state:'failed',failureReason,nextScheduledAt:new Date(now+retryMs).toISOString()};}
+  const data=await fetchCompetitionHistory(league,start.replace(/-/g,''),date,{now,fetcher});
+  const rows=new Map((old?.matches||[]).filter(m=>validDay(m.date)&&Date.parse(m.date)>=now-lookbackDays*day).map(m=>[m.providerId,m]));
+  for(const m of data.matches){const prior=rows.get(m.providerId);if(prior&&!sameHistoricalResult(prior,m))throw Error('Historical result conflict');rows.set(m.providerId,prior?{...prior,...m}:m)}
+  const matches=[...rows.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-3000);
+  const latestCollected=recent?target:lastRecent||old?.latestCollected||null;
+  const backfillOverlap=recent&&Date.parse(cursor)>=Date.parse(start)&&Date.parse(cursor)<=Date.parse(target);
+  const nextBackfillDate=recent?(backfillOverlap?isoDay(Date.parse(start)-day):cursor):isoDay(Date.parse(start)-day);
+  const backfillDatesRemaining=Date.parse(nextBackfillDate)>=Date.parse(backfillStartDate)?daysInclusive(backfillStartDate,nextBackfillDate):0;
+  const backfillDatesProcessed=Math.max(0,backfillDatesTotal-backfillDatesRemaining);
+  const backfillComplete=backfillDatesRemaining===0;
+  const checkpoint={from:start,to:target,dates:data.sources.length,matches:data.matches.length,state:data.state,checkedAt};
+  const checkpoints=[...(old?.checkpoints||[]),checkpoint].slice(-40);
+  const saved={...data,matches,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1,backfillComplete,checkpoints};
+  await env.LIVE_CACHE.put(key,JSON.stringify(saved),{expirationTtl:604800});
+  await recordHistoryRevision(env,league,'expanded',data.retrievedAt);
+  const status={league,source:'ESPN',state:backfillComplete?'complete':'collecting',lastCollectionState:data.state,lastTargetDate:target,lastWindowStart:start,lastCollectedCount:data.matches.length,processedRecords:data.matches.length,lastAttemptProcessedRecords:data.matches.length,matches:matches.length,checkedAt,lastCheck:checkedAt,lastSuccessfulCheck:checkedAt,lastSuccessfulProcessing:checkedAt,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:saved.backfillProgress,backfillComplete,lastWindow:checkpoint,checkpoints,consecutiveFailures:0,failureReason:null,error:null,retryAt:null,recoveryState:priorStatus?.consecutiveFailures?'recovered':null,nextScheduledAt:nextLeagueSlot(league,now),freshness:freshness(checkedAt,now),seasonMatches:Object.fromEntries([...new Set(matches.map(match=>match.season).filter(Number.isInteger))].sort().map(season=>[season,matches.filter(match=>match.season===season).length])),modelEnabled:false};
+  await env.LIVE_CACHE.put(statusKey,JSON.stringify(status),{expirationTtl:604800});
+  return {state:'completed',processedCount:data.matches.length,nextScheduledAt:status.nextScheduledAt};
+ }catch(error){
+  const consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryMs=Math.min(24*3600000,2*3600000*2**Math.min(consecutiveFailures-1,3)),failureReason=String(error?.message||error).slice(0,220),retryAt=new Date(now+retryMs).toISOString();
+  const backfillDatesRemaining=validDay(cursor)&&validDay(backfillStartDate)&&Date.parse(cursor)>=Date.parse(backfillStartDate)?daysInclusive(backfillStartDate,cursor):0;
+  const backfillDatesProcessed=Math.max(0,backfillDatesTotal-backfillDatesRemaining);
+  await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,source:'ESPN',state:'failed',matches:old?.matches?.length||0,processedRecords:0,lastAttemptProcessedRecords:0,checkedAt,lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,failureReason,error:failureReason,consecutiveFailures,retryAt,recoveryState:'retry-scheduled',nextScheduledAt:retryAt,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:0,backfillComplete:backfillDatesRemaining===0,freshness:freshness(priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),modelEnabled:false}),{expirationTtl:604800});
+  return {state:'failed',failureReason,nextScheduledAt:retryAt};
+ }
 }
-export async function expandedHistoryHealth(env){return Promise.all(expandedHistory.map(async league=>await env.LIVE_CACHE.get('expanded-history-status:'+league,'json').catch(()=>null)||{league,state:'waiting',matches:0,modelEnabled:false}));}
+export async function expandedHistoryHealth(env,now=Date.now()){
+ return Promise.all(expandedHistory.map(async league=>{
+  const status=await env.LIVE_CACHE.get('expanded-history-status:'+league,'json');
+  const data=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
+  const lastSuccessfulProcessing=status?.lastSuccessfulProcessing||data?.retrievedAt||null;
+  const today=isoDay(now),backfillStartDate=status?.backfillStartDate||data?.backfillStartDate||isoDay(Date.parse(today)-historyLookbackDays[league]*day),backfillEndDate=status?.backfillEndDate||data?.backfillEndDate||isoDay(Date.parse(today)-2*day),backfillDatesTotal=status?.backfillDatesTotal??data?.backfillDatesTotal??daysInclusive(backfillStartDate,backfillEndDate),cursor=status?.nextBackfillDate||data?.nextBackfillDate||backfillEndDate,backfillDatesRemaining=status?.backfillDatesRemaining??data?.backfillDatesRemaining??(Date.parse(cursor)>=Date.parse(backfillStartDate)?daysInclusive(backfillStartDate,cursor):0),backfillDatesProcessed=status?.backfillDatesProcessed??data?.backfillDatesProcessed??Math.max(0,backfillDatesTotal-backfillDatesRemaining);
+  return {...status,league,source:'ESPN',state:status?.state||'waiting',matches:status?.matches??data?.matches?.length??0,lastSuccessfulProcessing,lastCheck:status?.lastCheck||status?.checkedAt||null,latestCollected:status?.latestCollected||data?.latestCollected||null,nextBackfillDate:cursor,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:status?.backfillProgress??data?.backfillProgress??(backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1),backfillComplete:status?.backfillComplete??data?.backfillComplete??backfillDatesRemaining===0,lastWindow:status?.lastWindow||data?.checkpoints?.at(-1)||null,checkpoints:status?.checkpoints||data?.checkpoints||[],nextScheduledAt:status?.nextScheduledAt||nextLeagueSlot(league,now),freshness:freshness(lastSuccessfulProcessing,now),modelEnabled:false};
+ }));
+}

@@ -14,12 +14,14 @@ const providerAliasesByLeague={
  'Eredivisie':{espn:{'ado den haag':'den haag','fc groningen':'groningen','fc twente':'twente','fortuna sittard':'for sittard','nec nijmegen':'nijmegen','pec zwolle':'zwolle','sc cambuur':'cambuur'}},
  'Primeira Liga':{espn:{'academico de viseu':'academico viseu','c d nacional':'nacional','vitoria de guimaraes':'guimaraes'}},
  'Scottish Premiership':{espn:{'heart of midlothian':'hearts'}},
- 'Belgian Pro League':{espn:{'cercle brugge ksv':'cercle brugge','kaa gent':'gent','kv kortrijk':'kortrijk','kv mechelen':'mechelen','kvc westerlo':'westerlo','oh leuven':'oud heverlee leuven','racing genk':'genk','royal charleroi sc':'charleroi','sint truidense':'st truiden','standard liege':'standard','union st gilloise':'st gilloise','zulte waregem':'waregem'}},
+ 'Belgian Pro League':{espn:{'waasland beveren':'beveren','cercle brugge ksv':'cercle brugge','kaa gent':'gent','kv kortrijk':'kortrijk','kv mechelen':'mechelen','kvc westerlo':'westerlo','oh leuven':'oud heverlee leuven','racing genk':'genk','royal charleroi sc':'charleroi','sint truidense':'st truiden','standard liege':'standard','union st gilloise':'st gilloise','zulte waregem':'waregem'}},
  'Turkish Super Lig':{espn:{'corum fk':'corum','amed sfk':'amedspor','caykur rizespor':'rizespor','erzurum bb':'erzurumspor','gaziantep fk':'gaziantep','istanbul basaksehir':'buyuksehyr'}}
 };
 
 const providerTeamIdsByLeague={
- 'Premier League':{espn:{'388':'coventry','373':'ipswich','306':'hull'}}
+ 'Premier League':{espn:{'388':'coventry','373':'ipswich','306':'hull'}},
+ 'La Liga':{espn:{'90':'la coruna'}},
+ 'Belgian Pro League':{espn:{'13450':'beveren'}}
 };
 
 export function normalizeTeamIdentity(value){

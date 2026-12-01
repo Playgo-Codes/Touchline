@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cupCompetitions,cupShadow} from '../src/cup-model.mjs';
+import {backtestCup} from '../src/cup-backtest.mjs';
 
 const now=Date.parse('2026-12-01T00:00:00Z');
 const history=Array.from({length:80},(_,i)=>({
@@ -45,4 +46,19 @@ test('all supported cup formats use competition-specific stage gates',()=>{
   assert.equal(forecast?.competitionFormat,competitionFormat);
   assert.equal(forecast?.eligibleForRanking,false);
  }
+});
+
+test('cup walk-forward excludes same-day and future results and stays shadow-only',()=>{
+ const rows=Array.from({length:90},(_,i)=>({...history[i%history.length],providerId:String(i+1),date:new Date(Date.UTC(2025,0,1+i*2)).toISOString().slice(0,10),season:i<45?2024:2025,homeGoals:i%3,awayGoals:i%2}));
+ const targetDate=rows[75].date,now=Date.parse(targetDate+'T00:00:00Z'),target={...match,kickoff:new Date(now+3600000).toISOString()};
+ const full=cupShadow(target,{league:match.league,retrievedAt:new Date(now).toISOString(),matches:rows},now);
+ const prior=cupShadow(target,{league:match.league,retrievedAt:new Date(now).toISOString(),matches:rows.filter(row=>row.date<targetDate)},now);
+ assert.deepEqual(full?.probs,prior?.probs);
+ const report=backtestCup(match.league,{league:match.league,retrievedAt:new Date(now).toISOString(),matches:rows});
+ assert.equal(report.mode,'chronological-retrospective-shadow');
+ assert.ok(report.evaluated>0);
+ assert.ok(report.coverage>0);
+ assert.ok(Number.isFinite(report.baselineAccuracy));
+ assert.equal(report.modelEnabled,false);
+ assert.equal(report.productionRecommendationsEnabled,false);
 });
