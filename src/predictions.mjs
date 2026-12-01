@@ -38,10 +38,10 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const age=now-Date.parse(history.retrievedAt);if(!Number.isFinite(age)||age<0||age>86400000)return pending('Historical cache expired');
  if(match.league==='Saudi Pro League'){const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);history={...history,matches:history.matches.filter(m=>Date.parse(m.date)>=Date.UTC(year,6,1))};if(history.matches.length<40)return pending('Saudi historical collection: insufficient current-season results');}
  const fixtureProvider=String(match.provider||'ESPN').toLowerCase()==='espn'?teamProviders.espn:teamProviders.footballData;
- const estimate=estimateGoals(history.matches,match.home,match.away,new Date(now).toISOString(),{fixtureProvider});if(!estimate){
+ const estimate=estimateGoals(history.matches,match.home,match.away,new Date(now).toISOString(),{fixtureProvider,homeProviderTeamId:match.homeProviderTeamId,awayProviderTeamId:match.awayProviderTeamId});if(!estimate){
  const rows=history.matches.filter(m=>Date.parse(m.date)<now&&m.date<new Date(now).toISOString().slice(0,10));
  const names=[...new Set(rows.flatMap(m=>[m.home,m.away]))];
- const h=resolveHistoricalTeam(match.league,fixtureProvider,match.home,names),a=resolveHistoricalTeam(match.league,fixtureProvider,match.away,names);
+ const h=resolveHistoricalTeam(match.league,fixtureProvider,match.home,names,match.homeProviderTeamId),a=resolveHistoricalTeam(match.league,fixtureProvider,match.away,names,match.awayProviderTeamId);
  const homeSample=rows.filter(m=>m.home===h.name).length,awaySample=rows.filter(m=>m.away===a.name).length;
  const identityFailed=['unresolved','ambiguous'].includes(h.status)||['unresolved','ambiguous'].includes(a.status)||(h.name&&a.name&&h.name===a.name);
  const reason=rows.length<40?'Insufficient league history':identityFailed?'Team identity unresolved':h.status==='known-no-history'||a.status==='known-no-history'?'Insufficient team history':Math.min(homeSample,awaySample)<4?'Insufficient venue history':'Historical model validation failed';

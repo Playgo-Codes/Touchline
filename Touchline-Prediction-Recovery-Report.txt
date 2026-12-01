@@ -119,6 +119,68 @@ REMAINING BLOCKERS AND LIMITATIONS
 - Ambiguous or insufficient-evidence identities and forecasts intentionally
   remain pending. Cup and CAF/Saudi predictions remain shadow-only or pending
   until reliable competition-specific evidence is collected and validated.
-- Ambiguous or insufficient-evidence identities and forecasts intentionally
-  remain pending. Cup and CAF/Saudi predictions remain shadow-only or pending
-  until reliable competition-specific evidence is collected and validated.
+
+PHASE 2 DATA RECOVERY UPDATE
+Latest protected diagnostics: 2026-12-01 05:08Z
+Current deployed version: 7a83d245-3656-435f-8059-d2c641abb2f3
+
+The 154/334 values above are the post-deployment measurements from the original
+report. A later scheduled snapshot refresh at 04:58:23Z increased production
+coverage without a new deployment:
+
+Metric                         Before refresh     Refreshed production
+Upcoming fixtures              334                334
+Verified forecasts             154                212
+Pending forecasts              180                122
+Identity-blocked fixtures      69                 11
+Verified coverage              46.1%              63.5%
+Recorded predictions           161                219
+Settled predictions            7                  7
+Pending ledger rows            154                212
+
+The 58 additional forecasts were produced by the scheduled snapshot checkpoint,
+not by the later local Phase 2 patch. All seven settled ledger rows were
+preserved. The current snapshot has 11 identity-blocked fixtures across 5 unique
+teams (12 unresolved team sides).
+
+The Phase 2 branch adds verified Premier League aliases and ESPN IDs for
+Coventry City (388) -> Coventry, Ipswich Town (373) -> Ipswich, and Hull City
+(306) -> Hull. Real-data simulation against 120 completed Premier League CSV
+rows verified all 8 affected Premier League fixtures with 6 home and 6 away
+samples for each team. This patch is not deployed; 220/334 (65.9%) is a local
+projection only, not a production measurement.
+
+After applying the local aliases in simulation, two unique identities remain
+unverified and pending across three fixtures; production still has the five
+unique identity blockers reported above:
+- Deportivo (ESPN 90): historical La Liga data contains both Alaves and
+  La Coruna, and the provider name does not distinguish them.
+- Waasland-Beveren (ESPN 13450): the history data contains Beveren, but no
+  verified provider-ID alias links it to that historical label.
+
+Historical collection has one verified recovery: the CAF Confederation Cup
+collector accumulated two real matches from 2026-11-21 through 2026-11-27.
+All seven daily requests returned HTTP 200; there were no duplicate event IDs
+and five dates had no completed matches. Saudi Pro League (3 cached matches),
+CAF Champions League (0), and AFCON (0) still show older HTTP 400 statuses
+without target dates or response bodies. Those errors were not reproduced for
+2026-11-30; all eight tested competition endpoints returned HTTP 200 with no
+events that day. UEFA and FA Cup collectors were still waiting, with no matches
+reported.
+
+CAF retrospective evaluation has zero held-out matches for each of the three
+competitions. Chronological out-of-sample accuracy, Brier score, log loss,
+calibration, and coverage are unavailable; shadow models remain disabled.
+Eighteen CAF, nineteen Saudi, and seventy-four unsupported cup forecasts remain
+pending under existing evidence gates.
+
+Phase 2 local verification: npm ci passed; npm test passed with 188 tests
+(185 existing and 3 new); npm run build and npm run deploy:check passed. The
+GitHub verify checks for PR #5 passed. PR #5 remains open on
+fix/phase2-production-data-recovery. No Phase 2 deployment has been run. Merge
+and deployment are being held until the required GitHub Actions secrets are
+configured by the repository owner. No credential values were copied or
+printed.
+
+For detailed provider IDs, checkpoints, agent processing, tests, and remaining
+blockers, see Touchline-Phase2-Data-Recovery.txt.
