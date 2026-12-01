@@ -50,8 +50,16 @@ test('provider failures persist bounded exponential retry state and expose degra
  const checkpoint=await h.storage.get('match-intelligence-schedule-v1');
  assert.equal(checkpoint.consecutiveFailures,1);
  assert.equal(checkpoint.attempts[JSON.stringify(['UEFA Champions League','757653'])].lineupAttempts,1);
- assert.equal(Date.parse(result.nextScheduledAt),now+45*60*1000);
- const limited=await collectScheduledMatchIntelligence(h.env,h.storage,now+15*60*1000,h.fetcher);
+ assert.equal(Date.parse(result.nextScheduledAt),now+15*60*1000);
+ const limited=await collectScheduledMatchIntelligence(h.env,h.storage,now+5*60*1000,h.fetcher);
  assert.equal(limited.state,'skipped');
  assert.equal(h.fetchCount,1);
+});
+
+test('429 honors Retry-After without consuming fixture attempts',async()=>{
+ const h=harness({league:'UEFA Champions League',providerId:'757653',kickoff:new Date(now+60*60000).toISOString(),status:'upcoming'},()=>new Response('',{status:429,headers:{'Retry-After':'3600'}}));
+ const result=await collectScheduledMatchIntelligence(h.env,h.storage,now,h.fetcher);
+ assert.equal(Date.parse(result.nextScheduledAt),now+3600000);
+ const checkpoint=await h.storage.get('match-intelligence-schedule-v1');
+ assert.deepEqual(checkpoint.attempts,{});
 });

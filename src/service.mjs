@@ -272,7 +272,7 @@ export default {
    if(request.method==='GET'&&['/app-icon-192.png','/app-icon-512.png','/apple-touch-icon.png'].includes(path))return new Response(await pngIcon(path==='/apple-touch-icon.png'?180:path.includes('192')?192:512),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'}});
    if(request.method==='GET'&&path==='/app-icon.svg')return new Response(icon,{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
    if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
-   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')||['/agent-health','/fixture-health','/caf-model-health','/shadow-model-health','/history-health','/analysis-health','/forecast-health'].includes(path)){
+   if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')||['/agent-health','/fixture-health','/caf-model-health','/shadow-model-health','/history-health','/history-import-health','/analysis-health','/forecast-health'].includes(path)){
     const secret=env.ADMIN_REPORT_SECRET;
     if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
     const auth=request.headers.get('Authorization')||'';
@@ -324,6 +324,7 @@ export default {
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/caf-model-health'||path==='/shadow-model-health')return Response.json({competitions:await cafBacktestHealth(env)},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/history-import-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const response=await stub.fetch('https://internal/history-import-health');return Response.json(response.ok?await response.json():{state:'unavailable',jobs:{}},{status:response.ok?200:503,headers:{'Cache-Control':'no-store'}});}
    if(path==='/history-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const [leagues,imports]=await Promise.all([Promise.all([historyHealth(env),expandedHistoryHealth(env)]).then(values=>values.flat()),stub.fetch('https://internal/history-import-health').then(async response=>response.ok?response.json():{state:'unavailable',jobs:{}})]);return Response.json({leagues,alternativeSources:imports},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/analysis-health'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));

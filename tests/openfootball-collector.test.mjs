@@ -65,7 +65,12 @@ test('alternative-source work yields the primary ESPN collection slot',async()=>
 test('empty ESPN results remain unverified and are never imported or declared absent',async()=>{
  const harness=setup(null,{events:[]});
  await syncOpenFootballImports(harness.env,harness.storage,now,harness.fetcher);
- const result=await syncOpenFootballImports(harness.env,harness.storage,now+5*60*1000,harness.fetcher);
+ let result=await syncOpenFootballImports(harness.env,harness.storage,now+5*60*1000,harness.fetcher);
+ for(let i=0;i<3;i++){
+  assert.equal(result.state,'degraded');
+  assert.equal(result.datesProcessed,0);
+  result=await syncOpenFootballImports(harness.env,harness.storage,Date.parse(result.nextScheduledAt),harness.fetcher);
+ }
  assert.equal(result.importedMatches,0);
  assert.equal(result.unverifiedDates,1);
  assert.equal(result.quarantined,1);

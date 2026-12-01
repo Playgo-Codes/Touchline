@@ -56,7 +56,7 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
  let selected=null,nextScheduledAt=null;
  for(const candidate of states){
   const state=candidate.state;
-  if(state?.status==='complete')continue;
+  if(state?.status==='complete'&&Number(state.nextAttemptAt)>now)continue;
   const due=Number(state?.nextAttemptAt)||0;
   if(due>now){
    nextScheduledAt=nextScheduledAt===null?due:Math.min(nextScheduledAt,due);
@@ -76,6 +76,7 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
  const registry=identityRegistryFor(source.league,source.season);
  if(!registry.length)return {state:'skipped',source:'OpenFootball',league:source.league,season:source.season,skipReason:'No verified team identity registry'};
  let state={...prior,source:source.source,league:source.league,season:source.season};
+ if(state.status==='complete')state={...state,status:'waiting',body:undefined,nextOffset:0};
 
  if(typeof state.body!=='string'){
   const response=await fetcher(source.source,{signal:AbortSignal.timeout(6500),headers:{Accept:'text/plain','User-Agent':'Touchline/1.0'}});
@@ -125,6 +126,13 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
   return {state:'degraded',source:'OpenFootball + ESPN',league:source.league,season:source.season,failureReason,datesProcessed:0,datesRemaining:state.dates.length-(state.nextOffset||0),requestCount:evidence.providerRequests||1,nextScheduledAt:utcDate(state.nextAttemptAt)};
  }
 
+ if(evidence.providerState==='empty'&&(state.emptyRetries||0)<3){
+  state={...state,status:'retrying',emptyRetries:(state.emptyRetries||0)+1,failureReason:'Expected historical events absent; provisional empty response',lastCheck:utcDate(now),lastProviderHttpStatuses:evidence.providerHttpStatuses,nextAttemptAt:retryAt(now,(state.emptyRetries||0)+1)};
+  await storage.put(sourceKey(source),state);
+  selected.state=state;
+  await saveHealth(storage,states,selected,now);
+  return {state:'degraded',source:'OpenFootball + ESPN',league:source.league,season:source.season,failureReason:state.failureReason,datesProcessed:0,datesRemaining:state.dates.length-(state.nextOffset||0),requestCount:evidence.providerRequests||1,nextScheduledAt:utcDate(state.nextAttemptAt)};
+ }
  const cached=await env.LIVE_CACHE.get('expanded-history:'+source.league,'json');
  const old=cached&&Array.isArray(cached.matches)?cached:{league:source.league,source:'ESPN',matches:[],dateCoverage:{}};
  const matches=[...old.matches],byId=new Map(matches.filter(row=>row.providerId).map(row=>[String(row.providerId),row]));
@@ -166,7 +174,7 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
   duplicates:(state.duplicates||0)+duplicates,quarantined:(state.quarantined||0)+result.unverified.length+conflicts,
   unverifiedDates:(state.unverifiedDates||0)+(evidence.providerState==='empty'?1:0),
   quarantine:quarantine.slice(-500),lastCheck:utcDate(now),lastSuccessfulProcessing:utcDate(now),lastDate:date,lastProviderHttpStatuses:evidence.providerHttpStatuses,
-  attempts:0,failureReason:null,nextAttemptAt,completedAt:completed?utcDate(now):null,pendingHistoryRevision:imported>0||state.pendingHistoryRevision===true};
+  attempts:0,emptyRetries:0,failureReason:null,nextAttemptAt,completedAt:completed?utcDate(now):null,pendingHistoryRevision:imported>0||state.pendingHistoryRevision===true};
  await storage.put(sourceKey(source),state);
  if(state.pendingHistoryRevision){
   await recordHistoryRevision(env,source.league,'expanded',utcDate(now));

@@ -35,7 +35,7 @@ export async function fetchIntelligence(league,eventId,fetcher=fetch,now=Date.no
  if(!id||!/^\d{1,20}$/.test(eventId))throw Error('Invalid match identity');
  const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+id+'/summary?event='+eventId;
  const r=await fetcher(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
- if(!r.ok)throw Error('Match intelligence HTTP '+r.status);
+ if(!r.ok){const error=Error('Match intelligence HTTP '+r.status);error.status=r.status;const header=r.headers?.get('Retry-After');if(header){const seconds=Number(header);error.retryAfterMs=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(header)-now);}throw error;}
  const payload=await r.json();
  if(String(payload?.header?.id||payload?.header?.competitions?.[0]?.id||'')!==eventId)throw Error('Match identity not verified');
  return {league,eventId,source:url,checkedAt:new Date(now).toISOString(),...parseIntelligence(payload)};
@@ -48,7 +48,7 @@ export async function collectScheduledMatchIntelligence(env,storage,now=Date.now
  if(!env?.LIVE_CACHE||!storage?.get||!storage?.put)throw Error('Match intelligence storage unavailable');
  const checkpoint=await storage.get('match-intelligence-schedule-v1')||{attempts:{},nextAttemptAt:0};
  const nextAttemptAt=Number(checkpoint.nextAttemptAt)||0;
- if(nextAttemptAt>now)return {state:'skipped',skipReason:'Match intelligence collection is rate-limited',nextScheduledAt:new Date(nextAttemptAt).toISOString()};
+ if(nextAttemptAt>now)return {state:'skipped',skipReason:checkpoint.lastFailure?'Match intelligence provider backoff':'Match intelligence collection not yet due',nextScheduledAt:new Date(nextAttemptAt).toISOString()};
  const raw=await env.LIVE_CACHE.get(scheduleCacheKey,'json');
  const snapshot=readSnapshot(raw,now);
  const recent=(snapshot.matches||[]).filter(match=>{
@@ -79,9 +79,10 @@ export async function collectScheduledMatchIntelligence(env,storage,now=Date.now
   intelligence=await fetchIntelligence(selected.league,String(selected.providerId),fetcher,now);
  }catch(error){
   const consecutiveFailures=(Number.isSafeInteger(checkpoint.consecutiveFailures)?Math.max(0,checkpoint.consecutiveFailures):0)+1;
-  const delay=Math.min(6*60*60*1000,(isUpcoming?45:30)*60*1000*2**Math.min(consecutiveFailures-1,7));
+  const rateLimited=error?.status===429;
+  const delay=Math.max(Number.isFinite(error?.retryAfterMs)?error.retryAfterMs:0,Math.min(6*60*60*1000,(rateLimited?30:15)*60*1000*2**Math.min(consecutiveFailures-1,7)));
   const next=now+delay;
-  attempts[key]={...prior,checkedAt:new Date(now).toISOString(),...(isUpcoming?{lineupState:'unavailable',lineupAttempts:(prior.lineupAttempts||0)+1}:{playerStatistics:0,playerAttempts:(prior.playerAttempts||0)+1})};
+  if(!rateLimited)attempts[key]={...prior,checkedAt:new Date(now).toISOString(),...(isUpcoming?{lineupState:'unavailable',lineupAttempts:(prior.lineupAttempts||0)+1}:{playerStatistics:0,playerAttempts:(prior.playerAttempts||0)+1})};
   const failureReason=String(error?.message||error).slice(0,160);
   await storage.put('match-intelligence-schedule-v1',{...checkpoint,attempts,nextAttemptAt:next,lastCheck:new Date(now).toISOString(),lastFailure:failureReason,consecutiveFailures,lastMatch:{league:selected.league,eventId:String(selected.providerId),kickoff:selected.kickoff}});
   const base={matchCount:1,matchesChecked:0,league:selected.league,source:'ESPN',eventId:String(selected.providerId),nextScheduledAt:new Date(next).toISOString(),failureReason};
