@@ -119,7 +119,7 @@ function renderAgents(){
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
  $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
  $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
- const key=roles[i][3],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,4,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
+ const key=roles[i][3],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
  const active=state==='running'&&agentConnection==='online',done=['checked','completed'].includes(state);
  return '<button class="agent agent-live '+(active?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span class="agent-body"><b>'+name+' Agent</b><span class="agent-description">'+desc+'</span><span class="agent-state state-'+state.replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'+(key?'<span class="agent-work-track '+(active?'working':done?'done':'')+'"><i></i></span><span class="agent-receipt">'+(record?.finishedAt?'Last run '+escapeHTML(time(record.finishedAt)):'No completed run')+(Number.isFinite(record?.durationMs)?' · '+record.durationMs+' ms':'')+'</span>'+activityHTML(record):'<span class="agent-receipt">'+(state==='not configured'?'Provider required':'Runs on request')+'</span>')+'</span></button>';
  }).join('');
@@ -251,7 +251,7 @@ function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.st
 function agentDetail(i){
  activeMatchKey=null;
  const key=roles[i][3],r=telemetry?.[key];
- const state=r?.state||(key?'waiting for telemetry':[2,4,6,7,8,9,10,11,12,13].includes(i)?'on-demand analysis':'not configured');
+ const state=r?.state||(key?'waiting for telemetry':[2,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
  const activity=activityHTML(r);
  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+escapeHTML(roles[i][0])+' Agent</h2><p>'+escapeHTML(roles[i][2])+'</p><p>Execution status: '+escapeHTML(state)+'</p>'+(r?.startedAt?'<p>Started: '+escapeHTML(r.startedAt)+'</p>':'')+(r?.finishedAt?'<p>Finished: '+escapeHTML(r.finishedAt)+'</p>':'')+(r?.skipReason?'<p>Skipped: '+escapeHTML(r.skipReason)+'</p>':'')+(r?.failureReason?'<p>Failure: '+escapeHTML(r.failureReason)+'</p>':'')+(r?.nextScheduledAt?'<p>Next scheduled: '+escapeHTML(r.nextScheduledAt)+'</p>':'')+activity+'<h3>Recent executions</h3>'+ (r?.logs||[]).map(l=>'<p>'+escapeHTML(l.state)+' · '+escapeHTML(l.finishedAt)+' '+escapeHTML(l.error||l.failureReason||'')+'</p>').join('');
  if(!$('dialog').open)$('dialog').showModal();
