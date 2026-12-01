@@ -30,7 +30,7 @@ function nextLeagueSlot(league,now,priorities=null){
 function freshness(lastSuccess,now,expectedIntervalSeconds=expandedHistory.length*4*slotDuration/1000){
  const age=Date.parse(lastSuccess||'');
  const ageMs=now-age;
- return {state:Number.isFinite(ageMs)&&ageMs>=0?ageMs<=expectedIntervalSeconds*1.5?'healthy':'stale':'unavailable',ageSeconds:Number.isFinite(ageMs)&&ageMs>=0?Math.floor(ageMs/1000):null,expectedIntervalSeconds};
+ return {state:Number.isFinite(ageMs)&&ageMs>=0?ageMs<=expectedIntervalSeconds*1000*1.5?'healthy':'stale':'unavailable',ageSeconds:Number.isFinite(ageMs)&&ageMs>=0?Math.floor(ageMs/1000):null,expectedIntervalSeconds};
 }
 
 function parseCalendar(payload,league,now){
