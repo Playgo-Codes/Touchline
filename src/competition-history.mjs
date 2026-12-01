@@ -1,3 +1,4 @@
+import {stageHistoricalResults} from './history-import.mjs';
 import {parseLive,feedLeagues} from './live.mjs';
 import {recordHistoryRevision} from './history-revision.mjs';
 import {readSnapshot,scheduleCacheKey} from './schedule-cache.mjs';
@@ -139,6 +140,8 @@ export async function fetchCompetitionHistory(league,start,end,{fetcher=fetch,no
    if(!Array.isArray(payload?.events))return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Invalid historical scoreboard payload',requestAttempts:attempt+1};
    if(payload.events.length>=500)return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Historical date may be truncated',requestAttempts:attempt+1};
    const matches=parseCompetitionHistory(payload,league,now),calendar=parseCalendar(payload,league,now);
+   const staged=stageHistoricalResults(matches.map(m=>({...m,status:'finished',regulationFinal:true,recordId:String(m.providerId)})),{league,source,now});
+   if(staged.rejected.length||staged.duplicates)return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Historical staging integrity check failed',requestAttempts:attempt+1};
    return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:matches.length?'collected':'empty',matches,calendar,requestAttempts:attempt+1};
   }
   return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Historical scoreboard retries exhausted',requestAttempts:3};
