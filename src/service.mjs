@@ -54,7 +54,7 @@ async function schedule(request,env){
   if(match.status!=='finished')return match;
   const r=reviews?.[JSON.stringify([match.league,String(match.providerId)])];
   const same=r&&r.home===match.home&&r.away===match.away&&r.kickoff===match.kickoff;
-  return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same?'conflict':r.state,predictedTeam:same?r.team:null};
+  return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same?'conflict':r.state,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
  });
  const {games:feedGames,...publicFeed}=feed;
  return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
@@ -88,22 +88,24 @@ export class SyncCoordinator {
    const start=new Date(Date.parse(month+'-01T00:00:00Z')-10800000).toISOString();
    const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',start,new Date(now).toISOString()).toArray();
    const empty=()=>({won:0,lost:0,pending:0,excluded:0});
-   const today=empty(),monthly=empty(),leagues=new Map();
+   const today=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
    for(const row of rows){
     const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
     const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
     monthly[state]++;
+    if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
+    for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!p.markets?.[k]||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
     if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
     if(!leagues.has(p.league))leagues.set(p.league,empty());
     leagues.get(p.league)[state]++;
    }
-   return Response.json({day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,leagues:[...leagues].map(([league,counts])=>({league,...counts}))});
+   return Response.json({day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))});
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
    const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
    return Response.json(Object.fromEntries(rows.map(row=>{
     const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,team=p.recommendation?.team||null;
-    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
+    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,score:r?.score,markets:r?.markets||null,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
    })));
   }
   if(path==='/match-review'&&request.method==='GET'){
