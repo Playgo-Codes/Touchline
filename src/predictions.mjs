@@ -7,7 +7,7 @@ import {consensus} from './model-comparison.mjs';
 import {challenger} from './challenger.mjs';
 import {historicalLeagues,fetchHistorical} from './historical.mjs';
 import {headToHead,verifyForecast} from './evidence.mjs';
-import {estimateGoals,teamKey} from './multi-league.mjs';
+import {estimateGoals,teamKey,identitySuggestions} from './multi-league.mjs';
 import {probabilityForecast} from './probability.mjs';
 export async function syncHistory(env,now=new Date()){
  const year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);
@@ -40,7 +40,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const names=[...new Set(rows.flatMap(m=>[m.home,m.away]))];
  const h=names.filter(n=>teamKey(n)===teamKey(match.home)),a=names.filter(n=>teamKey(n)===teamKey(match.away));
  const homeSample=rows.filter(m=>m.home===h[0]).length,awaySample=rows.filter(m=>m.away===a[0]).length;
- return {...pending(rows.length<40?'Insufficient league history':h.length!==1||a.length!==1||h[0]===a[0]?'Team identity unresolved':Math.min(homeSample,awaySample)<4?'Insufficient venue history':'Historical model validation failed'),identityDiagnostics:{homeCandidates:h,awayCandidates:a,homeSample,awaySample,leagueMatches:rows.length,historicalTeams:names.sort()}};
+ return {...pending(rows.length<40?'Insufficient league history':h.length!==1||a.length!==1||h[0]===a[0]?'Team identity unresolved':Math.min(homeSample,awaySample)<4?'Insufficient venue history':'Historical model validation failed'),identityDiagnostics:{homeCandidates:h,awayCandidates:a,homeSample,awaySample,leagueMatches:rows.length,historicalTeams:names.sort(),homeSuggestions:identitySuggestions(match.home,names),awaySuggestions:identitySuggestions(match.away,names)}};
  }
  const p=probabilityForecast(match.home,match.away,estimate),r=p.recommendation,pct=x=>Math.round(x*100)+'%';
  const pick=r.team?r.team+(r.qualifies?' win':' · strongest team (below threshold)'):'No unique favorite';
@@ -65,7 +65,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  if(matches.some(m=>m.status==='upcoming'&&m.league==='Saudi Pro League'))histories.set('Saudi Pro League',await env.LIVE_CACHE.get('expanded-history:Saudi Pro League','json').catch(()=>null));
  const cups=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
  for(const l of cups)if(matches.some(m=>m.status==='upcoming'&&m.league===l))histories.set(l,await env.LIVE_CACHE.get('expanded-history:'+l,'json').catch(()=>null));
- return matches.map(m=>{try{if(cups.includes(m.league)&&m.status==='upcoming'){const shadow=cafProbabilities(m,histories.get(m.league),now);return {...m,analysisPending:true,predictionReason:shadow?'CAF experimental model awaiting validation':'CAF historical evidence insufficient',cafShadow:shadow};}return attachForecast(m,histories.get(m.league),now,archives.get(m.league))}catch{return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
+ return matches.map(m=>{try{if(cups.includes(m.league)&&m.status==='upcoming'){const shadow=cafProbabilities(m,histories.get(m.league),now);return {...m,analysisPending:true,predictionReason:shadow?'CAF experimental model awaiting validation':'CAF historical evidence insufficient',cafShadow:shadow};}return attachForecast(m,histories.get(m.league),now,archives.get(m.league))}catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
 }
 
 export async function historyHealth(env){return Promise.all(Object.keys(historicalLeagues).map(async league=>{const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);const [data,status]=await Promise.all([env.LIVE_CACHE.get('history:'+league+':'+year,'json'),env.LIVE_CACHE.get('history-status:'+league,'json')]);return {league,season:year,cached:!!data,matches:data?.matches?.length||0,retrievedAt:data?.retrievedAt||null,lastAttempt:status||null};}));}
