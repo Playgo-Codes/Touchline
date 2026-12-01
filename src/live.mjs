@@ -18,7 +18,7 @@ export function parseLive(payload,league){
   if(t.name==='STATUS_POSTPONED')status='postponed';
   else if(t.name==='STATUS_CANCELED'||t.name==='STATUS_CANCELLED')status='cancelled';
   else if(t.name==='STATUS_SUSPENDED')status='suspended';
-  else if(t.name==='STATUS_FINAL'&&t.completed!==false)status='finished';
+  else if(['STATUS_FINAL','STATUS_FULL_TIME'].includes(t.name)&&t.completed!==false)status='finished';
   else if(t.state==='post'||t.completed)status='unknown';
   else if(t.state==='in')status='live';
   else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
@@ -31,19 +31,16 @@ export function parseLive(payload,league){
  });
 }
 async function fetchLeague(league,id){
- const now=Date.now();
- const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
- const dates=day(now-86400000)+'-'+day(now+86400000);
- const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard?dates=${dates}&limit=200`;
+ const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard`;
  let attempt=0,delay=750;
- while(attempt<3){
+ while(attempt<1){
   attempt++;
   try{
    const r=await fetch(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}});
    if(!r.ok)throw Error(`HTTP ${r.status}`);
    return {league,ok:true,games:parseLive(await r.json(),league)};
   }catch(error){
-   if(attempt===3)return {league,ok:false,error:error.message||'Provider unavailable',games:[]};
+   if(attempt===1)return {league,ok:false,error:error.message||'Provider unavailable',games:[]};
    await new Promise(resolve=>setTimeout(resolve,delay));delay*=2;
   }
  }
