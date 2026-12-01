@@ -83,6 +83,22 @@ export class SyncCoordinator {
   }
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
+  if(path==='/performance-summary'&&request.method==='GET'){
+   const now=Date.now(),local=new Date(now+10800000).toISOString(),day=local.slice(0,10),month=local.slice(0,7);
+   const start=new Date(Date.parse(month+'-01T00:00:00Z')-10800000).toISOString();
+   const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',start,new Date(now).toISOString()).toArray();
+   const empty=()=>({won:0,lost:0,pending:0,excluded:0});
+   const today=empty(),monthly=empty(),leagues=new Map();
+   for(const row of rows){
+    const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+    const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
+    monthly[state]++;
+    if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
+    if(!leagues.has(p.league))leagues.set(p.league,empty());
+    leagues.get(p.league)[state]++;
+   }
+   return Response.json({day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,leagues:[...leagues].map(([league,counts])=>({league,...counts}))});
+  }
   if(path==='/fixture-reviews'&&request.method==='GET'){
    const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
    return Response.json(Object.fromEntries(rows.map(row=>{
@@ -217,6 +233,11 @@ export default {
     let valid=false;
     try{const basic=/^Basic ([A-Za-z0-9+/=]+)$/i.exec(auth);valid=basic?safeEqual(atob(basic[1]),'admin:'+secret):safeEqual(auth,'Bearer '+secret);}catch{}
     if(!valid)return new Response('Administrator authentication required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Touchline internal reports", charset="UTF-8"','Cache-Control':'no-store'}});
+   }
+   if(path==='/performance-summary'&&request.method==='GET'){
+    const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+    const r=await stub.fetch('https://internal/performance-summary');
+    return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
    if(path==='/match-review'&&request.method==='GET'){
     const q=new URL(request.url).searchParams,league=q.get('league'),event=q.get('event');
