@@ -5,13 +5,19 @@ REPOSITORY AND RELEASE STATUS
 Branch: fix/prediction-recovery
 Pull request: https://github.com/Playgo-Codes/Touchline/pull/2 (merged)
 Merge commit: 557c963a17a977bcd2b5a37c08238dbbe79174de
-Deployment version: Not created; production rollout is blocked.
-Deployment workflow: 46576929252 (failed before invoking Wrangler).
-The deployment job stopped because CLOUDFLARE_API_TOKEN and
-CLOUDFLARE_ACCOUNT_ID were not configured as GitHub Actions secrets.
-The `wrangler deploy --keep-vars` command was not run. No Worker version
-was created and no KV, Durable Object, secret, or notification configuration
-was changed by this recovery.
+Report and test follow-up: https://github.com/Playgo-Codes/Touchline/pull/3 (merged)
+Follow-up merge commit: 3562ba2a1361e13c7b19c9cf13b9af2356ab9ae0
+Deployment date: 2026-12-01
+Deployment version: 7a83d245-3656-435f-8059-d2c641abb2f3
+Deployment: PASS using Wrangler 4.169.1 with `--keep-vars`.
+The token and account ID were loaded privately from env.local for the
+deployment process; no credential values were printed.
+GitHub Actions deployment runs 46576929252 and 46577696586 stopped before
+Wrangler because CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID were not
+configured as repository Actions secrets. The successful local deployment
+used the existing local credentials. No `wrangler secret put` was run.
+The existing LIVE_CACHE and SYNC_COORDINATOR bindings were retained.
+Routine scheduled processing resumed after deployment.
 
 ROOT CAUSES AND FIXES
 1. Historical ESPN requests using date ranges returned HTTP 400. Collection
@@ -66,18 +72,24 @@ VALIDATION
 - npm run deploy:check: PASS; Wrangler 4.169.1 recognized LIVE_CACHE and the
   configured namespace. Dry-run ended normally without deploying.
 - Pull request CI: PASS.
-- Main deployment workflow: FAIL before Wrangler because the two required
-  GitHub Actions deployment secrets were absent.
-- Public production GET /schedule and GET /health after the failed rollout:
-  HTTP 200; production health watchdog healthy with 20 providers.
+- Manual Wrangler deployment: PASS; Worker startup time 19 ms and the
+  expected LIVE_CACHE and SYNC_COORDINATOR bindings were present.
+- Public production GET /schedule and GET /health after deployment:
+  HTTP 200; schedule fresh; production health watchdog healthy with 20
+  providers.
+- After the next scheduled cycle, agent status reported live processing
+  209 records and fixture processing 18 records; market/archive were skipped
+  because their caches were fresh.
+- GitHub Actions deployment remains blocked before Wrangler until its two
+  repository secrets are configured; this did not prevent the manual deploy.
 - Secret scan: no real local .env, .dev.vars, or env.local is tracked.
   .env.example values are placeholders. Previously listed untracked audit
   reports were not staged or committed; they were absent from the final
   project and parent-directory inventory. No deletion or recovery was run.
 
-PRODUCTION COVERAGE: BEFORE AND AFTER ROLLOUT ATTEMPT
-The after measurement is unchanged because no deployment occurred. Public
-schedule values below were measured before and after the failed workflow.
+PRODUCTION COVERAGE: BEFORE AND AFTER DEPLOYMENT
+Public schedule values below were measured before deployment and again after
+the deployment and one scheduled processing cycle.
 
 Metric                                      Before       After
 Upcoming fixtures                           334          334
@@ -96,17 +108,17 @@ The public schedule's 85 qualifying recommendations and the protected
 diagnostic's 15 qualified forecasts are different metrics; they are listed
 separately and should not be compared as if they were the same count.
 The 161/15 ledger values and historical failure totals are prior protected
-diagnostics; they were not re-read after the failed deployment workflow.
+diagnostics; they were not re-read after deployment.
 
 REMAINING BLOCKERS AND LIMITATIONS
 - Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository
-  Actions secrets. Do not paste either value into chat, source code, or logs.
-- After configuring the secrets, rerun deployment workflow 46576929252 (or
-  dispatch Deploy Touchline). Its deployment command uses
-  `wrangler deploy --keep-vars`.
-- Production remains on the pre-recovery Worker version until that workflow
-  completes successfully. Re-measure coverage and provider diagnostics after
-  rollout; no post-recovery production coverage improvement is claimed here.
+  Actions secrets to restore automatic deployments. Do not paste either value
+  into chat, source code, or logs. The current Worker is already deployed.
+- Public verified coverage remained 154/334 (46.1%) after deployment; the
+  90% target was not reached. Verification gates were not weakened.
+- Ambiguous or insufficient-evidence identities and forecasts intentionally
+  remain pending. Cup and CAF/Saudi predictions remain shadow-only or pending
+  until reliable competition-specific evidence is collected and validated.
 - Ambiguous or insufficient-evidence identities and forecasts intentionally
   remain pending. Cup and CAF/Saudi predictions remain shadow-only or pending
   until reliable competition-specific evidence is collected and validated.
