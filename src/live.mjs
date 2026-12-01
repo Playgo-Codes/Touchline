@@ -107,7 +107,7 @@ export function mergeLive(matches,feed){
   else {
    const previous=out[i];
    const changed=(previous.model||previous.cafShadow||previous.competitionShadow)&&(previous.providerId!==game.providerId||previous.kickoff!==game.kickoff||norm(previous.home)!==norm(game.home)||norm(previous.away)!==norm(game.away)||(previous.homeProviderTeamId&&game.homeProviderTeamId&&previous.homeProviderTeamId!==game.homeProviderTeamId)||(previous.awayProviderTeamId&&game.awayProviderTeamId&&previous.awayProviderTeamId!==game.awayProviderTeamId));
-   out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed||game.stale||game.status!=='upcoming'?{cafShadow:null,competitionShadow:null}:{}),...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
+   out[i]={...previous,...game,home:previous.home,away:previous.away,homeProviderTeamId:game.homeProviderTeamId??previous.homeProviderTeamId??null,awayProviderTeamId:game.awayProviderTeamId??previous.awayProviderTeamId??null,...(changed||game.stale||game.status!=='upcoming'?{cafShadow:null,competitionShadow:null}:{}),...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
   }
  }
  return out.map(m=>m.status==='live'?m:{...m,minute:null,matchClock:null,half:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));

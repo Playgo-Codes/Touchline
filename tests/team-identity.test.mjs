@@ -31,6 +31,19 @@ test('promoted-team alias is known without inventing historical evidence',()=>{
  assert.equal(result.name,null);
 });
 
+test('verified Premier League provider IDs resolve promoted-team historical labels',()=>{
+ for(const [fixture,providerId,history] of [
+  ['Coventry City','388','Coventry'],
+  ['Ipswich Town','373','Ipswich'],
+  ['Hull City','306','Hull']
+ ]){
+  const result=resolveHistoricalTeam('Premier League',teamProviders.espn,fixture,[history],providerId);
+  assert.equal(result.status,'resolved');
+  assert.equal(result.name,history);
+  assert.equal(result.id,canonicalTeamId('Premier League',teamProviders.footballData,history));
+ }
+});
+
 test('duplicate historical labels mapping to one identity are rejected',()=>{
  const result=resolveHistoricalTeam('Premier League',teamProviders.espn,'Manchester United',['Man Utd','Manchester United']);
  assert.equal(result.status,'ambiguous');
@@ -55,5 +68,12 @@ test('estimateGoals resolves provider aliases within the league',()=>{
  const now=Date.parse('2026-12-01T00:00:00Z');
  const rows=Array.from({length:40},(_,i)=>({league:'EFL Championship',date:new Date(now-(i+1)*86400000).toISOString().slice(0,10),home:i%2?'Ipswich':'Coventry',away:i%2?'Coventry':'Ipswich',homeGoals:2,awayGoals:1}));
  const result=estimateGoals(rows,'Coventry City','Ipswich Town',new Date(now).toISOString(),{fixtureProvider:teamProviders.espn});
+ assert.ok(result);
+});
+
+test('estimateGoals accepts verified provider IDs for promoted Premier League teams',()=>{
+ const now=Date.parse('2026-12-01T00:00:00Z');
+ const rows=Array.from({length:40},(_,i)=>({league:'Premier League',date:new Date(now-(i+1)*86400000).toISOString().slice(0,10),home:i%2?'Ipswich':'Coventry',away:i%2?'Coventry':'Ipswich',homeGoals:2,awayGoals:1}));
+ const result=estimateGoals(rows,'Coventry City','Ipswich Town',new Date(now).toISOString(),{fixtureProvider:teamProviders.espn,homeProviderTeamId:'388',awayProviderTeamId:'373'});
  assert.ok(result);
 });

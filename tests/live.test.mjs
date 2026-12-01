@@ -17,6 +17,13 @@ test('stale live match becomes unknown and duplicates are removed',()=>{
  const g={league:'La Liga',home:'A',away:'B',kickoff:'2026-11-30T00:00:00Z',providerId:'1',status:'live',stale:true};
  const matches=mergeLive([],{games:[g,g]});assert.equal(matches.length,1);assert.equal(matches[0].status,'unknown');
 });
+test('live refresh without team IDs preserves provider-verified fixture IDs',()=>{
+ const previous={league:'Premier League',home:'Hull City',away:'Nottingham Forest',kickoff:'2026-12-02T19:30:00Z',providerId:'401879220',status:'upcoming',homeProviderTeamId:'306',awayProviderTeamId:'393'};
+ const refreshed={...previous,homeProviderTeamId:null,awayProviderTeamId:null};
+ const [match]=mergeLive([previous],{games:[refreshed]});
+ assert.equal(match.homeProviderTeamId,'306');
+ assert.equal(match.awayProviderTeamId,'393');
+});
 test('public cold cache does not call providers',async()=>{
  const old=globalThis.fetch;globalThis.fetch=()=>{throw Error('unexpected provider request')};
  try{const feed=await liveFeed({LIVE_CACHE:{get:async()=>null}});assert.equal(feed.state,'waiting')}finally{globalThis.fetch=old}

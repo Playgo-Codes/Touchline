@@ -4,7 +4,7 @@ export const teamProviders=Object.freeze({espn:'espn',footballData:'football-dat
 
 const providerAliasesByLeague={
  'Premier League':{
-  espn:{'nottingham forest':"nott'm forest"},
+  espn:{'nottingham forest':"nott'm forest",'coventry city':'coventry','ipswich town':'ipswich','hull city':'hull'},
   'football-data.co.uk':{'nott m forest':"nott'm forest"}
  },
  'EFL Championship':{espn:{'coventry city':'coventry','hull city':'hull','ipswich town':'ipswich','west ham united':'west ham'}},
@@ -16,6 +16,10 @@ const providerAliasesByLeague={
  'Scottish Premiership':{espn:{'heart of midlothian':'hearts'}},
  'Belgian Pro League':{espn:{'cercle brugge ksv':'cercle brugge','kaa gent':'gent','kv kortrijk':'kortrijk','kv mechelen':'mechelen','kvc westerlo':'westerlo','oh leuven':'oud heverlee leuven','racing genk':'genk','royal charleroi sc':'charleroi','sint truidense':'st truiden','standard liege':'standard','union st gilloise':'st gilloise','zulte waregem':'waregem'}},
  'Turkish Super Lig':{espn:{'corum fk':'corum','amed sfk':'amedspor','caykur rizespor':'rizespor','erzurum bb':'erzurumspor','gaziantep fk':'gaziantep','istanbul basaksehir':'buyuksehyr'}}
+};
+
+const providerTeamIdsByLeague={
+ 'Premier League':{espn:{'388':'coventry','373':'ipswich','306':'hull'}}
 };
 
 export function normalizeTeamIdentity(value){
@@ -36,24 +40,29 @@ function providerKey(provider){
  return typeof provider==='string'?provider.trim().toLowerCase():'';
 }
 
-export function canonicalTeamId(league,provider,name){
+export function canonicalTeamId(league,provider,name,providerTeamId=null){
  const normalizedLeague=normalizeTeamIdentity(league);
  const normalizedName=normalizeTeamIdentity(name);
  const providerName=providerKey(provider);
  if(!normalizedLeague||!normalizedName||![teamProviders.espn,teamProviders.footballData].includes(providerName))return null;
  const leagueAliases=Object.entries(providerAliasesByLeague).find(([key])=>normalizeTeamIdentity(key)===normalizedLeague)?.[1];
  const providerAliases=leagueAliases?.[providerName]||{};
- const target=normalizeTeamIdentity(providerAliases[normalizedName]||commonAliases[normalizedName]||normalizedName);
+ const teamId=providerTeamId===null||providerTeamId===undefined?'':String(providerTeamId);
+ const providerIdAliases=Object.entries(providerTeamIdsByLeague).find(([key])=>normalizeTeamIdentity(key)===normalizedLeague)?.[1]?.[providerName]||{};
+ const target=normalizeTeamIdentity(providerIdAliases[teamId]||providerAliases[normalizedName]||commonAliases[normalizedName]||normalizedName);
  return target?`${normalizedLeague.replace(/\s+/g,'-')}:${target.replace(/\s+/g,'-')}`:null;
 }
 
-export function resolveHistoricalTeam(league,provider,name,historicalNames){
- const id=canonicalTeamId(league,provider,name);
+export function resolveHistoricalTeam(league,provider,name,historicalNames,providerTeamId=null){
+ const id=canonicalTeamId(league,provider,name,providerTeamId);
  if(!id||!Array.isArray(historicalNames))return {id,status:'unresolved',name:null,candidates:[]};
  const candidates=[...new Set(historicalNames.filter(value=>typeof value==='string'&&canonicalTeamId(league,teamProviders.footballData,value)===id))];
  const normalizedLeague=normalizeTeamIdentity(league);
  const leagueAliases=Object.entries(providerAliasesByLeague).find(([key])=>normalizeTeamIdentity(key)===normalizedLeague)?.[1];
  const normalizedName=normalizeTeamIdentity(name);
- const hasExplicitAlias=Object.hasOwn(leagueAliases?.[providerKey(provider)]||{},normalizedName)||Object.hasOwn(commonAliases,normalizedName);
+ const providerName=providerKey(provider);
+ const providerIdAliases=Object.entries(providerTeamIdsByLeague).find(([key])=>normalizeTeamIdentity(key)===normalizedLeague)?.[1]?.[providerName]||{};
+ const teamId=providerTeamId===null||providerTeamId===undefined?'':String(providerTeamId);
+ const hasExplicitAlias=Object.hasOwn(leagueAliases?.[providerName]||{},normalizedName)||Object.hasOwn(commonAliases,normalizedName)||Object.hasOwn(providerIdAliases,teamId);
  return {id,status:candidates.length===1?'resolved':candidates.length>1?'ambiguous':hasExplicitAlias?'known-no-history':'unresolved',name:candidates.length===1?candidates[0]:null,candidates};
 }

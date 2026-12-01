@@ -1,0 +1,174 @@
+TOUCHLINE PHASE 2 - PRODUCTION DATA RECOVERY
+Report date: 2026-12-01
+
+STATUS
+Production diagnostics are healthy. A scheduled snapshot refresh improved coverage
+before this Phase 2 code patch: 154 to 212 verified forecasts. The local patch
+resolves eight further Premier League fixtures against real historical CSV data.
+The patch has passed local verification but has not been deployed. Do not interpret
+the local forecast simulation as a production after-deployment measurement.
+
+1. PRODUCTION BASELINE AND CHANGE
+Current deployed version at inspection: 7a83d245-3656-435f-8059-d2c641abb2f3
+
+                         Previous baseline       Refreshed production
+Snapshot timestamp      2026-12-01 04:42:24Z     2026-12-01 04:58:23Z
+Upcoming fixtures       334                     334
+Verified forecasts      154                     212
+Pending forecasts       180                     122
+Coverage                46.1%                   63.5%
+Identity-blocked games  69                      11
+Recorded predictions    161                     219
+Settled predictions     7                       7
+Pending ledger rows     154                     212
+
+The scheduled refresh added 58 verified forecasts (+17.4 percentage points) and
+the ledger gained 58 records while retaining all 7 settled records. The observed
+improvement coincided with the normal 15-minute snapshot checkpoint; it was not
+caused by this report's local code patch. No global cache or Durable Object state
+was deleted.
+
+At the refreshed snapshot, 11 fixtures had identity blockers across 5 unique
+teams (12 unresolved team sides). The local patch plus real-data simulation
+resolved all 8 affected Premier League fixtures. If deployed and refreshed, the
+measured local projection is 220/334 verified (65.9%), with 3 fixtures and 2
+unique identities still pending. This projected figure is not production data.
+
+2. REMAINING IDENTITY INVENTORY
+Provider IDs below were confirmed against ESPN scoreboard events. The production
+schedule omitted IDs for Hull City, Deportivo, and Waasland-Beveren; the provider
+events supplied the IDs shown here.
+
+Team                 Competition         ESPN ID  Historical dataset label
+Coventry City        Premier League      388      Coventry
+Ipswich Town         Premier League      373      Ipswich
+Hull City            Premier League      306      Hull
+Deportivo            La Liga             90       Alaves; La Coruna
+Waasland-Beveren     Belgian Pro League  13450    Beveren
+
+Verified mappings applied locally:
+- Coventry City -> Coventry, scoped to Premier League and ESPN ID 388.
+- Ipswich Town -> Ipswich, scoped to Premier League and ESPN ID 373.
+- Hull City -> Hull, scoped to Premier League and ESPN ID 306.
+- Nottingham Forest -> Nott'm Forest remains league-scoped as before.
+
+For each of the three promoted Premier League clubs, the real 2026-27 CSV had
+6 home and 6 away results. The local end-to-end simulation used 120 completed
+Premier League CSV rows and verified all 8 previously identity-blocked fixtures.
+
+Still unresolved; no fuzzy mapping was accepted:
+- Deportivo (ESPN 90): historical rows contain both Alaves and La Coruna. ESPN's
+  team response only identifies the team as "Deportivo"; no exact candidate links
+  it to one historical name.
+- Waasland-Beveren (ESPN 13450): the dataset contains "Beveren", but no verified
+  provider-ID-to-history alias exists. The team remains pending until that link is
+  confirmed.
+
+3. HISTORICAL COLLECTION
+At 2026-12-01 05:00:22Z the scheduled collector completed a real CAF Confederation
+Cup window:
+- Target date: 2026-11-27; requested window: 2026-11-21 through 2026-11-27.
+- Collector checkpoint: 2 new records, 2 total cached matches, 0 failures.
+- Next backfill date: 2026-11-20; next scheduled attempt: 2026-12-01 09:00:22Z.
+- Independent provider checks: all 7 daily requests returned HTTP 200.
+- Finished events: 2; duplicate event IDs: 0; dates without completed events: 5.
+- Confirmed results: Douanes 0-0 CR Belouizdad (Nov 23); Azam FC 1-2 Al Ahli
+  Tripoli (Nov 27).
+
+Other expanded-history health at the last inspection:
+Competition              State     Cached matches   Last recorded failure
+Saudi Pro League         failed    3                HTTP 400 at 04:00Z
+CAF Champions League     failed    0                HTTP 400 at 04:30Z
+CAF Confederation Cup     collecting 2               recovered at 05:00Z
+Africa Cup of Nations     failed    0                HTTP 400 at 03:30Z
+UEFA Champions League     waiting   0                none recorded
+UEFA Europa League        waiting   0                none recorded
+UEFA Conference League    waiting   0                none recorded
+FA Cup                    waiting   0                none recorded
+
+One-day ESPN scoreboard checks for all eight competitions on 2026-11-30 returned
+HTTP 200 with zero events. The old HTTP 400 status records do not contain their
+target dates or response bodies, so their exact cause cannot be established from
+production evidence and the error was not reproduced on that date. Do not treat
+an empty 200 response as a failed request. The current collector records target
+date, request window, failure detail, retry time, and checkpoint on subsequent
+attempts.
+
+Saudi history remains below its 40-current-season-result requirement. The CAF
+and cup histories are not sufficient to enable recommendations. No fabricated
+results were added.
+
+4. MODEL VALIDATION
+CAF retrospective-shadow evaluation:
+CAF Champions League: evaluated 0; accuracy unavailable; disabled.
+CAF Confederation Cup: evaluated 0; accuracy unavailable; disabled.
+Africa Cup of Nations: evaluated 0; accuracy unavailable; disabled.
+
+No chronological out-of-sample set exists for these competitions or the UEFA/FA
+Cup histories yet. Accuracy, baseline accuracy, Brier score, log loss,
+calibration, and coverage are therefore unavailable, not zero-valued estimates.
+The 74 unsupported cup forecasts remain pending; no shadow model was enabled.
+The 18 CAF and 19 Saudi forecasts remain pending under the existing evidence
+gates.
+
+5. AGENT AND LEDGER PROCESSING
+At approximately 2026-12-01 05:01Z:
+- Fixture agent: completed, processed 23 records.
+- Live agent: completed, processed 209 records.
+- Market agent: skipped because the history cache was fresh.
+- Archive agent: skipped because the archive cache was fresh.
+- Learning agent: checked; no processing count reported.
+- Ledger agent: checked after the 04:58 snapshot publication.
+
+The production ledger showed 219 total records, 7 settled and 212 pending. The
+58-record increase matches the refreshed verified forecast count; existing
+settled records were preserved.
+
+6. CHANGES MADE LOCALLY
+- Added Premier League aliases for Coventry City, Ipswich Town, and Hull City.
+- Added their verified ESPN team IDs to the league-scoped canonical resolver and
+  passed provider IDs through forecast estimation and identity diagnostics.
+- Preserved already-verified provider team IDs when a merged live-feed record
+  omits them.
+- Added regression tests and updated the README identity-matching description.
+- No UI, styles, secrets, KV contents, Durable Object state, or notification
+  configuration were changed.
+
+7. VERIFICATION
+Check                         Result
+npm ci                        PASS; 0 vulnerabilities
+npm test                      PASS; 188 tests, 0 failures (185 existing + 3 new)
+Focused identity/live tests   PASS; 23 tests
+npm run build                 PASS; dist/server/index.js 950.7 KiB
+npm run deploy:check          PASS; dry-run exited normally
+Worker bindings               PASS; LIVE_CACHE and SYNC_COORDINATOR present
+Real-data forecast simulation PASS; 8/8 Premier League fixtures verified
+
+The Wrangler check was a dry run only. No `wrangler deploy`, secret operation,
+GitHub secret update, or production cache invalidation was performed.
+
+8. DEPLOYMENT AND REMAINING BLOCKERS
+Production remains on version 7a83d245-3656-435f-8059-d2c641abb2f3. The local
+identity/merge patch is not deployed; production after-patch coverage is
+therefore not yet measured.
+
+The GitHub deployment workflow requires CLOUDFLARE_API_TOKEN and
+CLOUDFLARE_ACCOUNT_ID Actions secrets. Local credentials were not copied to
+GitHub or printed. An authorized repository owner must add those values through
+GitHub repository Settings > Secrets and variables > Actions before automatic
+deployment can succeed.
+
+Remaining work:
+1. Obtain verified identity evidence for Deportivo and Waasland-Beveren; keep
+   their three affected fixtures pending until then.
+2. Capture detailed retry diagnostics for the old Saudi, CAF Champions League,
+   and AFCON HTTP 400 failures on their next scheduled collection attempts.
+3. Allow the UEFA/FA Cup historical collector to run and accumulate evidence;
+   validate shadow models chronologically before enabling any recommendation.
+4. Configure the GitHub Actions deployment secrets through the repository UI,
+   then complete PR checks and deployment. No deployment has been performed.
+
+The 90% long-term coverage target is not met. The current measured production
+coverage is 63.5%; the local post-alias projection is 65.9%, with substantial
+CAF, Saudi, and cup evidence limitations remaining. Verification thresholds
+were not weakened.
