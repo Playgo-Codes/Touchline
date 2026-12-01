@@ -53,7 +53,7 @@ export async function collectScheduledMatchIntelligence(env,storage,now=Date.now
  const snapshot=readSnapshot(raw,now);
  const recent=(snapshot.matches||[]).filter(match=>{
   const kickoff=Date.parse(match.kickoff);
-  return validProviderId(match.providerId)&&Number.isFinite(kickoff)&&kickoff>=now-4*60*60*1000&&kickoff<=now+120*60*1000&&['upcoming','live','finished'].includes(match.status);
+  return validProviderId(match.providerId)&&Number.isFinite(kickoff)&&kickoff>=now-24*60*60*1000&&kickoff<=now+120*60*1000&&['upcoming','live','finished'].includes(match.status);
  });
  const attempts={...(checkpoint.attempts||{})};
  for(const [key,value] of Object.entries(attempts))if(!Number.isFinite(Date.parse(value.checkedAt))||now-Date.parse(value.checkedAt)>7*86400000)delete attempts[key];
@@ -65,7 +65,7 @@ export async function collectScheduledMatchIntelligence(env,storage,now=Date.now
   if(!previous)return true;
   const age=now-Date.parse(previous.checkedAt);
   if(match.status==='upcoming')return age>=45*60*1000&&previous.lineupState!=='available'&&(previous.lineupAttempts||0)<3;
-  return age>=30*60*1000&&previous.playerStatistics===0&&(previous.playerAttempts||0)<3;
+  return age>=30*60*1000&&!previous.playerStatistics&&(previous.playerAttempts||0)<3;
  });
  if(!selected){
   const next=now+15*60*1000;
