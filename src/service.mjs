@@ -15,7 +15,7 @@ import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {fetchIntelligence} from './match-intelligence.mjs';
-import {PredictionLedger} from './ledger.mjs';
+import {PredictionLedger,snapshot as ledgerSnapshot} from './ledger.mjs';
 import {modelPolicy} from './model-policy.mjs';
 import {AgentRegistry} from './agents.mjs';
 import {liveFeed} from './live.mjs';
@@ -123,6 +123,7 @@ export class SyncCoordinator {
      const settled=this.ledger.reconcile(live.games||[]);
      reconcileCAF(this.pushSQL,live.games||[]);
      let inserted=0,snapshotPublished=false,forecastCount=0,qualifiedCount=0;
+     let recordingDiagnostics=await this.agents.storage.get('recording-diagnostics')||null;
      const checkpoint=await this.agents.storage.get('ledger-checkpoint-v2');
      const cachedSnapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
      if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=900000){
@@ -133,15 +134,22 @@ export class SyncCoordinator {
       recordCAF(this.pushSQL,forecasts);
       const ranked=rankPredictions(forecasts);
       snapshotPublished=true;forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
-      const eligible=forecasts.filter(m=>m.verification?.passed===true&&Date.parse(m.kickoff)<=Date.now()+14*86400000);
+      const recordingNow=Date.now(),reasons={},eligible=[];
+      for(const m of forecasts){
+       const t=Date.parse(m.kickoff);
+       const reason=m.status!=='upcoming'?'not-upcoming':!Number.isFinite(t)||t<=recordingNow?'invalid-or-past-kickoff':t>recordingNow+14*86400000?'outside-window':m.stale?'stale':!m.verification?.passed?'verification-failed':!/^\d{1,20}$/.test(String(m.providerId||''))?'invalid-provider-id':!ledgerSnapshot(m,recordingNow)?'invalid-probabilities':null;
+       if(reason)reasons[reason]=(reasons[reason]||0)+1;else eligible.push(m);
+      }
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
-      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})));
+      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow);
+      recordingDiagnostics={checkedAt:new Date(recordingNow).toISOString(),total:forecasts.length,eligible:eligible.length,withTeam:eligible.filter(m=>m.recommendation?.team).length,withoutTeam:eligible.filter(m=>!m.recommendation?.team).length,inserted,alreadyRecorded:eligible.length-inserted,reasons};
+      await this.agents.storage.put('recording-diagnostics',recordingDiagnostics);
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
       await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
      }
      const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
-     ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,settled:settled+recovery.settled,recovery,secondary};
+     ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,recovery,secondary};
     try{ledger.dailyReport=await captureDailyReport(this.agents.storage,this.ledger);}catch(error){ledger.dailyReport={state:'failed',error:String(error?.message||error).slice(0,200)};}
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
