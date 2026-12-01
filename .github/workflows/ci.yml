@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install (reproducible)
+        run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Build (includes secret-shape assert)
+        run: npm run build
+      - name: Wrangler config validation (dry-run)
+        run: npm run deploy:check
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
