@@ -13,18 +13,19 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
  const checkedAt=new Date(now).toISOString();
  let next;
  try{
-  const results=[];
+  const results=[],failures=[];
   for(let offset=0;offset<=14;offset+=5){
    const batch=Array.from({length:Math.min(5,15-offset)},(_,i)=>now+(offset+i)*86400000);
-   const rows=await Promise.all(batch.map(async date=>{
+   const rows=await Promise.allSettled(batch.map(async date=>{
     const r=await fetcher(fixtureURL(id,date),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
     if(!r.ok)throw Error('HTTP '+r.status+' for '+new Date(date).toISOString().slice(0,10));
     return parseLive(await r.json(),league);
    }));
-   results.push(...rows.flat());
+   for(const row of rows){if(row.status==='fulfilled')results.push(...row.value);else failures.push(String(row.reason?.message||row.reason));}
+   if(failures.some(e=>/HTTP (403|429)/.test(e)))break;
   }
   const games=[...new Map(results.filter(g=>g.status==='upcoming'&&Date.parse(g.kickoff)>now&&Date.parse(g.kickoff)<=now+14*86400000).map(g=>[g.providerId||g.home+'|'+g.away+'|'+g.kickoff,g])).values()];
-  next={league,online:true,checkedAt,lastSuccess:checkedAt,games,lastError:null};
+  if(failures.length){const merged=new Map((old?.games||[]).map(g=>[g.providerId||g.home+'|'+g.away+'|'+g.kickoff,g]));for(const g of games)merged.set(g.providerId||g.home+'|'+g.away+'|'+g.kickoff,g);next={league,online:false,checkedAt,lastSuccess:old?.lastSuccess||null,games:[...merged.values()].filter(g=>Date.parse(g.kickoff)>now),lastError:failures[0].slice(0,200),partial:true};}else next={league,online:true,checkedAt,lastSuccess:checkedAt,games,lastError:null};
  }catch(e){next={league,online:false,checkedAt,lastSuccess:old?.lastSuccess||null,games:old?.games||[],lastError:String(e.message).slice(0,200)}}
  await env.LIVE_CACHE.put(cacheKey,JSON.stringify(next),{expirationTtl:86400});
  return next.online?{state:'completed',processedCount:next.games.length}:{state:'failed',failureReason:next.lastError};
