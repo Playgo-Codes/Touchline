@@ -5,6 +5,7 @@ import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
 import {manifest,icon,worker,pngIcon} from './pwa.mjs';
 import {adminPage} from './admin-page.mjs';
+import {adminHistoryProgressScript} from './admin-history-progress.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
@@ -122,12 +123,14 @@ export class SyncCoordinator {
     for(let i=0;i<results.length;i++){
      const result=results[i];
      if(result.status==='rejected')failures.push(String(result.reason?.message||result.reason).slice(0,160));
-     else if(result.value?.state==='failed')failures.push(String(result.value.failureReason||'Historical collection failed').slice(0,160));
+     else if(['failed','degraded'].includes(result.value?.state))failures.push(String(result.value.failureReason||'Historical collection partially failed').slice(0,160));
     }
     const processedCount=results.reduce((sum,result)=>sum+(result.status==='fulfilled'&&Number.isSafeInteger(result.value?.processedCount)?result.value.processedCount:0),0);
-    if(failures.length)return {state:'degraded',processedCount,failureReason:failures.join('; ')};
-    if(results.some(result=>result.status==='fulfilled'&&result.value?.state==='completed'))return {state:'completed',processedCount};
-    return {state:'skipped',processedCount,skipReason:'Historical sources are fresh or their collection slot is not due'};
+    const expandedStats=expandedResult.status==='fulfilled'?expandedResult.value:{};
+    const base={processedCount,matchCount:expandedStats.matchCount||0,datesProcessed:expandedStats.datesProcessed||0,datesRemaining:expandedStats.datesRemaining,requestCount:expandedStats.requestCount||0,responseBytes:expandedStats.responseBytes||0,datesPerDay:expandedStats.datesPerDay,estimatedCompletionDays:expandedStats.estimatedCompletionDays,lastSuccessfulProcessing:expandedStats.lastSuccessfulProcessing,nextScheduledAt:expandedStats.nextScheduledAt,league:expandedStats.league,source:expandedStats.source};
+    if(failures.length)return {state:'degraded',...base,failureReason:failures.join('; ')};
+    if(results.some(result=>result.status==='fulfilled'&&result.value?.state==='completed'))return {state:'completed',...base};
+    return {state:'skipped',...base,skipReason:expandedStats.skipReason||'Historical sources are fresh or their collection slot is not due'};
    };
    const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:feed.historyRecovery?.error||failedProviders.map(provider=>provider.lastError).filter(Boolean).join('; ').slice(0,160)||null}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
@@ -287,7 +290,7 @@ export default {
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
-   if(path==='/admin')return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+   if(path==='/admin')return new Response(adminPage.replace('</body>',adminHistoryProgressScript+'</body>'),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-coverage-diagnostics'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
     const pending=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&(m.stale||m.analysisPending||m.predictionReason||m.verification?.passed!==true)).map(m=>({league:m.league,provider:m.provider||'ESPN',providerEventId:String(m.providerId||''),homeProviderTeamId:String(m.homeProviderTeamId||''),awayProviderTeamId:String(m.awayProviderTeamId||''),home:m.home,away:m.away,kickoff:m.kickoff,reason:m.predictionReason||'Awaiting valid forecast',identity:m.identityDiagnostics||null}));

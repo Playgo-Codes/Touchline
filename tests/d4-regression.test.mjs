@@ -12,7 +12,10 @@ test('push state survives temporary missing fixtures',()=>{
  assert.equal(restored.events.length,0);
 });
 test('invalid historical payload cannot advance collection',async()=>{
- await assert.rejects(fetchCompetitionHistory('CAF Champions League','20261129','20261129',{fetcher:async()=>Response.json({error:'unavailable'})}),/Invalid historical scoreboard payload/);
+ const result=await fetchCompetitionHistory('CAF Champions League','20261129','20261129',{fetcher:async()=>Response.json({error:'unavailable'})});
+ assert.equal(result.state,'partial');
+ assert.equal(result.dateResults[0].state,'failed');
+ assert.equal(result.matches.length,0);
 });
 test('valid empty historical payload remains empty',async()=>{
  const result=await fetchCompetitionHistory('CAF Champions League','20261129','20261129',{fetcher:async()=>Response.json({events:[]})});

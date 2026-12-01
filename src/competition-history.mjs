@@ -1,7 +1,90 @@
 import {parseLive,feedLeagues} from './live.mjs';
 import {recordHistoryRevision} from './history-revision.mjs';
+import {readSnapshot,scheduleCacheKey} from './schedule-cache.mjs';
 export const expandedHistory=Object.freeze(['Saudi Pro League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup']);
 function sameHistoricalResult(a,b){return ['league','providerId','date','home','away','homeGoals','awayGoals'].every(key=>a[key]===b[key]);}
+const day=86400000,slotDuration=5*60000,maxConcurrentRequests=3,maxDateWindow=3,emptyRecheckMs=30*day;
+const requestBudgets=Object.freeze(Object.fromEntries(expandedHistory.map(league=>[league,league==='Africa Cup of Nations'?1:3])));
+export const historyCollectionPolicy=Object.freeze({slotMinutes:5,maxConcurrentRequests,maxDateWindow,requestBudgets});
+const isoDay=value=>new Date(value).toISOString().slice(0,10);
+const dateCode=value=>value.replace(/-/g,'');
+const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(Date.parse(value)).toISOString().slice(0,10)===value;
+const daysInclusive=(start,end)=>Math.max(0,Math.floor((Date.parse(end)-Date.parse(start))/day)+1);
+const addDays=(value,count)=>isoDay(Date.parse(value)+count*day);
+const seasonStartYear=value=>{const [year,month]=value.split('-').map(Number);return month>=7?year:year-1};
+
+function nextLeagueSlot(league,now,priorities=null){
+ let slot=Math.floor(now/slotDuration)+1;
+ if(priorities){
+  const searchLimit=expandedHistory.length*4+priorities.length*4;
+  for(let offset=0;offset<searchLimit;offset++,slot++){
+   const background=expandedHistory[slot%expandedHistory.length],selected=priorities.length&&slot%4!==3?priorities[slot%priorities.length]:background;
+   if(selected===league)return new Date(slot*slotDuration).toISOString();
+  }
+ }
+ const index=expandedHistory.indexOf(league),offset=(index-slot%expandedHistory.length+expandedHistory.length)%expandedHistory.length;
+ slot+=offset;
+ return new Date(slot*slotDuration).toISOString();
+}
+
+function freshness(lastSuccess,now,expectedIntervalSeconds=expandedHistory.length*4*slotDuration/1000){
+ const age=Date.parse(lastSuccess||'');
+ const ageMs=now-age;
+ return {state:Number.isFinite(ageMs)&&ageMs>=0?ageMs<=expectedIntervalSeconds*1.5?'healthy':'stale':'unavailable',ageSeconds:Number.isFinite(ageMs)&&ageMs>=0?Math.floor(ageMs/1000):null,expectedIntervalSeconds};
+}
+
+function parseCalendar(payload,league,now){
+ const id=feedLeagues.find(([name])=>name===league)?.[1];
+ const meta=payload?.leagues?.find(item=>item.slug===id||item.abbreviation===league||item.name===league);
+ if(!meta)return null;
+ const calendar=meta.calendar;
+ const exactDates=meta.calendarType==='day'&&meta.calendarIsWhitelist===true&&Array.isArray(calendar)&&calendar.every(value=>typeof value==='string')
+  ?[...new Set(calendar.map(value=>value.slice(0,10)).filter(validDay))].sort()
+  :null;
+ return {season:Number.isInteger(meta.season?.year)?meta.season.year:null,type:meta.calendarType||null,whitelist:meta.calendarIsWhitelist===true,exactDates,startDate:meta.calendarStartDate||null,endDate:meta.calendarEndDate||null,checkedAt:new Date(now).toISOString(),source:'ESPN'};
+}
+
+function retryDelay(response,attempt){
+ const value=response.headers.get('Retry-After');
+ if(value){
+  const seconds=Number(value),timestamp=Date.parse(value);
+  const requested=Number.isFinite(seconds)?seconds*1000:Number.isFinite(timestamp)?timestamp-Date.now():0;
+  if(requested>0)return Math.min(24*60*60*1000,requested);
+ }
+ return Math.min(8000,500*2**attempt);
+}
+
+async function collectionPriority(env,slot,now){
+ const cached=await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null);
+ const snapshot=readSnapshot(cached,now);
+ const counts=new Map(),deadlines=new Map();
+ for(const match of snapshot.matches){
+  const deadline=Date.parse(match.kickoff);
+  if(!expandedHistory.includes(match.league)||match.status!=='upcoming'||!Number.isFinite(deadline)||deadline<=now||(!match.analysisPending&&match.verification?.passed===true&&!match.predictionReason))continue;
+  counts.set(match.league,(counts.get(match.league)||0)+1);
+  deadlines.set(match.league,Math.min(deadlines.get(match.league)||Infinity,deadline));
+ }
+ const priorities=[...counts.keys()].sort((a,b)=>deadlines.get(a)-deadlines.get(b)||(counts.get(b)-counts.get(a))||a.localeCompare(b));
+ const background=expandedHistory[slot%expandedHistory.length],priorityTurn=priorities.length>0&&slot%4!==3;
+ const league=priorityTurn?priorities[slot%priorities.length]:background;
+ const pendingFixtures=counts.get(league)||0;
+ const budget=league==='Africa Cup of Nations'?1:pendingFixtures>=10?3:pendingFixtures>0?2:1;
+ return {league,budget,pendingFixtures,nextDeadline:Number.isFinite(deadlines.get(league))?new Date(deadlines.get(league)).toISOString():null,prioritySource:snapshot.state,priorities};
+}
+
+async function mapConcurrent(items,limit,work){
+ const output=new Array(items.length);
+ let cursor=0;
+ const workers=Array.from({length:Math.min(limit,items.length)},async()=>{
+  while(cursor<items.length){
+   const index=cursor++;
+   output[index]=await work(items[index],index);
+  }
+ });
+ await Promise.all(workers);
+ return output;
+}
+
 export function historicalScoreboardURL(league,start,end){
  if(!expandedHistory.includes(league))throw Error('Unsupported competition');
  const id=feedLeagues.find(([name])=>name===league)?.[1];
@@ -16,7 +99,8 @@ export function parseCompetitionHistory(payload,league,now=Date.now()){
  const rows=new Map();
  for(const m of parseLive(payload,league)){
  if(m.status!=='finished'||!m.regulationFinal||!m.providerId||Date.parse(m.kickoff)>=now||!Array.isArray(m.score)||m.score.some(n=>!Number.isInteger(n)||n<0||n>30)||m.home===m.away)continue;
- const row={league,providerId:m.providerId,date:m.kickoff.slice(0,10),home:m.home,away:m.away,homeProviderTeamId:m.homeProviderTeamId,awayProviderTeamId:m.awayProviderTeamId,neutralSite:m.neutralSite,stage:m.stage||null,season:m.season,homeGoals:m.score[0],awayGoals:m.score[1]};
+ const date=m.kickoff.slice(0,10),url=historicalScoreboardURL(league,date.replace(/-/g,''),date.replace(/-/g,''));
+ const row={league,providerId:m.providerId,date,home:m.home,away:m.away,homeProviderTeamId:m.homeProviderTeamId,awayProviderTeamId:m.awayProviderTeamId,neutralSite:m.neutralSite,stage:m.stage||null,season:m.season,homeGoals:m.score[0],awayGoals:m.score[1],provenance:{provider:'ESPN',url,recordId:String(m.providerId),retrievedAt:new Date(now).toISOString()}};
  if(rows.has(m.providerId)&&!sameHistoricalResult(rows.get(m.providerId),row))throw Error('Conflicting historical result');
  rows.set(m.providerId,row);
  }
@@ -29,93 +113,174 @@ export async function fetchCompetitionHistory(league,start,end,{fetcher=fetch,no
  if(!Number.isFinite(from)||!Number.isFinite(to)||from>to||to-from>6*day)throw Error('Historical window must span one to seven valid dates');
  const dates=[];for(let timestamp=from;timestamp<=to;timestamp+=day)dates.push(new Date(timestamp).toISOString().slice(0,10).replace(/-/g,''));
  const sources=dates.map(date=>historicalScoreboardURL(league,date,date));
- const payloads=await Promise.all(sources.map(async source=>{
+ let requestAttempts=0,responseBytes=0;
+ const results=await mapConcurrent(dates,maxConcurrentRequests,async(date,index)=>{
+  const source=sources[index];
   for(let attempt=0;attempt<3;attempt++){
+   requestAttempts++;
    let response;
-   try{response=await fetcher(source,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}})}catch(error){if(attempt===2)throw Error('Historical scoreboard fetch failed: '+String(error?.message||error).slice(0,160));await sleep(250*2**attempt);continue}
-   if(!response.ok){
-    const detail=(await response.text()).replace(/\s+/g,' ').slice(0,200);
-    const message='Historical scoreboard HTTP '+response.status+(detail?': '+detail:'');
-    if((response.status!==429&&response.status<500)||attempt===2)throw Error(message);
-    await sleep(250*2**attempt);continue;
+   try{response=await fetcher(source,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}})}
+   catch(error){
+    if(attempt===2)return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Historical scoreboard fetch failed: '+String(error?.message||error).slice(0,160),requestAttempts:attempt+1};
+    await sleep(500*2**attempt);continue;
    }
-   const payload=await response.json();
-   if(!Array.isArray(payload?.events))throw Error('Invalid historical scoreboard payload');
-   if(payload.events.length>=500)throw Error('Historical window may be truncated');
-   return payload;
+   if(!response.ok){
+    const body=await response.text();responseBytes+=new TextEncoder().encode(body).length;
+    const detail=body.replace(/\s+/g,' ').slice(0,200);
+    const message='Historical scoreboard HTTP '+response.status+(detail?': '+detail:'');
+    const delay=retryDelay(response,attempt);
+    if(response.status===429&&attempt<2&&response.headers.has('Retry-After')&&delay>=30000)return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'rate-limited',error:message,retryAfterMs:delay,requestAttempts:attempt+1};
+    if((response.status===408||response.status===429||response.status>=500)&&attempt<2){await sleep(delay);continue}
+    return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:response.status===400||response.status===401||response.status===403||response.status===404?'unavailable':'failed',error:message,requestAttempts:attempt+1};
+   }
+   let text,payload;
+   try{text=await response.text();responseBytes+=new TextEncoder().encode(text).length;payload=JSON.parse(text)}
+   catch(error){return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Invalid historical scoreboard JSON: '+String(error?.message||error).slice(0,120),requestAttempts:attempt+1}}
+   if(!Array.isArray(payload?.events))return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Invalid historical scoreboard payload',requestAttempts:attempt+1};
+   if(payload.events.length>=500)return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Historical date may be truncated',requestAttempts:attempt+1};
+   const matches=parseCompetitionHistory(payload,league,now),calendar=parseCalendar(payload,league,now);
+   return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:matches.length?'collected':'empty',matches,calendar,requestAttempts:attempt+1};
   }
-  throw Error('Historical scoreboard retries exhausted');
- }));
- const payload={events:payloads.flatMap(result=>result.events)};
- const matches=parseCompetitionHistory(payload,league,now);
- return {league,source:sources[0],sources,retrievedAt:new Date(now).toISOString(),matches,state:matches.length?'collected':'empty',modelEnabled:false};
+  return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8),state:'failed',error:'Historical scoreboard retries exhausted',requestAttempts:3};
+ });
+ const matches=results.flatMap(result=>result.matches||[]);
+ const calendars=Object.fromEntries(results.filter(result=>Number.isInteger(result.calendar?.season)).map(result=>[result.calendar.season,result.calendar]));
+ return {league,source:'ESPN',sources,retrievedAt:new Date(now).toISOString(),matches,dateResults:results,calendars,requestAttempts,responseBytes,state:results.some(result=>['failed','unavailable','rate-limited'].includes(result.state))?'partial':matches.length?'collected':'empty',modelEnabled:false};
 }
 
-const day=86400000,slotDuration=30*60000;
 export const historyLookbackDays=Object.freeze({'Saudi Pro League':730,'CAF Champions League':1095,'CAF Confederation Cup':1095,'Africa Cup of Nations':1825,'UEFA Champions League':730,'UEFA Europa League':730,'UEFA Conference League':730,'FA Cup':730});
-const isoDay=value=>new Date(value).toISOString().slice(0,10);
-const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(Date.parse(value)).toISOString().slice(0,10)===value;
-const daysInclusive=(start,end)=>Math.max(0,Math.floor((Date.parse(end)-Date.parse(start))/day)+1);
-function nextLeagueSlot(league,now){
- let slot=Math.floor(now/slotDuration)+1;
- const index=expandedHistory.indexOf(league),offset=(index-slot%expandedHistory.length+expandedHistory.length)%expandedHistory.length;
- slot+=offset;
- return new Date(slot*slotDuration).toISOString();
-}
-function freshness(lastSuccess,now){
- const age=Date.parse(lastSuccess||'');
- const ageMs=now-age,expectedIntervalSeconds=expandedHistory.length*30*60;
- return {state:Number.isFinite(ageMs)&&ageMs>=0?ageMs<=expectedIntervalSeconds*1.5?'healthy':'stale':'unavailable',ageSeconds:Number.isFinite(ageMs)&&ageMs>=0?Math.floor(ageMs/1000):null,expectedIntervalSeconds};
-}
-export async function syncExpandedHistory(env,now=Date.now(),fetcher=fetch){
- const slot=Math.floor(now/slotDuration),minuteSlot=Math.floor(now/60000);
- if(minuteSlot%30!==0)return {state:'waiting',skipReason:'not-collection-slot',nextScheduledAt:new Date((slot+1)*slotDuration).toISOString()};
- const league=expandedHistory[slot%expandedHistory.length],key='expanded-history:'+league;
- const statusKey='expanded-history-status:'+league,priorStatus=await env.LIVE_CACHE.get(statusKey,'json');
- const old=await env.LIVE_CACHE.get(key,'json');
- const backfillInitialized=validDay(old?.backfillStartDate)&&validDay(old?.backfillEndDate)&&validDay(old?.nextBackfillDate);
- if(old&&backfillInitialized&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached',skipReason:'history-cache-fresh',nextScheduledAt:nextLeagueSlot(league,now)};
- if(Number.isFinite(Date.parse(priorStatus?.retryAt))&&Date.parse(priorStatus.retryAt)>now)return {state:'waiting',skipReason:'provider-backoff',nextScheduledAt:priorStatus.retryAt};
- const today=isoDay(now),yesterday=isoDay(Date.parse(today)-day),lookbackDays=historyLookbackDays[league];
- const backfillStartDate=validDay(old?.backfillStartDate)?old.backfillStartDate:isoDay(Date.parse(today)-lookbackDays*day);
- const backfillEndDate=validDay(old?.backfillEndDate)?old.backfillEndDate:isoDay(Date.parse(yesterday)-day);
- const backfillDatesTotal=daysInclusive(backfillStartDate,backfillEndDate);
- const cursor=validDay(old?.nextBackfillDate)?old.nextBackfillDate:backfillEndDate;
- const lastRecent=validDay(old?.latestCollected)&&Date.parse(old.latestCollected)<=Date.parse(yesterday)?old.latestCollected:null;
- const recent=!lastRecent||Date.parse(lastRecent)<Date.parse(yesterday);
- if(!recent&&Date.parse(cursor)<Date.parse(backfillStartDate)){
-  const completed={...priorStatus,league,state:'complete',backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed:backfillDatesTotal,backfillDatesRemaining:0,backfillProgress:1,backfillComplete:true,checkedAt:new Date(now).toISOString(),nextScheduledAt:nextLeagueSlot(league,now),freshness:freshness(priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),modelEnabled:false};
-  await env.LIVE_CACHE.put(statusKey,JSON.stringify(completed),{expirationTtl:604800});
-  return {state:'waiting',skipReason:'historical-backfill-complete',nextScheduledAt:completed.nextScheduledAt};
+const acceptedDateStates=new Set(['collected','empty','calendar-skip']);
+function needsRequest(coverage,date,calendar,now){
+ if(calendar?.type==='day'&&calendar.whitelist&&Array.isArray(calendar.exactDates)&&!calendar.exactDates.includes(date)){
+  coverage[date]={state:'calendar-skip',checkedAt:calendar.checkedAt,source:'ESPN season calendar',recheckAt:new Date(now+7*day).toISOString()};
+  return false;
  }
- const recentStart=lastRecent?isoDay(Math.max(Date.parse(backfillStartDate),Date.parse(lastRecent)+day)):yesterday;
- const start=recent?recentStart:isoDay(Math.max(Date.parse(backfillStartDate),Date.parse(cursor)-6*day));
- const target=recent?isoDay(Math.min(Date.parse(yesterday),Date.parse(start)+6*day)):cursor;
- const date=target.replace(/-/g,''),checkedAt=new Date(now).toISOString();
+ const prior=coverage[date];
+ if(prior?.state==='collected')return false;
+ if(prior?.state==='empty'&&Date.parse(prior.recheckAt||'')>now)return false;
+ if(prior?.state==='calendar-skip'&&!(calendar?.type==='day'&&calendar.whitelist&&calendar.exactDates?.includes(date))&&Date.parse(prior.recheckAt||'')>now)return false;
+ if(['failed','unavailable','rate-limited'].includes(prior?.state)&&Date.parse(prior.retryAt||'')>now)return false;
+ return true;
+}
+
+function chooseDates(coverage,calendars,start,end,budget,now,ascending=true){
+ const dates=[];
+ let current=start;
+ while((ascending?Date.parse(current)<=Date.parse(end):Date.parse(current)>=Date.parse(end))&&dates.length<budget){
+  const date=current,calendar=calendars[seasonStartYear(date)];
+  if(needsRequest(coverage,date,calendar,now))dates.push(date);
+  current=addDays(current,ascending?1:-1);
+ }
+ return dates;
+}
+
+function processedDates(coverage,start,end){
+ return Object.entries(coverage).filter(([date,item])=>date>=start&&date<=end&&acceptedDateStates.has(item.state)).length;
+}
+
+function latestContiguousDate(coverage,lastCollected,start,end){
+ let current=validDay(lastCollected)?addDays(lastCollected,1):start;
+ let latest=validDay(lastCollected)?lastCollected:null;
+ while(Date.parse(current)<=Date.parse(end)&&acceptedDateStates.has(coverage[current]?.state)){
+  latest=current;
+  current=addDays(current,1);
+ }
+ return latest;
+}
+
+function collectionRate(coverage,now){
+ const recent=Object.values(coverage).filter(item=>Date.parse(item.checkedAt||'')>=now-7*day&&Date.parse(item.checkedAt||'')<=now&&acceptedDateStates.has(item.state)&&item.state!=='calendar-skip');
+ if(recent.length<2)return {datesPerDay:null,sampleDays:0};
+ const earliest=Math.min(...recent.map(item=>Date.parse(item.checkedAt)));
+ const sampleDays=Math.min(7,(now-earliest)/day);
+ return {datesPerDay:sampleDays>=0.25?recent.length/sampleDays:null,sampleDays};
+}
+
+function dateRetryAt(result,prior,now){
+ if(result.state==='rate-limited')return new Date(now+Math.max(30000,result.retryAfterMs||0)).toISOString();
+ const failures=(prior?.consecutiveFailures||0)+1;
+ const base=result.state==='unavailable'?6*3600000:15*60000;
+ return new Date(now+Math.min(24*3600000,base*2**Math.min(failures-1,6))).toISOString();
+}
+
+export async function syncExpandedHistory(env,now=Date.now(),fetcher=fetch){
+ const minuteSlot=Math.floor(now/60000);
+ if(minuteSlot%historyCollectionPolicy.slotMinutes!==0)return {state:'waiting',skipReason:'not-collection-slot',nextScheduledAt:new Date((Math.floor(now/slotDuration)+1)*slotDuration).toISOString()};
+ const slot=Math.floor(now/slotDuration),priority=await collectionPriority(env,slot,now),league=priority.league,budget=priority.budget,key='expanded-history:'+league,nextScheduledAt=nextLeagueSlot(league,now,priority.priorities);
+ const statusKey='expanded-history-status:'+league,priorStatus=await env.LIVE_CACHE.get(statusKey,'json'),old=await env.LIVE_CACHE.get(key,'json');
+ const today=isoDay(now),yesterday=addDays(today,-1),lookbackDays=historyLookbackDays[league],checkedAt=new Date(now).toISOString(),started=performance.now();
+ const backfillStartDate=validDay(old?.backfillStartDate)?old.backfillStartDate:addDays(today,-lookbackDays);
+ const backfillEndDate=validDay(old?.backfillEndDate)?old.backfillEndDate:addDays(yesterday,-1);
+ const backfillDatesTotal=daysInclusive(backfillStartDate,backfillEndDate);
+ const coverage={...(old?.dateCoverage||{})},calendars={...(old?.calendars||{})};
+ const recentStart=validDay(old?.latestCollected)?addDays(old.latestCollected,1):yesterday;
+ let dates=Date.parse(recentStart)<=Date.parse(yesterday)?chooseDates(coverage,calendars,recentStart,yesterday,budget,now,true):[];
+ let collectionType=dates.length?'recent':'backfill';
+ const currentCursor=validDay(old?.nextBackfillDate)?old.nextBackfillDate:backfillEndDate;
+ const legacyBackfillDates=Number.isSafeInteger(old?.legacyBackfillDates)?old.legacyBackfillDates:!Object.keys(coverage).length&&validDay(old?.nextBackfillDate)?Date.parse(old.nextBackfillDate)<Date.parse(backfillStartDate)?backfillDatesTotal:Date.parse(old.nextBackfillDate)<Date.parse(backfillEndDate)?daysInclusive(addDays(old.nextBackfillDate,1),backfillEndDate):0:0;
+ if(!dates.length&&Date.parse(currentCursor)>=Date.parse(backfillStartDate)){
+  const windowStart=isoDay(Math.max(Date.parse(backfillStartDate),Date.parse(addDays(currentCursor,-Math.min(maxDateWindow,budget)+1))));
+  dates=chooseDates(coverage,calendars,currentCursor,windowStart,budget,now,false);
+ }
+ dates.sort();
+ if(!dates.length){
+  const latestCollected=latestContiguousDate(coverage,old?.latestCollected,recentStart,yesterday);
+  let nextBackfillDate=currentCursor;
+  while(validDay(nextBackfillDate)&&Date.parse(nextBackfillDate)>=Date.parse(backfillStartDate)&&acceptedDateStates.has(coverage[nextBackfillDate]?.state))nextBackfillDate=addDays(nextBackfillDate,-1);
+  const legacyBackfillComplete=Date.parse(currentCursor)<Date.parse(backfillStartDate)&&!Object.keys(old?.dateCoverage||{}).length;
+  const backfillDatesProcessed=legacyBackfillComplete?backfillDatesTotal:Math.min(backfillDatesTotal,processedDates(coverage,backfillStartDate,backfillEndDate)+legacyBackfillDates),backfillDatesRemaining=Math.max(0,backfillDatesTotal-backfillDatesProcessed);
+  const status={...priorStatus,league,source:'ESPN',state:backfillDatesRemaining===0?'scanned':'waiting',skipReason:backfillDatesRemaining===0?'historical-backfill-complete':'no-unprocessed-dates-due',matches:old?.matches?.length||0,checkedAt,lastCheck:checkedAt,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1,backfillComplete:backfillDatesRemaining===0,dataCompleteness:'not-certified-by-empty-responses',nextScheduledAt,freshness:freshness(priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),requestBudget:budget,pendingUpcomingFixtures:priority.pendingFixtures,nextUpcomingDeadline:priority.nextDeadline,prioritySnapshotState:priority.prioritySource,maxConcurrentRequests,modelEnabled:false};
+  await env.LIVE_CACHE.put(key,JSON.stringify({...old,league,source:'ESPN',dateCoverage:coverage,calendars,legacyBackfillDates,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1,backfillComplete:backfillDatesRemaining===0}),{});
+  await env.LIVE_CACHE.put(statusKey,JSON.stringify(status),{});
+  return {state:'skipped',league,source:'ESPN',skipReason:status.skipReason,datesProcessed:0,datesRemaining:backfillDatesRemaining,datesPerDay:priorStatus?.datesPerDay??null,estimatedCompletionDays:priorStatus?.estimatedCompletionDays??null,lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,nextScheduledAt:status.nextScheduledAt};
+ }
+
  try{
-  const data=await fetchCompetitionHistory(league,start.replace(/-/g,''),date,{now,fetcher});
-  const rows=new Map((old?.matches||[]).filter(m=>validDay(m.date)&&Date.parse(m.date)>=now-lookbackDays*day).map(m=>[m.providerId,m]));
-  for(const m of data.matches){const prior=rows.get(m.providerId);if(prior&&!sameHistoricalResult(prior,m))throw Error('Historical result conflict');rows.set(m.providerId,prior?{...prior,...m}:m)}
+  const data=await fetchCompetitionHistory(league,dateCode(dates[0]),dateCode(dates[dates.length-1]),{now,fetcher});
+  for(const [season,calendar] of Object.entries(data.calendars))calendars[season]=calendar;
+  for(const result of data.dateResults){
+   const prior=coverage[result.date];
+   if(acceptedDateStates.has(result.state)){
+    const count=result.matches?.length||0;
+    coverage[result.date]={state:result.state,checkedAt,recheckAt:result.state==='empty'?new Date(now+emptyRecheckMs).toISOString():null,matchCount:count,source:'ESPN',provenanceUrl:historicalScoreboardURL(league,dateCode(result.date),dateCode(result.date))};
+   }else{
+    coverage[result.date]={state:result.state,checkedAt,retryAt:dateRetryAt(result,prior,now),consecutiveFailures:(prior?.consecutiveFailures||0)+1,error:result.error||'Historical source unavailable',source:'ESPN',provenanceUrl:historicalScoreboardURL(league,dateCode(result.date),dateCode(result.date))};
+   }
+  }
+  const cachedMatches=(old?.matches||[]).filter(match=>match.providerId&&validDay(match.date)&&Date.parse(match.date)>=now-lookbackDays*day).map(match=>match.provenance?match:{...match,provenance:{provider:'ESPN',url:historicalScoreboardURL(league,dateCode(match.date),dateCode(match.date)),recordId:String(match.providerId),retrievedAt:old?.retrievedAt||null}});
+  const rows=new Map(cachedMatches.map(match=>[String(match.providerId),match]));
+  let newMatches=0;
+  for(const match of data.matches){
+   const id=String(match.providerId),prior=rows.get(id);
+   if(prior&&!sameHistoricalResult(prior,match))throw Error('Historical result conflict');
+   if(!prior)newMatches++;
+   rows.set(id,prior?{...prior,...match}:match);
+  }
   const matches=[...rows.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-3000);
-  const latestCollected=recent?target:lastRecent||old?.latestCollected||null;
-  const backfillOverlap=recent&&Date.parse(cursor)>=Date.parse(start)&&Date.parse(cursor)<=Date.parse(target);
-  const nextBackfillDate=recent?(backfillOverlap?isoDay(Date.parse(start)-day):cursor):isoDay(Date.parse(start)-day);
-  const backfillDatesRemaining=Date.parse(nextBackfillDate)>=Date.parse(backfillStartDate)?daysInclusive(backfillStartDate,nextBackfillDate):0;
-  const backfillDatesProcessed=Math.max(0,backfillDatesTotal-backfillDatesRemaining);
+  const latestCollected=latestContiguousDate(coverage,old?.latestCollected,recentStart,yesterday);
+  let nextBackfillDate=currentCursor;
+  while(validDay(nextBackfillDate)&&Date.parse(nextBackfillDate)>=Date.parse(backfillStartDate)&&acceptedDateStates.has(coverage[nextBackfillDate]?.state))nextBackfillDate=addDays(nextBackfillDate,-1);
+  const backfillDatesProcessed=Math.min(backfillDatesTotal,processedDates(coverage,backfillStartDate,backfillEndDate)+legacyBackfillDates),backfillDatesRemaining=Math.max(0,backfillDatesTotal-backfillDatesProcessed);
   const backfillComplete=backfillDatesRemaining===0;
-  const checkpoint={from:start,to:target,dates:data.sources.length,matches:data.matches.length,state:data.state,checkedAt};
-  const checkpoints=[...(old?.checkpoints||[]),checkpoint].slice(-40);
-  const saved={...data,matches,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1,backfillComplete,checkpoints};
-  await env.LIVE_CACHE.put(key,JSON.stringify(saved),{expirationTtl:604800});
-  await recordHistoryRevision(env,league,'expanded',data.retrievedAt);
-  const status={league,source:'ESPN',state:backfillComplete?'complete':'collecting',lastCollectionState:data.state,lastTargetDate:target,lastWindowStart:start,lastCollectedCount:data.matches.length,processedRecords:data.matches.length,lastAttemptProcessedRecords:data.matches.length,matches:matches.length,checkedAt,lastCheck:checkedAt,lastSuccessfulCheck:checkedAt,lastSuccessfulProcessing:checkedAt,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:saved.backfillProgress,backfillComplete,lastWindow:checkpoint,checkpoints,consecutiveFailures:0,failureReason:null,error:null,retryAt:null,recoveryState:priorStatus?.consecutiveFailures?'recovered':null,nextScheduledAt:nextLeagueSlot(league,now),freshness:freshness(checkedAt,now),seasonMatches:Object.fromEntries([...new Set(matches.map(match=>match.season).filter(Number.isInteger))].sort().map(season=>[season,matches.filter(match=>match.season===season).length])),modelEnabled:false};
-  await env.LIVE_CACHE.put(statusKey,JSON.stringify(status),{expirationTtl:604800});
-  return {state:'completed',processedCount:data.matches.length,nextScheduledAt:status.nextScheduledAt};
+  const successfulDates=data.dateResults.filter(result=>acceptedDateStates.has(result.state)).length;
+  const failedDates=data.dateResults.filter(result=>!acceptedDateStates.has(result.state));
+  const checkpoint={from:dates[0],to:dates[dates.length-1],dates:successfulDates,requests:data.requestAttempts,matches:data.matches.length,state:data.state,collectionType,checkedAt};
+  const checkpoints=[...(old?.checkpoints||[]),checkpoint].slice(-100);
+  const saved={...old,...data,matches,dateCoverage:coverage,calendars,legacyBackfillDates,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1,backfillComplete,checkpoints};
+  const estimatedKVBytes=new TextEncoder().encode(JSON.stringify(saved)).length;
+  if(estimatedKVBytes>10*1024*1024)throw Error('Historical cache safety limit exceeded');
+  await env.LIVE_CACHE.put(key,JSON.stringify(saved),{});
+  if(newMatches)await recordHistoryRevision(env,league,'expanded',data.retrievedAt);
+  const rate=collectionRate(coverage,now),emptyDateCount=Object.values(coverage).filter(item=>item.state==='empty').length,unavailableDateCount=Object.values(coverage).filter(item=>item.state==='unavailable').length;
+  const failed=failedDates.length>0,failureReason=failed?failedDates.map(result=>result.error).filter(Boolean).join('; ').slice(0,220):null;
+  const wallDurationMs=Math.max(0,Math.round(performance.now()-started));
+  const status={league,source:'ESPN',state:failed?'degraded':backfillComplete?'scanned':'collecting',lastCollectionState:data.state,lastTargetDate:dates[dates.length-1],lastWindowStart:dates[0],lastCollectedCount:newMatches,processedRecords:newMatches,lastAttemptProcessedRecords:newMatches,matches:matches.length,checkedAt,lastCheck:checkedAt,lastSuccessfulCheck:successfulDates?checkedAt:priorStatus?.lastSuccessfulCheck||null,lastSuccessfulProcessing:successfulDates?checkedAt:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,latestCollected,nextBackfillDate,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:saved.backfillProgress,backfillComplete,dataCompleteness:emptyDateCount?'provisional-empty-responses':'incomplete',emptyDateCount,unavailableDateCount,lastWindow:checkpoint,checkpoints,consecutiveFailures:failed?(priorStatus?.consecutiveFailures||0)+1:0,failureReason,error:failureReason,retryAt:failed?failedDates.map(result=>coverage[result.date]?.retryAt).filter(Boolean).sort()[0]||null:null,recoveryState:priorStatus?.consecutiveFailures&&!failed?'recovered':failed?'retry-scheduled':null,nextScheduledAt,freshness:freshness(successfulDates?checkedAt:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),seasonMatches:Object.fromEntries([...new Set(matches.map(match=>match.season).filter(Number.isInteger))].sort().map(season=>[season,matches.filter(match=>match.season===season).length])),requestBudget:budget,pendingUpcomingFixtures:priority.pendingFixtures,nextUpcomingDeadline:priority.nextDeadline,prioritySnapshotState:priority.prioritySource,requestsUsed:data.requestAttempts,maxConcurrentRequests,responseBytes:data.responseBytes,wallDurationMs,estimatedKVBytes,cpuTimeMs:null,cpuTimeSource:'Cloudflare invocation analytics; not exposed to Worker JavaScript',datesPerDay:rate.datesPerDay,rateSampleDays:rate.sampleDays,estimatedCompletionDays:rate.datesPerDay?backfillDatesRemaining/rate.datesPerDay:null,modelEnabled:false};
+  await env.LIVE_CACHE.put(statusKey,JSON.stringify(status),{});
+  return {state:failed?'degraded':'completed',league,source:'ESPN',processedCount:newMatches,matchCount:newMatches,datesProcessed:successfulDates,datesRemaining:backfillDatesRemaining,requestCount:data.requestAttempts,responseBytes:data.responseBytes,datesPerDay:rate.datesPerDay,estimatedCompletionDays:status.estimatedCompletionDays,lastSuccessfulProcessing:status.lastSuccessfulProcessing,wallDurationMs,nextScheduledAt:status.nextScheduledAt,failureReason};
  }catch(error){
-  const consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryMs=Math.min(24*3600000,2*3600000*2**Math.min(consecutiveFailures-1,3)),failureReason=String(error?.message||error).slice(0,220),retryAt=new Date(now+retryMs).toISOString();
-  const backfillDatesRemaining=validDay(cursor)&&validDay(backfillStartDate)&&Date.parse(cursor)>=Date.parse(backfillStartDate)?daysInclusive(backfillStartDate,cursor):0;
-  const backfillDatesProcessed=Math.max(0,backfillDatesTotal-backfillDatesRemaining);
-  await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,source:'ESPN',state:'failed',matches:old?.matches?.length||0,processedRecords:0,lastAttemptProcessedRecords:0,checkedAt,lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,failureReason,error:failureReason,consecutiveFailures,retryAt,recoveryState:'retry-scheduled',nextScheduledAt:retryAt,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:0,backfillComplete:backfillDatesRemaining===0,freshness:freshness(priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),modelEnabled:false}),{expirationTtl:604800});
+  const failureReason=String(error?.message||error).slice(0,220),consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryAt=new Date(now+Math.min(24*3600000,15*60000*2**Math.min(consecutiveFailures-1,6))).toISOString();
+  const backfillDatesProcessed=Math.min(backfillDatesTotal,processedDates(coverage,backfillStartDate,backfillEndDate)+legacyBackfillDates),backfillDatesRemaining=Math.max(0,backfillDatesTotal-backfillDatesProcessed);
+  await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,source:'ESPN',state:'failed',matches:old?.matches?.length||0,processedRecords:0,lastAttemptProcessedRecords:0,checkedAt,lastCheck:checkedAt,lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,failureReason,error:failureReason,consecutiveFailures,retryAt,recoveryState:'retry-scheduled',nextScheduledAt:retryAt,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:0,backfillComplete:backfillDatesRemaining===0,freshness:freshness(priorStatus?.lastSuccessfulProcessing||old?.retrievedAt,now),requestBudget:budget,maxConcurrentRequests,modelEnabled:false}),{});
   return {state:'failed',failureReason,nextScheduledAt:retryAt};
  }
 }
@@ -124,7 +289,7 @@ export async function expandedHistoryHealth(env,now=Date.now()){
   const status=await env.LIVE_CACHE.get('expanded-history-status:'+league,'json');
   const data=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
   const lastSuccessfulProcessing=status?.lastSuccessfulProcessing||data?.retrievedAt||null;
-  const today=isoDay(now),backfillStartDate=status?.backfillStartDate||data?.backfillStartDate||isoDay(Date.parse(today)-historyLookbackDays[league]*day),backfillEndDate=status?.backfillEndDate||data?.backfillEndDate||isoDay(Date.parse(today)-2*day),backfillDatesTotal=status?.backfillDatesTotal??data?.backfillDatesTotal??daysInclusive(backfillStartDate,backfillEndDate),cursor=status?.nextBackfillDate||data?.nextBackfillDate||backfillEndDate,backfillDatesRemaining=status?.backfillDatesRemaining??data?.backfillDatesRemaining??(Date.parse(cursor)>=Date.parse(backfillStartDate)?daysInclusive(backfillStartDate,cursor):0),backfillDatesProcessed=status?.backfillDatesProcessed??data?.backfillDatesProcessed??Math.max(0,backfillDatesTotal-backfillDatesRemaining);
-  return {...status,league,source:'ESPN',state:status?.state||'waiting',matches:status?.matches??data?.matches?.length??0,lastSuccessfulProcessing,lastCheck:status?.lastCheck||status?.checkedAt||null,latestCollected:status?.latestCollected||data?.latestCollected||null,nextBackfillDate:cursor,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:status?.backfillProgress??data?.backfillProgress??(backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1),backfillComplete:status?.backfillComplete??data?.backfillComplete??backfillDatesRemaining===0,lastWindow:status?.lastWindow||data?.checkpoints?.at(-1)||null,checkpoints:status?.checkpoints||data?.checkpoints||[],nextScheduledAt:status?.nextScheduledAt||nextLeagueSlot(league,now),freshness:freshness(lastSuccessfulProcessing,now),modelEnabled:false};
+  const today=isoDay(now),backfillStartDate=status?.backfillStartDate||data?.backfillStartDate||addDays(today,-historyLookbackDays[league]),backfillEndDate=status?.backfillEndDate||data?.backfillEndDate||addDays(addDays(today,-1),-1),backfillDatesTotal=status?.backfillDatesTotal??data?.backfillDatesTotal??daysInclusive(backfillStartDate,backfillEndDate),cursor=status?.nextBackfillDate||data?.nextBackfillDate||backfillEndDate,processed=processedDates(data?.dateCoverage||{},backfillStartDate,backfillEndDate),backfillDatesProcessed=status?.backfillDatesProcessed??data?.backfillDatesProcessed??processed,backfillDatesRemaining=status?.backfillDatesRemaining??data?.backfillDatesRemaining??Math.max(0,backfillDatesTotal-backfillDatesProcessed),rate=collectionRate(data?.dateCoverage||{},now);
+  return {...status,league,source:'ESPN',state:status?.state||'waiting',matches:status?.matches??data?.matches?.length??0,lastSuccessfulProcessing,lastCheck:status?.lastCheck||status?.checkedAt||null,latestCollected:status?.latestCollected||data?.latestCollected||null,nextBackfillDate:cursor,backfillStartDate,backfillEndDate,backfillDatesTotal,backfillDatesProcessed,backfillDatesRemaining,backfillProgress:status?.backfillProgress??data?.backfillProgress??(backfillDatesTotal?backfillDatesProcessed/backfillDatesTotal:1),backfillComplete:status?.backfillComplete??data?.backfillComplete??backfillDatesRemaining===0,lastWindow:status?.lastWindow||data?.checkpoints?.at(-1)||null,checkpoints:status?.checkpoints||data?.checkpoints||[],nextScheduledAt:status?.nextScheduledAt||nextLeagueSlot(league,now),freshness:freshness(lastSuccessfulProcessing,now),datesPerDay:status?.datesPerDay??rate.datesPerDay,estimatedCompletionDays:status?.estimatedCompletionDays??(rate.datesPerDay?backfillDatesRemaining/rate.datesPerDay:null),emptyDateCount:status?.emptyDateCount??Object.values(data?.dateCoverage||{}).filter(item=>item.state==='empty').length,dataCompleteness:status?.dataCompleteness||'not-certified-by-empty-responses',requestBudget:status?.requestBudget??requestBudgets[league],maxConcurrentRequests,modelEnabled:false};
  }));
 }

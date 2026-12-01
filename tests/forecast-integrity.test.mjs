@@ -11,4 +11,7 @@ test('draw-most-likely forecasts disclose the draw in the displayed pick',()=>{
  const forecast=attachForecast({...m,league:'La Liga',home:'Home',away:'Away',provider:'ESPN'}, {league:'La Liga',retrievedAt:new Date(now).toISOString(),matches:rows},now);
  assert.equal(forecast.recommendation.drawMostLikely,true);
  assert.match(forecast.pick,/draw most likely/);
+ assert.equal(forecast.markets.oneXTwo.probabilities.reduce((sum,value)=>sum+value,0),1);
+ assert.equal(forecast.markets.btts.probabilities.yes+forecast.markets.btts.probabilities.no,1);
+ assert.match(forecast.outcomes.find(([label])=>label==='Both teams to score')[1],/qualified|unqualified/);
 });

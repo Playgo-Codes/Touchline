@@ -59,6 +59,9 @@ test('cup walk-forward excludes same-day and future results and stays shadow-onl
  assert.ok(report.evaluated>0);
  assert.ok(report.coverage>0);
  assert.ok(Number.isFinite(report.baselineAccuracy));
+ assert.ok(report.models.dixonColes.sampleSize>0);
+ assert.ok(report.models.elo.sampleSize>0);
+ assert.equal(report.models.elo.productionRecommendationsEnabled,false);
  assert.equal(report.modelEnabled,false);
  assert.equal(report.productionRecommendationsEnabled,false);
 });

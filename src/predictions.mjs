@@ -11,6 +11,7 @@ import {estimateGoals,teamKey,identitySuggestions} from './multi-league.mjs';
 import {resolveHistoricalTeam,teamProviders} from './team-identity.mjs';
 import {cupCompetitions,cupShadow} from './cup-model.mjs';
 import {probabilityForecast} from './probability.mjs';
+import {marketForecast} from './ledger.mjs';
 import {recordHistoryRevision} from './history-revision.mjs';
 const historyFreshness=(stamp,now,expectedIntervalSeconds)=>{
  const age=now.getTime()-Date.parse(stamp||'');
@@ -67,7 +68,10 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const confidenceGrade={grade:Math.min(...estimate.games)>=8&&agreement.state==='agreement'?'stronger-evidence':Math.min(...estimate.games)>=6?'moderate-evidence':'limited-evidence',scope:'Historical sample and model agreement, not calibrated probability of correctness',samples:estimate.games};
  if(match.league==='Saudi Pro League')return {...forecast,analysisPending:true,predictionReason:'Saudi experimental forecast awaiting competition-specific validation',verification:{passed:false},recommendation:{...r,qualifies:false},eligibleForRanking:false,mode:'shadow',pick:r.team?r.team+' · experimental estimate':'No unique favorite',outcomes:outcomes.map(([label,value])=>[label,label==='Winner'?'No validated winner':value])};
  const verification=verifyForecast(forecast,now);
- return {...forecast,restEvidence:{home:restEvidence(h2hRows,match.home,now,match.kickoff),away:restEvidence(h2hRows,match.away,now,match.kickoff)},ensembleShadow:ensemble(forecast,shadow,h2hShadow),h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:estimate.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
+ const markets=marketForecast({...forecast,verification,games:estimate.games});
+ const status=(market,side)=>market?.qualified&&market.pick===side?' · qualified':' · unqualified';
+ const qualifiedOutcomes=outcomes.map(([label,value])=>label==='Both teams to score'?[label,value+status(markets.btts,true)]:label==='BTTS No'?[label,value+status(markets.btts,false)]:label==='Over 2.5 goals'?[label,value+status(markets.over25,true)]:label==='Under 2.5 goals'?[label,value+status(markets.over25,false)]:[label,value]);
+ return {...forecast,markets,outcomes:qualifiedOutcomes,restEvidence:{home:restEvidence(h2hRows,match.home,now,match.kickoff),away:restEvidence(h2hRows,match.away,now,match.kickoff)},ensembleShadow:ensemble(forecast,shadow,h2hShadow),h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:estimate.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:'observation-only',usedInProbability:false}},challenger:shadow};
 }
 export async function enrichForecasts(matches,env,now=Date.now()){
  if(!env?.LIVE_CACHE)return matches;
