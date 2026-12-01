@@ -36,6 +36,7 @@ function safeEqual(a,b){
  return diff===0;
 }
 function authorised(request,env){if(!env?.WORKER_SYNC_SECRET)return 'disabled';const auth=request.headers.get('Authorization')||'';const token=/^Bearer\s+([^\s]+)$/i.exec(auth)?.[1]||'';return safeEqual(token,env.WORKER_SYNC_SECRET)?'ok':'denied';}
+function jsonError(message,status,extra={}){return Response.json({error:message,code:status,requestId:crypto.randomUUID()},{status,headers:{'Cache-Control':'no-store',...extra}})}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env)]);
@@ -244,11 +245,11 @@ export default {
    if(request.method==='GET'&&path==='/sw.js')return new Response(worker,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
    if(path==='/admin'||path==='/performance'||path==='/performance-data'||path.startsWith('/prediction-')||['/agent-health','/fixture-health','/caf-model-health','/history-health','/analysis-health','/forecast-health'].includes(path)){
     const secret=env.ADMIN_REPORT_SECRET;
-    if(typeof secret!=='string'||secret.length<24)return new Response('Internal reports not configured',{status:503,headers:{'Cache-Control':'no-store'}});
+    if(typeof secret!=='string'||secret.length<24)return jsonError('Internal reports not configured',503);
     const auth=request.headers.get('Authorization')||'';
     let valid=false;
     try{const basic=/^Basic ([A-Za-z0-9+/=]+)$/i.exec(auth);valid=basic?safeEqual(atob(basic[1]),'admin:'+secret):safeEqual(auth,'Bearer '+secret);}catch{}
-    if(!valid)return new Response('Administrator authentication required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Touchline internal reports", charset="UTF-8"','Cache-Control':'no-store'}});
+    if(!valid)return jsonError('Administrator authentication required',401,{'WWW-Authenticate':'Basic realm="Touchline internal reports", charset="UTF-8"'});
    }
    if(path==='/performance-summary'&&request.method==='GET'){
     const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
@@ -321,20 +322,20 @@ export default {
     return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providerCount:feed.providers?.length||0},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
-    if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{Allow:'POST'}});
+    if(request.method!=='POST')return jsonError('Method not allowed',405,{Allow:'POST'});
     const state=authorised(request,env);
-    if(state==='disabled')return new Response('Sync disabled',{status:503});
-    if(state==='denied')return new Response('Unauthorized',{status:401});
+    if(state==='disabled')return jsonError('Sync disabled',503);
+    if(state==='denied')return jsonError('Unauthorized',401);
     const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/schedule')return await schedule(request,env);
-   if(path!=='/')return new Response('Not found',{status:404});
+   if(path!=='/')return jsonError('Not found',404);
    const data={matches:[],feed:{state:'waiting',online:false},analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
    return new Response(page.replace('__SCHEDULE__',()=>JSON.stringify(data).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
   }catch(error){
    console.error('Touchline request failed',error?.message||'unknown error');
-   return Response.json({error:'Internal server error'},{status:500,headers:{'Cache-Control':'no-store'}});
+   return jsonError('Internal server error',500);
   }
  }
 };
