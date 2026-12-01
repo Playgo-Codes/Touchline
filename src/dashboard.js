@@ -15,13 +15,13 @@ const dateKey=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Dar_es_Salaam
 const normalize=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 function matchStatus(m){
  if(m.stale&&m.status==='live')return 'unknown';
- if(m.status==='unknown')return 'unknown';
+ if(m.status==='unknown'||(m.status==='upcoming'&&Date.parse(m.kickoff)<=Date.now()))return 'unknown';
  if(['live','finished','postponed','cancelled','suspended','upcoming'].includes(m.status))return m.status;
- return new Date(m.kickoff)>new Date()?'upcoming':'unknown';
+ return 'unknown';
 }
 function statusBadge(m){
  const k=matchStatus(m);
- const labels={live:'◉ Live',upcoming:'◷ Upcoming',finished:'✓ Finished',postponed:'▣ Postponed',cancelled:'× Cancelled',suspended:'Ⅱ Suspended',unknown:'? Kickoff TBC'};
+ const labels={live:'◉ Live',upcoming:'◷ Upcoming',finished:'✓ Finished',postponed:'▣ Postponed',cancelled:'× Cancelled',suspended:'Ⅱ Suspended',unknown:'? Status unconfirmed'};
  const clock=typeof m.matchClock==='string'&&/^\d{1,3}(?:\+\d{1,2})?$/.test(m.matchClock)?m.matchClock:Number.isInteger(m.minute)?String(m.minute):null;
  const half=['H1','H2','HT','ET1','ET2'].includes(m.half)?m.half:null;
  const score=Array.isArray(m.score)&&m.score.length===2&&m.score.every(Number.isInteger)?m.score.join(':'):null;
@@ -64,7 +64,7 @@ function fixtureList(page){
  const candidates=visible();
  const ranked=candidates.filter(m=>m.model==='venue-poisson-v1'&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const list=page==='overview'&&status==='upcoming'?ranked.slice(0,15):page==='overview'?candidates.slice(0,15):candidates;
- if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No verified matches match these filters.')+'</p>';
+ if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.')+'</p>';
  if(page==='overview')return list.map(card).join('');
  const groups=[];
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
@@ -81,7 +81,7 @@ function render(){
  fillTeams();
  const leagues=[...new Set([...data.matches.map(m=>m.league||'Premier League'),...(data.feed?.providers||[]).map(p=>p.league)])].sort();
  $('#league').innerHTML='<option value="">All leagues</option>'+leagues.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');$('#league').value=league;
- $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===status)));$('#feed-note').textContent='Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
+ $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.status===status));if(b.dataset.status==='unknown')b.textContent='? Status unconfirmed';});$('#feed-note').textContent='Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
  $('#cards').innerHTML=fixtureList(page);
  renderAgents();
 }
