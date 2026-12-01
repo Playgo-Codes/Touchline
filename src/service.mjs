@@ -176,7 +176,8 @@ export class SyncCoordinator {
       historyChanged=historyRevision!==storedHistoryRevision;
       await this.agents.storage.put('forecast-history-revision-check-v1',Date.now());
      }
-     if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=900000||historyChanged){
+     const evidenceUpdated=results.some((result,index)=>['market','archive','research','fixtures'].includes(jobs[index][0])&&result.status==='fulfilled'&&result.value?.state==='completed');
+     if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=600000||historyChanged||evidenceUpdated){
       const fixtures=await fixtureFeed(env);
       const secondarySnapshot=await secondaryFixtures(env);
       const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
@@ -312,7 +313,9 @@ export default {
     const upcoming=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now());
     const reasons=Object.create(null),competitions=Object.create(null);
     for(const m of pending){reasons[m.reason]=(reasons[m.reason]||0)+1;competitions[m.league]=(competitions[m.league]||0)+1;}
-    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified:upcoming.filter(m=>m.verification?.passed===true&&!m.analysisPending&&!m.predictionReason&&!m.stale).length,reasons,competitions,pending},{headers:{'Cache-Control':'no-store'}});
+    const verified=upcoming.filter(m=>m.verification?.passed===true&&!m.analysisPending&&!m.predictionReason&&!m.stale).length;
+    const required=Math.ceil(upcoming.length*.99);
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified,acceptance:{target:.99,coverage:upcoming.length?verified/upcoming.length:null,required,gap:Math.max(0,required-verified),passed:snapshot.state==='ready'&&upcoming.length>0&&verified>=required},reasons,competitions,pending},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
