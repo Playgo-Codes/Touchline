@@ -221,6 +221,9 @@ export default {
   const response=await this.handleRequest(request,env);
   const headers=new Headers(response.headers);
   headers.set('X-Content-Type-Options','nosniff');headers.set('X-Frame-Options','DENY');headers.set('Referrer-Policy','no-referrer');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+  // The app inlines its CSS/JS and uses data: images and same-origin fetch, so allow
+  // 'unsafe-inline' for scripts/styles while locking down everything else.
+  headers.set('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
   const path=new URL(request.url).pathname;
   if(path.startsWith('/prediction-')||path==='/performance'||path==='/performance-data')headers.set('Cache-Control','no-store');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
