@@ -80,7 +80,7 @@ function fixtureList(page){
  const candidates=visible();
  const ranked=candidates.filter(m=>m.model==='venue-poisson-v1'&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const list=page==='overview'&&status==='upcoming'?ranked.slice(0,15):page==='overview'?candidates.slice(0,15):candidates;
- if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.')+'</p>';
+ if(!list.length){const leagueMatches=league?data.matches.filter(m=>(m.league||'Premier League')===league):data.matches;const msg=league&&leagueMatches.length===0?'No verified data for '+escapeHTML(league)+' yet.':(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.');return '<p class="empty" role="status">'+msg+'</p>';}
  if(page==='overview')return predictionSummary(list)+list.map(card).join('');
  const groups=[];
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
@@ -97,7 +97,7 @@ function render(){
  fillTeams();
  const leagues=[...new Set([...data.matches.map(m=>m.league||'Premier League'),...(data.feed?.providers||[]).map(p=>p.league)])].sort();
  $('#league').innerHTML='<option value="">All leagues</option>'+leagues.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');$('#league').value=league;
- $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.status===status));if(b.dataset.status==='unknown')b.textContent='? Status unconfirmed';});$('#feed-note').textContent='Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
+ $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.status===status));if(b.dataset.status==='unknown')b.textContent='? Status unconfirmed';});$('#feed-note').textContent=(data.feed?.stale?'Showing cached data · ':'')+'Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
  $('#predictionFilter').value=predictionFilter;$('#cards').innerHTML=fixtureList(page);
  renderAgents();
 }
@@ -280,6 +280,6 @@ $('#date').parentElement.insertAdjacentHTML('afterend','<label>Prediction result
 $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').value;if(predictionFilter!=='all')status='finished';render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 remember();render();refresh();
-setInterval(()=>{if(!document.hidden&&(!$('dialog').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
+setInterval(()=>{if(!document.hidden&&(!$('dialog').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent=(data.feed?.stale?'Showing cached data · ':'')+'Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
 refreshAgents();setInterval(()=>{if(location.hash==='#agents'&&!document.hidden){updateAgentClock();if(Date.now()>=nextAgentPoll)refreshAgents()}},250);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
