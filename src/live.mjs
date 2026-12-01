@@ -78,6 +78,8 @@ export async function liveFeed(env,force=false,storage=null){
   const next={
    online:success.length>0,
    state:success.length===results.length?'online':success.length?'degraded':'offline',
+   stale:success.length<results.length,
+   staleReason:success.length===results.length?null:(success.length?'partial-provider-failure':'all-providers-failed'),
    checkedAt:now,
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
