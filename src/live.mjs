@@ -14,6 +14,7 @@ export function parseLive(payload,league){
   const h=c?.competitors?.find(x=>x.homeAway==='home'),a=c?.competitors?.find(x=>x.homeAway==='away');
   const home=cleanTeamName(h?.team?.displayName||h?.team?.shortDisplayName),away=cleanTeamName(a?.team?.displayName||a?.team?.shortDisplayName);
   if(!home||!away||!t||!Number.isFinite(Date.parse(e.date)))return [];
+  const stage=e.season?.slug|| (Array.isArray(c?.notes)?c.notes.map(n=>n?.headline||n?.type?.text).filter(v=>typeof v==='string'&&v.trim()).join(' · ')||null:null);
   let status='unknown';
   if(t.name==='STATUS_POSTPONED')status='postponed';
   else if(t.name==='STATUS_CANCELED'||t.name==='STATUS_CANCELLED')status='cancelled';
@@ -27,20 +28,21 @@ export function parseLive(payload,league){
   const rawClock=String(c.status?.displayClock||t.shortDetail||'').trim();const clock=rawClock.match(/^(\d{1,3})(?:\+(\d{1,2}))?(?:['’]|:\d{2})?$/);const minute=status==='live'&&clock?Number(clock[1]):null;
   const period=Number(c.status?.period);const half=status==='live'?(/half.?time/i.test([t.name,t.description,t.shortDetail].join(' '))?'HT':period===1?'H1':period===2?'H2':period===3?'ET1':period===4?'ET2':null):null;
   const matchClock=minute===null?null:String(minute)+(clock[2]?'+'+clock[2]:'');
-  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,matchClock,half,providerId:String(e.id||''),provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
+  const neutralSite=c?.neutralSite===true||c?.venue?.neutral===true?true:c?.neutralSite===false||c?.venue?.neutral===false?false:null;
+  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,matchClock,half,providerId:String(e.id||''),homeProviderTeamId:/^\d+$/.test(String(h?.team?.id||''))?String(h.team.id):null,awayProviderTeamId:/^\d+$/.test(String(a?.team?.id||''))?String(a.team.id):null,neutralSite,stage,season:Number.isInteger(e.season?.year)?e.season.year:null,provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
  });
 }
 async function fetchLeague(league,id,date=null){
  const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard${date?'?dates='+date+'&limit=200':''}`;
  let attempt=0,delay=750;
- while(attempt<1){
+ while(attempt<3){
   attempt++;
   try{
    const r=await fetch(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}});
-   if(!r.ok)throw Error(`HTTP ${r.status}`);
+   if(!r.ok){const error=Error(`HTTP ${r.status}`);error.retryable=r.status===429||r.status>=500;throw error}
    return {league,ok:true,games:parseLive(await r.json(),league)};
   }catch(error){
-   if(attempt===1)return {league,ok:false,error:error.message||'Provider unavailable',games:[]};
+   if(attempt===3||error.retryable===false)return {league,ok:false,error:error.message||'Provider unavailable',games:[]};
    await new Promise(resolve=>setTimeout(resolve,delay));delay*=2;
   }
  }
@@ -104,8 +106,8 @@ export function mergeLive(matches,feed){
   if(i<0)out.push({...game,analysisPending:true});
   else {
    const previous=out[i];
-   const changed=(previous.model||previous.cafShadow)&&(previous.providerId!==game.providerId||previous.kickoff!==game.kickoff||norm(previous.home)!==norm(game.home)||norm(previous.away)!==norm(game.away));
-   out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed||game.stale||game.status!=='upcoming'?{cafShadow:null}:{}),...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
+   const changed=(previous.model||previous.cafShadow||previous.competitionShadow)&&(previous.providerId!==game.providerId||previous.kickoff!==game.kickoff||norm(previous.home)!==norm(game.home)||norm(previous.away)!==norm(game.away)||(previous.homeProviderTeamId&&game.homeProviderTeamId&&previous.homeProviderTeamId!==game.homeProviderTeamId)||(previous.awayProviderTeamId&&game.awayProviderTeamId&&previous.awayProviderTeamId!==game.awayProviderTeamId));
+   out[i]={...previous,...game,home:previous.home,away:previous.away,...(changed||game.stale||game.status!=='upcoming'?{cafShadow:null,competitionShadow:null}:{}),...(changed?{analysisPending:true,verification:{passed:false},predictionReason:'Fixture identity or kickoff changed; awaiting new forecast'}:{})};
   }
  }
  return out.map(m=>m.status==='live'?m:{...m,minute:null,matchClock:null,half:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));

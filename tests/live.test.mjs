@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {feedFreshness,mergeLive,liveFeed,feedLeagues} from '../src/live.mjs';
+import {feedFreshness,mergeLive,liveFeed,feedLeagues,parseLive} from '../src/live.mjs';
 
 test('expired feed is not presented as live',()=>{
  const feed=feedFreshness({checkedAt:new Date(Date.now()-151000).toISOString(),online:true,games:[{status:'live'}],providers:[{online:true}]});
  assert.equal(feed.state,'stale');assert.equal(feed.online,false);assert.equal(feed.games[0].stale,true);assert.equal(feed.providers[0].online,false);
+});
+test('stage metadata does not invent neutral-site evidence',()=>{
+ const event={id:'1',date:'2026-11-30T00:00:00Z',season:{year:2026,slug:'league-phase'},competitions:[{status:{type:{name:'STATUS_SCHEDULED',state:'pre'}},competitors:[{homeAway:'home',team:{id:'10',displayName:'Home'}},{homeAway:'away',team:{id:'20',displayName:'Away'}}]}]};
+ assert.equal(parseLive({events:[event]},'UEFA Champions League')[0].stage,'league-phase');
+ assert.equal(parseLive({events:[event]},'UEFA Champions League')[0].neutralSite,null);
+ event.competitions[0].neutralSite=false;
+ assert.equal(parseLive({events:[event]},'UEFA Champions League')[0].neutralSite,false);
 });
 test('stale live match becomes unknown and duplicates are removed',()=>{
  const g={league:'La Liga',home:'A',away:'B',kickoff:'2026-11-30T00:00:00Z',providerId:'1',status:'live',stale:true};
@@ -22,6 +29,6 @@ test('concurrent refresh, partial outage and recovery',async()=>{
  try{
  const [a,b]=await Promise.all([liveFeed(env,true),liveFeed(env,true)]);assert.equal(calls,feedLeagues.length+1);assert.equal(historyCalls,1);assert.equal(a.providers.length,feedLeagues.length);assert.deepEqual(a,b);assert.equal(a.persisted,true);
  fail=true;const degraded=await liveFeed(env,true);assert.equal(degraded.state,'degraded');assert.equal(degraded.games.find(g=>g.league==='Premier League').stale,true);
- fail=false;const recovered=await liveFeed(env,true);assert.equal(recovered.state,'online');assert.equal(recovered.games.every(g=>!g.stale),true);assert.equal(calls,3*(feedLeagues.length+1));assert.equal(historyCalls,3);
+ fail=false;const recovered=await liveFeed(env,true);assert.equal(recovered.state,'online');assert.equal(recovered.games.every(g=>!g.stale),true);assert.equal(calls,3*(feedLeagues.length+1)+2);assert.equal(historyCalls,3);
  }finally{globalThis.fetch=old}
 });
