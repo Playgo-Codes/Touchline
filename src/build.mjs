@@ -37,3 +37,17 @@ const result=await build({
 });
 const output=Object.values(result.metafile.outputs).find(o=>o.entryPoint?.endsWith('service.mjs'));
 if(!output?.exports.includes('SyncCoordinator')||!output.exports.includes('default'))throw Error('Worker build missing required exports');
+// Safety net: refuse to ship a bundle that contains secret-shaped strings.
+// The Worker must read secrets only from `env` at runtime; the bundle (which is
+// served/inlined into the frontend) must be secret-free.
+const bundle=readFileSync('dist/server/index.js','utf8');
+const secretPatterns=[
+ /ghp_[A-Za-z0-9]{20,}/,            // GitHub PAT
+ /sk-[A-Za-z0-9]{20,}/,             // OpenAI-style key
+ /AKIA[0-9A-Z]{16}/,                // AWS access key id
+ /-----BEGIN [A-Z ]*PRIVATE KEY-----/, // private key block
+ /Bearer [A-Za-z0-9._-]{16,}\b/     // a bearer token literal (not the regex source)
+];
+const hit=secretPatterns.find(re=>re.test(bundle));
+if(hit)throw Error('Refusing to build: secret-shaped string detected in bundle ('+hit+')');
+console.log('Build secret-shape assert: passed');
