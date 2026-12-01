@@ -3,10 +3,10 @@ const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 // Only the observed country-tagged format is supported. Unknown rows stay excluded.
 export function parseOpenFootballSeason(text,{league,season,source,resolveTeam,now=Date.now()}={}){
  if(typeof text!=='string'||!Number.isInteger(season)||typeof resolveTeam!=='function')throw Error('Invalid season configuration');
- const files={'UEFA Champions League':'cl','UEFA Europa League':'el','UEFA Conference League':'ecl'};
+ const files={'UEFA Champions League':'cl','UEFA Europa League':'el','UEFA Conference League':'conf'};
  const code=files[league],folder=season+'-'+String(season+1).slice(-2);
  if(!code||source!=='https://raw.githubusercontent.com/openfootball/champions-league/master/'+folder+'/'+code+'.txt')throw Error('Unexpected season source');
- if(!text.split(/\r?\n/).some(l=>l.startsWith('= '+league+' ')))throw Error('Competition header mismatch');
+ if(!text.split(/\r?\n/).some(l=>l.trim()==='= '+league+' '+season+'/'+String(season+1).slice(-2)))throw Error('Competition header mismatch');
  let date=null,stage=null;const rows=[],excluded=[];
  for(const [i,raw] of text.split(/\r?\n/).entries()){
   const line=raw.trim();
@@ -17,9 +17,11 @@ export function parseOpenFootballSeason(text,{league,season,source,resolveTeam,n
   const match=line.match(/^(?:\d{2}:\d{2}\s+)?(.+? \([A-Z]{3}\))\s+v\s+(.+? \([A-Z]{3}\))\s+(\d{1,2})-(\d{1,2})(?:\s+\(\d{1,2}-\d{1,2}\))?$/);
   const recordId=folder+'/'+code+':'+(i+1);
   if(!match||!date||!stage){excluded.push({recordId,reason:'unsupported-or-ambiguous-format'});continue;}
-  const home=resolveTeam(match[1]),away=resolveTeam(match[2]);
-  if(typeof home!=='string'||typeof away!=='string'||!home||!away){excluded.push({recordId,reason:'unverified-team'});continue;}
-  rows.push({league,date,home,away,homeGoals:Number(match[3]),awayGoals:Number(match[4]),recordId,status:'finished',regulationFinal:true});
+  const resolvedHome=resolveTeam(match[1]),resolvedAway=resolveTeam(match[2]);
+  const home=typeof resolvedHome==='string'?{providerName:resolvedHome}:resolvedHome;
+  const away=typeof resolvedAway==='string'?{providerName:resolvedAway}:resolvedAway;
+  if(typeof home?.providerName!=='string'||!home.providerName.trim()||typeof away?.providerName!=='string'||!away.providerName.trim()){excluded.push({recordId,reason:'unverified-team'});continue;}
+  rows.push({league,date,home:home.providerName,away:away.providerName,homeTeamIdentity:home.providerTeamId?home:undefined,awayTeamIdentity:away.providerTeamId?away:undefined,homeGoals:Number(match[3]),awayGoals:Number(match[4]),recordId,status:'finished',regulationFinal:true});
  }
  const staged=stageHistoricalResults(rows,{league,source,now});
  return {...staged,excluded,completeness:'unverified'};
