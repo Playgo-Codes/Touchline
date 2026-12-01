@@ -11,9 +11,24 @@ test('draw and binary markets settle independently of team pick',()=>{
  assert.equal(r.markets.btts.correct,true);
  assert.equal(r.markets.over25.correct,true);
 });
-test('ties and missing market probabilities abstain',()=>{
- const m=marketForecast({probs:[.4,.2,.4],btts:.5});
- assert.equal(m.oneXTwo,null);assert.equal(m.btts,null);assert.equal(m.over25,null);
+test('market probabilities remain visible for ties while qualification abstains',()=>{
+ const m=marketForecast({home:'A',away:'B',probs:[.4,.2,.4],btts:.5});
+ assert.equal(m.oneXTwo.pick,null);assert.equal(m.oneXTwo.probabilities.reduce((sum,value)=>sum+value,0),1);
+ assert.equal(m.oneXTwo.teamSuggestion.pick,0);assert.equal(m.oneXTwo.teamSuggestion.team,'A');assert.equal(m.oneXTwo.teamSuggestion.qualified,false);
+ assert.equal(m.btts.pick,null);assert.equal(m.btts.qualified,false);
+ assert.equal(m.btts.probabilities.yes+m.btts.probabilities.no,1);assert.equal(m.over25,null);
+});
+test('BTTS and total-goal eligibility use their own evidence and confidence gates',()=>{
+ const forecast=marketForecast({probs:[.6,.2,.2],btts:.55,over25:.65,verification:{passed:true},games:[4,5],recommendation:{qualifies:true}});
+ assert.equal(forecast.oneXTwo.qualified,true);
+ assert.equal(forecast.oneXTwo.probabilities.reduce((sum,value)=>sum+value,0),1);
+ assert.equal(forecast.btts.qualified,false);
+ assert.equal(forecast.over25.qualified,true);
+ assert.equal(forecast.over25.probabilities.yes+forecast.over25.probabilities.no,1);
+ const draw=marketForecast({probs:[.28,.44,.28],btts:.52,over25:.48,verification:{passed:true},games:[4,4],recommendation:{qualifies:false}});
+ assert.equal(draw.oneXTwo.drawMostLikely,true);
+ assert.equal(draw.oneXTwo.teamSuggestion.pick,0);
+ assert.equal(draw.oneXTwo.qualified,false);
 });
 test('legacy records do not acquire retrospective market picks',()=>{
  const p=snapshot(fixture,now);delete p.markets;

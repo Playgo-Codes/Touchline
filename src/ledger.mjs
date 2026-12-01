@@ -2,14 +2,19 @@ import {holdoutPolicy,holdoutReport} from './holdout.mjs';
 import {corroborateResult} from './secondary-verification.mjs';
 import {validShadow} from './model-comparison.mjs';
 import {summarize} from './ledger-analytics.mjs';
+export const marketEligibilityThresholds=Object.freeze({oneXTwo:0.5,btts:0.6,over25:0.6,minimumVenueSamples:4});
 export function marketForecast(m){
- const binary=p=>Number.isFinite(p)&&p>=0&&p<=1&&p!==0.5?{probability:p,pick:p>0.5}:null;
- const max=Math.max(...m.probs),indices=m.probs.map((p,i)=>p===max?i:-1).filter(i=>i>=0);
- return {version:'markets-v1',oneXTwo:indices.length===1?{pick:indices[0],probability:max}:null,btts:binary(m.btts),over25:binary(m.over25)};
+ const evidence=m.verification?.passed===true&&Array.isArray(m.games)&&m.games.length===2&&m.games.every(Number.isSafeInteger)&&Math.min(...m.games)>=marketEligibilityThresholds.minimumVenueSamples;
+ const binary=(p,threshold)=>Number.isFinite(p)&&p>=0&&p<=1?{probability:p,pick:p===.5?null:p>.5,probabilities:{yes:p,no:1-p},threshold,qualified:evidence&&Math.max(p,1-p)>=threshold,evidenceEligible:evidence}:null;
+ const valid=Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(m.probs.reduce((sum,p)=>sum+p,0)-1)<=1e-6;
+ const max=valid?Math.max(...m.probs):null,indices=valid?m.probs.map((p,i)=>p===max?i:-1).filter(i=>i>=0):[];
+ const teamIndex=valid?(m.probs[0]>=m.probs[2]?0:2):null,teamProbability=teamIndex===null?null:m.probs[teamIndex],drawMostLikely=valid&&m.probs[1]>=teamProbability;
+ const teamQualified=teamIndex!==null&&evidence&&m.recommendation?.qualifies===true&&teamProbability>=marketEligibilityThresholds.oneXTwo;
+ return {version:'markets-v1',oneXTwo:valid?{pick:indices.length===1?indices[0]:null,probability:max,probabilities:[...m.probs],teamSuggestion:{pick:teamIndex,team:teamIndex===null?null:teamIndex===0?m.home:m.away,probability:teamProbability,qualified:teamQualified},drawMostLikely,qualified:teamQualified}:null,btts:binary(m.btts,marketEligibilityThresholds.btts),over25:binary(m.over25,marketEligibilityThresholds.over25)};
 }
 export function settleMarkets(markets,h,a){
  if(markets?.version!=='markets-v1')return null;
- const evaluate=(forecast,actual)=>forecast?{pick:forecast.pick,actual,correct:forecast.pick===actual}:null;
+ const evaluate=(forecast,actual)=>forecast?{pick:forecast.pick,actual,correct:forecast.pick===actual,...(typeof forecast.qualified==='boolean'?{qualified:forecast.qualified}:{}),...(forecast.teamSuggestion?{teamSuggestion:forecast.teamSuggestion}:{}),...(typeof forecast.drawMostLikely==='boolean'?{drawMostLikely:forecast.drawMostLikely}:{})}:null;
  return {oneXTwo:evaluate(markets.oneXTwo,h>a?0:h===a?1:2),btts:evaluate(markets.btts,h>0&&a>0),over25:evaluate(markets.over25,h+a>2)};
 }
 export function snapshot(m,now=Date.now()){
@@ -52,7 +57,7 @@ export class PredictionLedger{
   const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
   monthly[state]++;
   if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
-  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!p.markets?.[k]||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
+  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!p.markets?.[k]||p.markets[k].qualified===false||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
   if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
   if(!leagues.has(p.league))leagues.set(p.league,empty());
   leagues.get(p.league)[state]++;

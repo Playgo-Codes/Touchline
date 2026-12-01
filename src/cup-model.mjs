@@ -2,7 +2,7 @@ import {probabilityForecast} from './probability.mjs';
 
 export const cupCompetitions=Object.freeze(['UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup']);
 
-function competitionStage(league,stage){
+export function competitionStage(league,stage){
  if(typeof stage!=='string')return null;
  const value=stage.toLowerCase().replace(/[^a-z0-9]+/g,' ');
  if(/\b(second leg|leg 2|2nd leg)\b/.test(value))return null;

@@ -1,10 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,parseCompetitionHistory,historyLookbackDays} from '../src/competition-history.mjs';
+import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,parseCompetitionHistory,historyLookbackDays,historyCollectionPolicy} from '../src/competition-history.mjs';
+import {scheduleCacheKey} from '../src/schedule-cache.mjs';
+
+const leagueFor=now=>expandedHistory[Math.floor(now/300000)%expandedHistory.length];
 
 test('competition history preserves unknown venue evidence',()=>{
  const rows=parseCompetitionHistory({events:[{id:'1',date:'2026-11-29T00:00:00Z',season:{year:2026,slug:'league-phase'},competitions:[{status:{type:{name:'STATUS_FINAL',state:'post',completed:true}},competitors:[{homeAway:'home',team:{id:'10',displayName:'Home'},score:'1'},{homeAway:'away',team:{id:'20',displayName:'Away'},score:'0'}]}]}]},'UEFA Champions League',Date.parse('2026-12-01T00:00:00Z'));
  assert.equal(rows[0].neutralSite,null);
+});
+
+test('historical provider IDs deduplicate identical results and reject conflicts',()=>{
+ const event={id:'1',date:'2026-11-29T00:00:00Z',season:{year:2026,slug:'league-phase'},competitions:[{status:{type:{name:'STATUS_FINAL',state:'post',completed:true}},competitors:[{homeAway:'home',team:{id:'10',displayName:'Home'},score:'1'},{homeAway:'away',team:{id:'20',displayName:'Away'},score:'0'}]}]};
+ const now=Date.parse('2026-12-01T00:00:00Z');
+ assert.equal(parseCompetitionHistory({events:[event,event]},'UEFA Champions League',now).length,1);
+ const conflict={...event,competitions:[{...event.competitions[0],competitors:[event.competitions[0].competitors[0],{...event.competitions[0].competitors[1],score:'1'}]}]};
+ assert.throws(()=>parseCompetitionHistory({events:[event,conflict]},'UEFA Champions League',now),/Conflicting historical result/);
 });
 
 test('ESPN expanded history requests one UTC date per URL',async()=>{
@@ -20,10 +31,13 @@ test('unsupported date ranges and windows over seven days fail closed',async()=>
  await assert.rejects(fetchCompetitionHistory('CAF Champions League','20261101','20261109',{fetcher:async()=>Response.json({events:[]})}),/one to seven valid dates/);
 });
 
-test('provider 400 response body is recorded without retrying',async()=>{
+test('provider 400 response body is recorded as an unavailable date without retrying',async()=>{
  let calls=0;
- await assert.rejects(fetchCompetitionHistory('CAF Champions League','20261129','20261129',{sleep:async()=>{},fetcher:async()=>{calls++;return new Response('{"code":400,"message":"Failed to get events endpoint."}',{status:400})}}),/HTTP 400: \{"code":400/);
+ const result=await fetchCompetitionHistory('CAF Champions League','20261129','20261129',{sleep:async()=>{},fetcher:async()=>{calls++;return new Response('{"code":400,"message":"Failed to get events endpoint."}',{status:400})}});
  assert.equal(calls,1);
+ assert.equal(result.state,'partial');
+ assert.equal(result.dateResults[0].state,'unavailable');
+ assert.match(result.dateResults[0].error,/HTTP 400: \{"code":400/);
 });
 
 test('retryable provider failures use bounded retries',async()=>{
@@ -31,13 +45,13 @@ test('retryable provider failures use bounded retries',async()=>{
  const result=await fetchCompetitionHistory('CAF Champions League','20261129','20261129',{sleep:async ms=>delays.push(ms),fetcher:async()=>{calls++;return calls===1?new Response('unavailable',{status:503}):Response.json({events:[]})}});
  assert.equal(result.state,'empty');
  assert.equal(calls,2);
- assert.deepEqual(delays,[250]);
+ assert.deepEqual(delays,[500]);
 });
 
 test('collection records successful processing and next execution',async()=>{
  const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map();
  const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
- const index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
+ const league=leagueFor(now);
  const result=await syncExpandedHistory(env,now,async()=>Response.json({events:[]}));
  assert.equal(result.state,'completed');
  const status=JSON.parse(store.get('expanded-history-status:'+league));
@@ -47,71 +61,115 @@ test('collection records successful processing and next execution',async()=>{
 });
 
 test('fresh legacy history initializes its persistent backfill queue',async()=>{
- const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
- store.set('expanded-history:'+league,JSON.stringify({league,retrievedAt:new Date(now-60000).toISOString(),matches:[],latestCollected:'2026-11-29'}));
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league=leagueFor(now);
+ store.set('expanded-history:'+league,JSON.stringify({league,source:'ESPN',retrievedAt:new Date(now-60000).toISOString(),matches:[{league,providerId:'legacy-1',date:'2026-11-29',home:'Home',away:'Away',homeGoals:1,awayGoals:0}],latestCollected:'2026-11-29'}));
  const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
  let calls=0;
  const result=await syncExpandedHistory(env,now,async()=>{calls++;return Response.json({events:[]})});
- const status=JSON.parse(store.get('expanded-history-status:'+league));
+ const status=JSON.parse(store.get('expanded-history-status:'+league)),data=JSON.parse(store.get('expanded-history:'+league));
  assert.equal(result.state,'completed');
- assert.equal(calls,7);
+ assert.equal(calls,1);
  assert.ok(status.backfillDatesTotal>0);
- assert.equal(status.backfillDatesProcessed,7);
- assert.equal(status.backfillDatesRemaining,status.backfillDatesTotal-7);
+ assert.equal(status.backfillDatesProcessed,1);
+ assert.equal(status.backfillDatesRemaining,status.backfillDatesTotal-1);
+ assert.deepEqual(data.matches[0].provenance,{provider:'ESPN',url:historicalScoreboardURL(league,'20261129','20261129'),recordId:'legacy-1',retrievedAt:new Date(now-60000).toISOString()});
 });
 
 test('historical queue checkpoints bounded date windows and counts empty dates as scanned',async()=>{
- const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league=leagueFor(now);
  const old={league,retrievedAt:'2026-11-28T00:00:00.000Z',matches:[],latestCollected:'2026-11-29',nextBackfillDate:'2026-11-28',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-29',backfillDatesTotal:10,checkpoints:[]};
  store.set('expanded-history:'+league,JSON.stringify(old));
  const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
  let calls=0;const result=await syncExpandedHistory(env,now,async()=>{calls++;return Response.json({events:[]})});
  const status=JSON.parse(store.get('expanded-history-status:'+league));
  assert.equal(result.state,'completed');
- assert.equal(calls,7);
- assert.equal(status.lastWindow.dates,7);
+ assert.equal(calls,1);
+ assert.equal(status.lastWindow.dates,1);
  assert.equal(status.processedRecords,0);
- assert.equal(status.backfillDatesProcessed,8);
- assert.equal(status.backfillDatesRemaining,2);
- assert.equal(status.nextBackfillDate,'2026-11-21');
+ assert.equal(status.backfillDatesProcessed,2);
+ assert.equal(status.backfillDatesRemaining,8);
+ assert.equal(status.nextBackfillDate,'2026-11-27');
  assert.equal(status.backfillComplete,false);
  assert.equal(historyLookbackDays['Africa Cup of Nations'],1825);
 });
 
 test('recent collection catches up missed dates in a bounded window',async()=>{
- const now=Date.parse('2026-12-02T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
+ const now=Date.parse('2026-12-02T00:00:00Z'),store=new Map(),league=leagueFor(now);
  store.set('expanded-history:'+league,JSON.stringify({league,retrievedAt:'2026-11-28T00:00:00.000Z',matches:[],latestCollected:'2026-11-28',nextBackfillDate:'2026-11-29',backfillStartDate:'2024-12-02',backfillEndDate:'2026-11-29',backfillDatesTotal:728,checkpoints:[]}));
  const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
  const dates=[];
  const result=await syncExpandedHistory(env,now,async url=>{dates.push(new URL(url).searchParams.get('dates'));return Response.json({events:[]})});
  const data=JSON.parse(store.get('expanded-history:'+league));
  assert.equal(result.state,'completed');
- assert.deepEqual(dates,['20261129','20261130','20261201']);
- assert.equal(data.latestCollected,'2026-12-01');
+ assert.deepEqual(dates,['20261129']);
+ assert.equal(data.latestCollected,'2026-11-29');
  assert.equal(data.nextBackfillDate,'2026-11-28');
 });
 
 test('completed backfill stops requesting dates outside its persisted window',async()=>{
- const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league=leagueFor(now);
  store.set('expanded-history:'+league,JSON.stringify({league,retrievedAt:'2026-11-29T00:00:00.000Z',matches:[],latestCollected:'2026-11-29',nextBackfillDate:'2026-11-19',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-29',backfillDatesTotal:10}));
  const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
  const result=await syncExpandedHistory(env,now,async()=>{throw Error('must not fetch')});
  const status=JSON.parse(store.get('expanded-history-status:'+league));
  assert.equal(result.skipReason,'historical-backfill-complete');
- assert.equal(status.state,'complete');
+ assert.equal(status.state,'scanned');
  assert.equal(status.backfillDatesRemaining,0);
 });
 
 test('failed collection retains its previous successful processing timestamp and response body',async()=>{
- const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index],lastSuccess='2026-11-25T00:00:00.000Z';
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league=leagueFor(now),lastSuccess='2026-11-25T00:00:00.000Z';
  store.set('expanded-history:'+league,JSON.stringify({league,retrievedAt:lastSuccess,matches:[],latestCollected:'2026-11-29',nextBackfillDate:'2026-11-28'}));
  store.set('expanded-history-status:'+league,JSON.stringify({league,state:'collecting',lastSuccessfulProcessing:lastSuccess,consecutiveFailures:0}));
  const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
  const result=await syncExpandedHistory(env,now,async()=>new Response('provider rejected request',{status:400}));
  const status=JSON.parse(store.get('expanded-history-status:'+league));
- assert.equal(result.state,'failed');
+ assert.equal(result.state,'degraded');
  assert.match(status.failureReason,/HTTP 400: provider rejected request/);
  assert.equal(status.lastSuccessfulProcessing,lastSuccess);
  assert.equal(status.processedRecords,0);
  assert.equal(status.recoveryState,'retry-scheduled');
+});
+
+test('historical collection bounds parallel requests and exposes retry-after dates',async()=>{
+ assert.equal(historyCollectionPolicy.maxConcurrentRequests,3);
+ const active={count:0,max:0};
+ await fetchCompetitionHistory('UEFA Champions League','20261101','20261107',{now:Date.parse('2026-11-10T00:00:00Z'),fetcher:async()=>{active.count++;active.max=Math.max(active.max,active.count);await new Promise(resolve=>setTimeout(resolve,5));active.count--;return Response.json({events:[]})}});
+ assert.equal(active.max,3);
+ let calls=0;
+ const limited=await fetchCompetitionHistory('Saudi Pro League','20261101','20261101',{fetcher:async()=>{calls++;return new Response('slow down',{status:429,headers:{'Retry-After':'120'}})}});
+ assert.equal(calls,1);
+ assert.equal(limited.dateResults[0].state,'rate-limited');
+ assert.equal(limited.dateResults[0].retryAfterMs,120000);
+});
+
+test('successful dates checkpoint independently when a neighboring provider date fails',async()=>{
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league=leagueFor(now);
+ const old={league,matches:[],latestCollected:'2026-11-29',nextBackfillDate:'2026-11-25',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-29',backfillDatesTotal:10};
+ store.set('expanded-history:'+league,JSON.stringify(old));
+ store.set(scheduleCacheKey,JSON.stringify({analysedAt:new Date(now).toISOString(),matches:[{league,status:'upcoming',kickoff:new Date(now+3600000).toISOString(),analysisPending:true}]}));
+ const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
+ const dates=[];
+ const result=await syncExpandedHistory(env,now,async url=>{const date=new URL(url).searchParams.get('dates');dates.push(date);return date==='20261124'?new Response('provider unavailable',{status:400}):Response.json({events:[]})});
+ const data=JSON.parse(store.get('expanded-history:'+league)),status=JSON.parse(store.get('expanded-history-status:'+league));
+ assert.equal(result.state,'degraded');
+ assert.deepEqual(dates,['20261124','20261125']);
+ assert.equal(data.dateCoverage['2026-11-24'].state,'unavailable');
+ assert.equal(data.dateCoverage['2026-11-25'].state,'empty');
+ assert.equal(status.lastSuccessfulProcessing,new Date(now).toISOString());
+ assert.ok(status.retryAt);
+});
+
+test('upcoming evidence gaps prioritize the competition and adapt its request budget',async()=>{
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league='CAF Champions League';
+ store.set(scheduleCacheKey,JSON.stringify({analysedAt:new Date(now).toISOString(),matches:[{league,status:'upcoming',kickoff:new Date(now+3600000).toISOString(),analysisPending:true}]}));
+ store.set('expanded-history:'+league,JSON.stringify({league,matches:[],latestCollected:'2026-11-29',nextBackfillDate:'2026-11-28',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-29',backfillDatesTotal:10}));
+ const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
+ const dates=[];
+ await syncExpandedHistory(env,now,async url=>{dates.push(new URL(url).searchParams.get('dates'));return Response.json({events:[]})});
+ const status=JSON.parse(store.get('expanded-history-status:'+league));
+ assert.equal(dates.length,2);
+ assert.equal(status.pendingUpcomingFixtures,1);
+ assert.equal(status.requestBudget,2);
+ assert.equal(status.prioritySnapshotState,'ready');
 });
