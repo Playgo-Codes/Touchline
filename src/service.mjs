@@ -19,6 +19,7 @@ import {PredictionLedger,snapshot as ledgerSnapshot} from './ledger.mjs';
 import {modelPolicy} from './model-policy.mjs';
 import {AgentRegistry} from './agents.mjs';
 import {liveFeed} from './live.mjs';
+import {healthSummary} from './health.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
 import {rankPredictions} from './ranking.mjs';
 import {syncHistory,syncArchive,enrichForecasts,historyHealth} from './predictions.mjs';
@@ -314,8 +315,7 @@ export default {
    }
    if(path==='/health'){
     const feed=await liveFeed(env);
-    const heartbeat=feed.checkedAt||null;
-    return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providerCount:feed.providers?.length||0},{headers:{'Cache-Control':'no-store'}});
+    return Response.json(healthSummary(feed),{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
     if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{Allow:'POST'}});
