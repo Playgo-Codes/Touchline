@@ -31,7 +31,10 @@ export function parseLive(payload,league){
  });
 }
 async function fetchLeague(league,id){
- const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard`;
+ const now=Date.now();
+ const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+ const dates=day(now-86400000)+'-'+day(now+86400000);
+ const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard?dates=${dates}&limit=200`;
  let attempt=0,delay=750;
  while(attempt<3){
   attempt++;
