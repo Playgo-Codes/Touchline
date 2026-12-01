@@ -155,7 +155,7 @@ export class SyncCoordinator {
       const recordingNow=Date.now(),reasons={},eligible=[];
       for(const m of forecasts){
        const t=Date.parse(m.kickoff);
-       const reason=m.status!=='upcoming'?'not-upcoming':!Number.isFinite(t)||t<=recordingNow?'invalid-or-past-kickoff':t>recordingNow+14*86400000?'outside-window':m.stale?'stale':!m.verification?.passed?'verification-failed':!/^\d{1,20}$/.test(String(m.providerId||''))?'invalid-provider-id':!ledgerSnapshot(m,recordingNow)?'invalid-probabilities':null;
+       const reason=m.status!=='upcoming'?'not-upcoming':!Number.isFinite(t)||t<=recordingNow?'invalid-or-past-kickoff':t>recordingNow+14*86400000?'outside-window':m.stale?'stale':m.verification?.passed!==true?'verification-failed':!/^\d{1,20}$/.test(String(m.providerId||''))?'invalid-provider-id':!ledgerSnapshot(m,recordingNow)?'invalid-probabilities':null;
        if(reason)reasons[reason]=(reasons[reason]||0)+1;else eligible.push(m);
       }
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
