@@ -158,6 +158,10 @@ GitHub or printed. An authorized repository owner must add those values through
 GitHub repository Settings > Secrets and variables > Actions before automatic
 deployment can succeed.
 
+Pull request #5 was opened from fix/phase2-production-data-recovery. Both GitHub
+verify checks passed. The PR remains open; merge and production deployment are
+held until the Actions secrets are configured.
+
 Remaining work:
 1. Obtain verified identity evidence for Deportivo and Waasland-Beveren; keep
    their three affected fixtures pending until then.
@@ -166,7 +170,8 @@ Remaining work:
 3. Allow the UEFA/FA Cup historical collector to run and accumulate evidence;
    validate shadow models chronologically before enabling any recommendation.
 4. Configure the GitHub Actions deployment secrets through the repository UI,
-   then complete PR checks and deployment. No deployment has been performed.
+   then merge the verified PR and deploy. No Phase 2 deployment has been
+   performed.
 
 The 90% long-term coverage target is not met. The current measured production
 coverage is 63.5%; the local post-alias projection is 65.9%, with substantial
