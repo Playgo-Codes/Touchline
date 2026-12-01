@@ -264,8 +264,11 @@ export default {
    if(path==='/admin')return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-coverage-diagnostics'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
-    const pending=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&(m.analysisPending||m.predictionReason||m.verification?.passed!==true)).map(m=>({league:m.league,home:m.home,away:m.away,kickoff:m.kickoff,reason:m.predictionReason||'Awaiting valid forecast',identity:m.identityDiagnostics||null}));
-    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,pending},{headers:{'Cache-Control':'no-store'}});
+    const pending=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&(m.stale||m.analysisPending||m.predictionReason||m.verification?.passed!==true)).map(m=>({league:m.league,home:m.home,away:m.away,kickoff:m.kickoff,reason:m.predictionReason||'Awaiting valid forecast',identity:m.identityDiagnostics||null}));
+    const upcoming=snapshot.matches.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now());
+    const reasons=Object.create(null),competitions=Object.create(null);
+    for(const m of pending){reasons[m.reason]=(reasons[m.reason]||0)+1;competitions[m.league]=(competitions[m.league]||0)+1;}
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified:upcoming.filter(m=>m.verification?.passed===true&&!m.analysisPending&&!m.predictionReason&&!m.stale).length,reasons,competitions,pending},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
