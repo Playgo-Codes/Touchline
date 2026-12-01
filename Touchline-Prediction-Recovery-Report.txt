@@ -1,0 +1,112 @@
+TOUCHLINE PREDICTION RECOVERY REPORT
+Generated: 2026-12-01
+
+REPOSITORY AND RELEASE STATUS
+Branch: fix/prediction-recovery
+Pull request: https://github.com/Playgo-Codes/Touchline/pull/2 (merged)
+Merge commit: 557c963a17a977bcd2b5a37c08238dbbe79174de
+Deployment version: Not created; production rollout is blocked.
+Deployment workflow: 46576929252 (failed before invoking Wrangler).
+The deployment job stopped because CLOUDFLARE_API_TOKEN and
+CLOUDFLARE_ACCOUNT_ID were not configured as GitHub Actions secrets.
+The `wrangler deploy --keep-vars` command was not run. No Worker version
+was created and no KV, Durable Object, secret, or notification configuration
+was changed by this recovery.
+
+ROOT CAUSES AND FIXES
+1. Historical ESPN requests using date ranges returned HTTP 400. Collection
+   now uses one validated UTC date per request, bounded windows of at most
+   seven days, response-body error reporting, transient retries, deduplication,
+   backfill checkpoints, and failure backoff.
+2. Provider team labels did not reliably match historical team labels.
+   Provider-aware, league-scoped canonical identity resolution, verified exact
+   aliases, and Unicode normalization were added. Ambiguous identities remain
+   pending; fuzzy suggestions are diagnostic only.
+3. Cup forecasts lacked competition-format and sample-quality gates.
+   A format-aware shadow model was added for the UEFA Champions League, UEFA
+   Europa League, UEFA Conference League, and FA Cup. It cannot qualify or
+   enter ranking. Unknown neutral-site evidence is retained as unknown rather
+   than inferred from a competition stage.
+4. Agent checks and skipped cycles could be reported as completed processing.
+   Agent status now reports checks, successful processing, processed records,
+   skips, failures, recovery, next scheduled execution, and provider freshness.
+5. Cup shadow data could survive a fixture change. Forecast shadows are now
+   invalidated when fixture identity or kickoff changes.
+6. Draw-most-likely picks now disclose the draw while preserving the existing
+   50 percent winner qualification threshold and probability markets.
+
+MODIFIED SOURCE, TEST, AND DOCUMENTATION FILES
+LIVE-FEED.md
+README.md
+src/agents.mjs
+src/competition-history.mjs
+src/cup-model.mjs
+src/fixtures.mjs
+src/health.mjs
+src/live.mjs
+src/multi-league.mjs
+src/predictions.mjs
+src/service.mjs
+src/team-identity.mjs
+src/team-name.mjs
+tests/agents.test.mjs
+tests/cup-model.test.mjs
+tests/expanded-history.test.mjs
+tests/forecast-integrity.test.mjs
+tests/health.test.mjs
+tests/live.test.mjs
+tests/team-identity.test.mjs
+tests/team-name.test.mjs
+
+VALIDATION
+- npm ci: PASS; 79 packages installed, zero reported vulnerabilities.
+- npm test: PASS; 185 tests passed, zero failed. The prior 153 tests remain
+  passing; 32 focused regression tests were added.
+- npm run build: PASS; dist/server/index.js is approximately 949.6 KiB.
+- npm run deploy:check: PASS; Wrangler 4.169.1 recognized LIVE_CACHE and the
+  configured namespace. Dry-run ended normally without deploying.
+- Pull request CI: PASS.
+- Main deployment workflow: FAIL before Wrangler because the two required
+  GitHub Actions deployment secrets were absent.
+- Public production GET /schedule and GET /health after the failed rollout:
+  HTTP 200; production health watchdog healthy with 20 providers.
+- Secret scan: no real local .env, .dev.vars, or env.local is tracked.
+  .env.example values are placeholders. Previously listed untracked audit
+  reports were not staged or committed; they were absent from the final
+  project and parent-directory inventory. No deletion or recovery was run.
+
+PRODUCTION COVERAGE: BEFORE AND AFTER ROLLOUT ATTEMPT
+The after measurement is unchanged because no deployment occurred. Public
+schedule values below were measured before and after the failed workflow.
+
+Metric                                      Before       After
+Upcoming fixtures                           334          334
+Verified forecasts                          154          154
+Pending forecasts                           180          180
+Unresolved identities                       69           69
+Verified coverage                           46.1%        46.1%
+Public schedule qualifying recommendations  85           85
+Recorded predictions (protected baseline)   161          Not re-read
+Qualified forecasts (protected baseline)    15           Not re-read
+Unsupported historical competitions         74           Not re-read
+Saudi historical failures                   19           Not re-read
+CAF historical failures                     18           Not re-read
+
+The public schedule's 85 qualifying recommendations and the protected
+diagnostic's 15 qualified forecasts are different metrics; they are listed
+separately and should not be compared as if they were the same count.
+The 161/15 ledger values and historical failure totals are prior protected
+diagnostics; they were not re-read after the failed deployment workflow.
+
+REMAINING BLOCKERS AND LIMITATIONS
+- Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository
+  Actions secrets. Do not paste either value into chat, source code, or logs.
+- After configuring the secrets, rerun deployment workflow 46576929252 (or
+  dispatch Deploy Touchline). Its deployment command uses
+  `wrangler deploy --keep-vars`.
+- Production remains on the pre-recovery Worker version until that workflow
+  completes successfully. Re-measure coverage and provider diagnostics after
+  rollout; no post-recovery production coverage improvement is claimed here.
+- Ambiguous or insufficient-evidence identities and forecasts intentionally
+  remain pending. Cup and CAF/Saudi predictions remain shadow-only or pending
+  until reliable competition-specific evidence is collected and validated.
