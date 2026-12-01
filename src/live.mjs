@@ -39,10 +39,10 @@ async function fetchLeague(league,id,date=null){
   attempt++;
   try{
    const r=await fetch(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}});
-   if(!r.ok){const error=Error(`HTTP ${r.status}`);error.retryable=r.status===429||r.status>=500;throw error}
+   if(!r.ok){const error=Error(`HTTP ${r.status}`);error.status=r.status;const retry=r.headers?.get('Retry-After');error.retryAfterMs=retry?Math.max(0,Number.isFinite(Number(retry))?Number(retry)*1000:Date.parse(retry)-Date.now()):0;error.retryable=r.status>=500;throw error}
    return {league,ok:true,games:parseLive(await r.json(),league)};
   }catch(error){
-   if(attempt===3||error.retryable===false)return {league,ok:false,error:error.message||'Provider unavailable',games:[]};
+   if(attempt===3||error.retryable===false)return {league,ok:false,error:error.message||'Provider unavailable',status:error.status,retryAfterMs:error.retryAfterMs,games:[]};
    await new Promise(resolve=>setTimeout(resolve,delay));delay*=2;
   }
  }
@@ -61,7 +61,9 @@ export async function liveFeed(env,force=false,storage=null){
   if(!force&&saved)return feedFreshness(saved);
   if(!force&&env?.LIVE_CACHE)return {online:false,state:'waiting',checkedAt:null,lastSuccess:null,games:[],providers:[]};
   const results=[];
-  for(let i=0;i<feedLeagues.length;i+=5)results.push(...await Promise.all(feedLeagues.slice(i,i+5).map(([league,id])=>fetchLeague(league,id))));
+  const prior=league=>saved?.providers?.find(p=>p.league===league);
+  const poll=async(league,id,date=null)=>{const p=prior(league);if(Date.parse(p?.retryAt)>Date.now())return {league,ok:false,skipped:true,error:p.lastError,games:[]};return fetchLeague(league,id,date);};
+  for(let i=0;i<feedLeagues.length;i+=5)results.push(...await Promise.all(feedLeagues.slice(i,i+5).map(([league,id])=>poll(league,id))));
   const success=results.filter(r=>r.ok);
   const games=results.flatMap(r=>r.ok?r.games.map(g=>({...g,stale:false})): (saved?.games||[]).filter(g=>g.league===r.league).map(g=>({...g,stale:true})));
   const now=new Date().toISOString();
@@ -69,7 +71,8 @@ export async function liveFeed(env,force=false,storage=null){
   const slot=Math.floor(Date.parse(now)/60000);
   const [historyLeague,historyId]=feedLeagues[slot%feedLeagues.length];
   const historyDate=new Date(Date.parse(now)-(1+Math.floor(slot/feedLeagues.length)%7)*86400000).toISOString().slice(0,10).replace(/-/g,'');
-  const historical=await fetchLeague(historyLeague,historyId,historyDate);
+  const current=results.find(r=>r.league===historyLeague);
+  const historical=current?.ok?await poll(historyLeague,historyId,historyDate):{ok:false,games:[],error:'Current provider unavailable'};
   const currentIds=new Set(games.map(g=>JSON.stringify([g.league,g.providerId])));
   if(historical.ok)for(const g of historical.games){const key=JSON.stringify([g.league,g.providerId]);if(g.providerId&&g.status==='finished'&&Array.isArray(g.score)&&!currentIds.has(key)){games.push({...g,stale:false});currentIds.add(key);}}
   // Keep provider-confirmed finals when the default scoreboard rolls to a new day.
@@ -83,7 +86,7 @@ export async function liveFeed(env,force=false,storage=null){
    freshnessSuccess:success.length>0,
    historyRecovery:{league:historyLeague,date:historyDate,ok:historical.ok,count:historical.games.filter(g=>g.status==='finished').length,error:historical.error||null},
    games,
-   providers:results.map(r=>({league:r.league,online:r.ok,consecutiveFailures:r.ok?0:(saved?.providers?.find(p=>p.league===r.league)?.consecutiveFailures||0)+1,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
+   providers:results.map(r=>({league:r.league,online:r.ok,consecutiveFailures:r.ok?0:(prior(r.league)?.consecutiveFailures||0)+Number(!r.skipped),retryAt:r.ok?null:r.skipped?prior(r.league)?.retryAt||null:[403,429].includes(r.status)?new Date(Date.parse(now)+Math.max(Number(r.retryAfterMs)||0,Math.min(1800000,120000*2**Math.min(prior(r.league)?.consecutiveFailures||0,4)))).toISOString():null,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
   liveMemory=next;
   try{if(storage){await storage.put('scoreboard-v1',next);next.persisted=true}else if(env?.LIVE_CACHE){await env.LIVE_CACHE.put('scoreboard',JSON.stringify(next),{expirationTtl:86400});next.persisted=true}}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
