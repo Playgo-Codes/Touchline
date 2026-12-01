@@ -73,7 +73,8 @@ export async function syncExpandedHistory(env,now=Date.now(),fetcher=fetch){
  const league=expandedHistory[slot%expandedHistory.length],key='expanded-history:'+league;
  const statusKey='expanded-history-status:'+league,priorStatus=await env.LIVE_CACHE.get(statusKey,'json');
  const old=await env.LIVE_CACHE.get(key,'json');
- if(old&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached',skipReason:'history-cache-fresh',nextScheduledAt:nextLeagueSlot(league,now)};
+ const backfillInitialized=validDay(old?.backfillStartDate)&&validDay(old?.backfillEndDate)&&validDay(old?.nextBackfillDate);
+ if(old&&backfillInitialized&&now-Date.parse(old.retrievedAt)<1200000)return {state:'cached',skipReason:'history-cache-fresh',nextScheduledAt:nextLeagueSlot(league,now)};
  if(Number.isFinite(Date.parse(priorStatus?.retryAt))&&Date.parse(priorStatus.retryAt)>now)return {state:'waiting',skipReason:'provider-backoff',nextScheduledAt:priorStatus.retryAt};
  const today=isoDay(now),yesterday=isoDay(Date.parse(today)-day),lookbackDays=historyLookbackDays[league];
  const backfillStartDate=validDay(old?.backfillStartDate)?old.backfillStartDate:isoDay(Date.parse(today)-lookbackDays*day);
