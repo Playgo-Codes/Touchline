@@ -32,18 +32,20 @@ export function parseLive(payload,league){
 }
 async function fetchLeague(league,id,date=null){
  const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard${date?'?dates='+date+'&limit=200':''}`;
- let attempt=0,delay=750;
- while(attempt<1){
+ // README contract: up to three attempts with exponential backoff (750ms, 1500ms).
+ const maxAttempts=3;let attempt=0,delay=750;
+ while(attempt<maxAttempts){
   attempt++;
   try{
    const r=await fetch(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}});
    if(!r.ok)throw Error(`HTTP ${r.status}`);
-   return {league,ok:true,games:parseLive(await r.json(),league)};
+   return {league,ok:true,games:parseLive(await r.json(),league),attempts:attempt};
   }catch(error){
-   if(attempt===1)return {league,ok:false,error:error.message||'Provider unavailable',games:[]};
+   if(attempt>=maxAttempts)return {league,ok:false,error:(error&&error.message)||'Provider unavailable',attempts:attempt,games:[]};
    await new Promise(resolve=>setTimeout(resolve,delay));delay*=2;
   }
  }
+ return {league,ok:false,error:'Provider unavailable',attempts:attempt,games:[]};
 }
 export function feedFreshness(feed,now=Date.now()){
  const age=now-Date.parse(feed.checkedAt||'');
