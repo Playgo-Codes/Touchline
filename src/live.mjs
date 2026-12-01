@@ -10,6 +10,7 @@ let liveMemory=null,livePending=null;
 export function parseLive(payload,league){
  if(!Array.isArray(payload.events))throw Error('Invalid scoreboard');
  return payload.events.flatMap(e=>{
+  if(!e||typeof e!=='object')return [];
   const c=e.competitions?.[0],t=c?.status?.type;
   const h=c?.competitors?.find(x=>x.homeAway==='home'),a=c?.competitors?.find(x=>x.homeAway==='away');
   const home=cleanTeamName(h?.team?.displayName||h?.team?.shortDisplayName),away=cleanTeamName(a?.team?.displayName||a?.team?.shortDisplayName);
