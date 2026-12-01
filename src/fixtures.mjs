@@ -8,8 +8,8 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
  const [league,id]=feedLeagues[Math.floor(now/60000)%feedLeagues.length];
  const cacheKey=key+':'+id;
  const old=await env.LIVE_CACHE.get(cacheKey,'json');
- if(old?.lastSuccess&&now-Date.parse(old.lastSuccess)<10800000&&old.online)return;
- if(old&&!old.online&&now-Date.parse(old.checkedAt)<3600000)return;
+ if(old?.lastSuccess&&now-Date.parse(old.lastSuccess)<10800000&&old.online)return {state:'cached',skipReason:'fixture-cache-fresh'};
+ if(old&&!old.online&&now-Date.parse(old.checkedAt)<3600000)return {state:'cached',skipReason:'provider-backoff'};
  const checkedAt=new Date(now).toISOString();
  let next;
  try{
@@ -27,6 +27,7 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
   next={league,online:true,checkedAt,lastSuccess:checkedAt,games,lastError:null};
  }catch(e){next={league,online:false,checkedAt,lastSuccess:old?.lastSuccess||null,games:old?.games||[],lastError:String(e.message).slice(0,200)}}
  await env.LIVE_CACHE.put(cacheKey,JSON.stringify(next),{expirationTtl:86400});
+ return next.online?{state:'completed',processedCount:next.games.length}:{state:'failed',failureReason:next.lastError};
 }
 export async function fixtureFeed(env,now=Date.now()){
  const rows=await Promise.all(feedLeagues.map(async ([league,id])=>{try{return await env.LIVE_CACHE.get(key+':'+id,'json')||{league,online:false,games:[]}}catch{return {league,online:false,games:[]}}}));

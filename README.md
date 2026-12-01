@@ -26,10 +26,22 @@ The live-score service currently uses ESPN's unofficial public scoreboard endpoi
 - UEFA Champions League
 - UEFA Europa League
 - UEFA Conference League
+- EFL Championship
+- Scottish Premiership
+- Belgian Pro League
+- Turkish Super Lig
+- FA Cup
+- CAF Champions League
+- CAF Confederation Cup
+- Africa Cup of Nations
+- FIFA World Cup
+- Saudi Pro League
 
 ESPN availability and terms are not guaranteed. Provider-confirmed statuses are used; kickoff time alone never marks a match live or finished.
 
-The fixture, statistics and prediction data are limited to the existing verified Premier League sources and bundled snapshot. No mock matches or fabricated scores are generated.
+Domestic historical results and the verified statistical forecast are available for the supported leagues listed in `src/historical.mjs`. Supplemental Saudi, CAF and cup histories are collected with bounded, single-date ESPN requests. European cup, FA Cup, CAF and Saudi forecasts remain pending or shadow-only until their competition-specific evidence passes validation. Team identity matching is league-scoped; ambiguous names are not automatically resolved. No mock matches or fabricated scores are generated.
+
+Health responses distinguish checks from completed processing and report freshness per live provider. A stale or unavailable provider degrades the global watchdog even when another provider has a recent success.
 
 ## Worker endpoints
 
