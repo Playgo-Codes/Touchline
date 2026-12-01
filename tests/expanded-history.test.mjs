@@ -46,6 +46,20 @@ test('collection records successful processing and next execution',async()=>{
  assert.ok(Date.parse(status.nextScheduledAt)>now);
 });
 
+test('fresh legacy history initializes its persistent backfill queue',async()=>{
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
+ store.set('expanded-history:'+league,JSON.stringify({league,retrievedAt:new Date(now-60000).toISOString(),matches:[],latestCollected:'2026-11-29'}));
+ const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
+ let calls=0;
+ const result=await syncExpandedHistory(env,now,async()=>{calls++;return Response.json({events:[]})});
+ const status=JSON.parse(store.get('expanded-history-status:'+league));
+ assert.equal(result.state,'completed');
+ assert.equal(calls,7);
+ assert.ok(status.backfillDatesTotal>0);
+ assert.equal(status.backfillDatesProcessed,7);
+ assert.equal(status.backfillDatesRemaining,status.backfillDatesTotal-7);
+});
+
 test('historical queue checkpoints bounded date windows and counts empty dates as scanned',async()=>{
  const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),index=Math.floor(Math.floor(now/60000)/30)%expandedHistory.length,league=expandedHistory[index];
  const old={league,retrievedAt:'2026-11-28T00:00:00.000Z',matches:[],latestCollected:'2026-11-29',nextBackfillDate:'2026-11-28',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-29',backfillDatesTotal:10,checkpoints:[]};
