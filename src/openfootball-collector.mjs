@@ -56,7 +56,7 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
  let selected=null,nextScheduledAt=null;
  for(const candidate of states){
   const state=candidate.state;
-  if(state?.status==='complete')continue;
+  if(state?.status==='complete'&&Number(state.nextAttemptAt)>now)continue;
   const due=Number(state?.nextAttemptAt)||0;
   if(due>now){
    nextScheduledAt=nextScheduledAt===null?due:Math.min(nextScheduledAt,due);
@@ -76,6 +76,7 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
  const registry=identityRegistryFor(source.league,source.season);
  if(!registry.length)return {state:'skipped',source:'OpenFootball',league:source.league,season:source.season,skipReason:'No verified team identity registry'};
  let state={...prior,source:source.source,league:source.league,season:source.season};
+ if(state.status==='complete')state={...state,status:'waiting',body:undefined,nextOffset:0};
 
  if(typeof state.body!=='string'){
   const response=await fetcher(source.source,{signal:AbortSignal.timeout(6500),headers:{Accept:'text/plain','User-Agent':'Touchline/1.0'}});
