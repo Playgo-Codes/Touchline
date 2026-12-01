@@ -148,10 +148,9 @@ export class SyncCoordinator {
       const fixtures=await fixtureFeed(env);
       const secondarySnapshot=await secondaryFixtures(env);
       const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
-      await publishSnapshot(env,forecasts);
-      recordCAF(this.pushSQL,forecasts);
+
       const ranked=rankPredictions(forecasts);
-      snapshotPublished=true;forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
+      forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
       const recordingNow=Date.now(),reasons={},eligible=[];
       for(const m of forecasts){
        const t=Date.parse(m.kickoff);
@@ -161,7 +160,19 @@ export class SyncCoordinator {
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow);
       recordingDiagnostics={checkedAt:new Date(recordingNow).toISOString(),total:forecasts.length,eligible:eligible.length,withTeam:eligible.filter(m=>m.recommendation?.team).length,withoutTeam:eligible.filter(m=>!m.recommendation?.team).length,inserted,alreadyRecorded:eligible.length-inserted,reasons};
+      const ids=new Set(eligible.map(m=>JSON.stringify([m.league,String(m.providerId)])));
+      let recorded=0,identityConflicts=0;
+      for(const m of eligible){const id=JSON.stringify([m.league,String(m.providerId)]);if(!ids.delete(id))continue;
+       const row=this.ledger.sql.exec('SELECT forecast FROM predictions WHERE id=?',id).toArray()[0];
+       if(row){const p=JSON.parse(row.forecast);if(p.home===m.home&&p.away===m.away&&p.kickoff===m.kickoff)recorded++;else identityConflicts++;}
+      }
+      recordingDiagnostics={...recordingDiagnostics,uniqueEligible:new Set(eligible.map(m=>JSON.stringify([m.league,String(m.providerId)]))).size,recorded,identityConflicts};
+      recordingDiagnostics.missing=recordingDiagnostics.uniqueEligible-recorded-identityConflicts;
       await this.agents.storage.put('recording-diagnostics',recordingDiagnostics);
+      if(recordingDiagnostics.missing>0)throw Error('Eligible forecasts missing from ledger');
+      recordCAF(this.pushSQL,forecasts);
+      await publishSnapshot(env,forecasts);
+      snapshotPublished=true;
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
       await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
      }
