@@ -16,3 +16,12 @@ test('existing records are not overwritten',()=>{
  const r=stageHistoricalResults([{...row,awayGoals:3}],{...opts,existing:first.accepted});
  assert.equal(r.accepted.length,0);assert.equal(r.rejected.length,1);
 });
+test('verified team identity provenance is preserved and partial mappings are rejected',()=>{
+ const identity=(sourceName,providerName,providerTeamId)=>({sourceName,providerName,providerTeamId,evidenceUrl:'https://site.api.espn.com/scoreboard?dates=20261120',evidenceRecordId:'123'});
+ const mapped={...row,homeTeamIdentity:identity('A (ENG)','Provider A','10'),awayTeamIdentity:identity('B (ENG)','Provider B','20')};
+ const accepted=stageHistoricalResults([mapped],opts);
+ assert.deepEqual(accepted.accepted[0].teamIdentity,{home:mapped.homeTeamIdentity,away:mapped.awayTeamIdentity});
+ const partial=stageHistoricalResults([{...mapped,awayTeamIdentity:undefined}],opts);
+ assert.equal(partial.accepted.length,0);
+ assert.equal(partial.rejected[0].reason,'invalid-or-unverified-result');
+});

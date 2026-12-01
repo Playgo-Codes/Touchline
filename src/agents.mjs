@@ -1,4 +1,4 @@
-export const taskIds=['fixtures','market','archive','live','learning','ledger'];
+export const taskIds=['fixtures','market','archive','live','learning','ledger','research','players','lineup'];
 export function agentFreshness(record,now=Date.now()){
  if(!record)return {state:'waiting',logs:[]};
  const stamp=Date.parse(record.finishedAt||record.startedAt);
@@ -19,9 +19,11 @@ export class AgentRegistry {
    const processed=resultState==='completed'||Number.isSafeInteger(result?.processedCount)||result?.snapshotPublished===true;
    entry={state:result?.busy?'waiting':['offline','failed'].includes(resultState)?'failed':resultState==='degraded'?'degraded':['waiting','cached','skipped'].includes(resultState)?'skipped':processed?'completed':'checked',startedAt,finishedAt:new Date(this.clock()).toISOString()};
    entry.failureReason=['failed','degraded'].includes(entry.state)?String(result?.failureReason||result?.error||resultState).slice(0,160):null;
-   entry.activity=Object.fromEntries(['inserted','settled','forecastCount','qualifiedCount','processedCount','matchCount','datesProcessed','datesRemaining','requestCount','responseBytes','datesPerDay','estimatedCompletionDays'].filter(k=>Number.isFinite(result?.[k])&&result[k]>=0).map(k=>[k,result[k]]));
+   entry.activity=Object.fromEntries(['inserted','settled','forecastCount','qualifiedCount','processedCount','matchCount','matchesChecked','verifiedMatches','importedMatches','playersWithStatistics','lineupTeams','datesProcessed','datesRemaining','unverifiedDates','requestCount','responseBytes','duplicates','quarantined','excludedRecords','sourceMatches','sourceHttpStatus','providerHttpStatus','datesPerDay','estimatedCompletionDays'].filter(k=>Number.isFinite(result?.[k])&&result[k]>=0).map(k=>[k,result[k]]));
    if(typeof result?.league==='string')entry.activity.league=result.league;
    if(typeof result?.source==='string')entry.activity.source=result.source;
+   if(Number.isInteger(result?.season))entry.activity.season=result.season;
+   if(typeof result?.eventId==='string')entry.activity.eventId=result.eventId;
    if(result?.snapshotPublished===true)entry.activity.snapshotPublished=true;
    entry.processedRecords=Number.isSafeInteger(result?.processedCount)?result.processedCount:null;
    entry.skipReason=entry.state==='skipped'?String(result?.skipReason||result?.reason||resultState||'Not due').slice(0,160):null;
@@ -31,7 +33,7 @@ export class AgentRegistry {
    entry.failureReason=entry.error;
    throw error;
   }finally{
-   try{if(entry){const failed=['failed','degraded'].includes(entry.state);entry.consecutiveFailures=failed?(old?.consecutiveFailures||0)+1:entry.state==='completed'?0:old?.consecutiveFailures||0;entry.recoveryState=failed?'retry-next-scheduled-cycle':entry.state==='completed'&&old?.consecutiveFailures?'recovered':entry.consecutiveFailures?'awaiting-success':null;entry.durationMs=Math.max(0,Date.parse(entry.finishedAt)-Date.parse(entry.startedAt));const scheduled=Date.parse(result?.nextScheduledAt);entry.nextScheduledAt=Number.isFinite(scheduled)&&scheduled>Date.parse(entry.finishedAt)?new Date(scheduled).toISOString():new Date(Date.parse(entry.finishedAt)+60000).toISOString();}   if(entry)await this.storage.put('agent:'+id,{id,...entry,lastChecked:entry.state==='waiting'?old?.lastChecked||null:entry.finishedAt,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,lastSuccessfulProcessing:result?.lastSuccessfulProcessing|| (entry.state==='completed'?entry.finishedAt:old?.lastSuccessfulProcessing||null),lastSuccessfulCheck:['checked','completed','skipped','degraded'].includes(entry.state)?entry.finishedAt:old?.lastSuccessfulCheck||old?.lastChecked||null,lastActivity:['completed','degraded'].includes(entry.state)?entry.activity:old?.lastActivity||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
+   try{if(entry){const failed=['failed','degraded'].includes(entry.state);entry.consecutiveFailures=failed?(old?.consecutiveFailures||0)+1:entry.state==='completed'?0:old?.consecutiveFailures||0;entry.recoveryState=failed?'retry-next-scheduled-cycle':entry.state==='completed'&&old?.consecutiveFailures?'recovered':entry.consecutiveFailures?'awaiting-success':null;entry.durationMs=Math.max(0,Date.parse(entry.finishedAt)-Date.parse(entry.startedAt));const scheduled=Date.parse(result?.nextScheduledAt);entry.nextScheduledAt=Number.isFinite(scheduled)&&scheduled>Date.parse(entry.finishedAt)?new Date(scheduled).toISOString():new Date(Date.parse(entry.finishedAt)+60000).toISOString();}      if(entry)await this.storage.put('agent:'+id,{id,...entry,lastChecked:entry.state==='waiting'?old?.lastChecked||null:entry.finishedAt,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,lastSuccessfulProcessing:result?.lastSuccessfulProcessing|| (entry.state==='completed'?entry.finishedAt:old?.lastSuccessfulProcessing||null),lastSuccessfulCheck:['checked','completed','skipped','degraded'].includes(entry.state)?entry.finishedAt:old?.lastSuccessfulCheck||old?.lastChecked||null,lastActivity:['completed','degraded'].includes(entry.state)?entry.activity:old?.lastActivity||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
   }
  }
  async status(){

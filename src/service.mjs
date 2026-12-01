@@ -15,12 +15,13 @@ import {ledgerCSV,ledgerPage} from './ledger-page.mjs';
 import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
-import {fetchIntelligence} from './match-intelligence.mjs';
+import {fetchIntelligence,collectScheduledMatchIntelligence} from './match-intelligence.mjs';
+import {syncOpenFootballImports} from './openfootball-collector.mjs';
 import {PredictionLedger,snapshot as ledgerSnapshot} from './ledger.mjs';
 import {forecastHistoryRevision} from './history-revision.mjs';
 import {modelPolicy} from './model-policy.mjs';
 import {AgentRegistry} from './agents.mjs';
-import {liveFeed} from './live.mjs';
+import {liveFeed,feedLeagues} from './live.mjs';
 import {healthSummary} from './health.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
 import {rankPredictions} from './ranking.mjs';
@@ -74,16 +75,28 @@ export class SyncCoordinator {
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
+   if(!feedLeagues.some(([name])=>name===league)||!/^\d{1,20}$/.test(id||''))return Response.json({error:'Invalid match identity'},{status:400});
    const key='intelligence:'+league+':'+id,now=Date.now();
    const cached=this.intelligenceCache.get(key);
    if(cached&&now-Date.parse(cached.checkedAt)<300000)return Response.json(cached);
-   if(this.intelligencePending.has(key))return Response.json(await this.intelligencePending.get(key));
+   const persistent=await this.env.LIVE_CACHE.get('match-intelligence:v1:'+league+':'+id,'json');
+   if(persistent&&now-Date.parse(persistent.checkedAt)<300000){this.intelligenceCache.set(key,persistent);return Response.json(persistent);}
+   if(this.intelligencePending.has(key)){try{return Response.json(await this.intelligencePending.get(key));}catch{return Response.json({league,eventId:id,error:'Match intelligence unavailable'},{status:502});}}
    if(now-this.intelligenceWindow>=60000){this.intelligenceWindow=now;this.intelligenceCount=0;}
    if(this.intelligenceCount>=5)return Response.json({error:'Intelligence request limit reached'},{status:429});
    this.intelligenceCount++;
-   const work=(async()=>{try{const data=await fetchIntelligence(league,id);if(this.intelligenceCache.size>=100)this.intelligenceCache.delete(this.intelligenceCache.keys().next().value);this.intelligenceCache.set(key,data);return data;}catch{return {league,eventId:id,checkedAt:new Date().toISOString(),error:'Match intelligence unavailable'};}})();
-   this.intelligencePending.set(key,work);try{return Response.json(await work);}finally{this.intelligencePending.delete(key);}
+   const work=fetchIntelligence(league,id);
+   this.intelligencePending.set(key,work);
+   try{
+    const data=await work;
+    await this.env.LIVE_CACHE.put('match-intelligence:v1:'+league+':'+id,JSON.stringify(data),{expirationTtl:14*86400});
+    if(this.intelligenceCache.size>=100)this.intelligenceCache.delete(this.intelligenceCache.keys().next().value);
+    this.intelligenceCache.set(key,data);
+    return Response.json(data);
+   }catch(error){console.warn('Match intelligence unavailable',String(error?.message||error).slice(0,160));return Response.json({league,eventId:id,error:'Match intelligence unavailable'},{status:502});}
+   finally{this.intelligencePending.delete(key);}
   }
+  if(path==='/history-import-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('openfootball-import-health')||{state:'waiting',jobs:{}});
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
   if(path==='/performance-summary'&&request.method==='GET'){
@@ -132,7 +145,9 @@ export class SyncCoordinator {
     if(results.some(result=>result.status==='fulfilled'&&result.value?.state==='completed'))return {state:'completed',...base};
     return {state:'skipped',...base,skipReason:expandedStats.skipReason||'Historical sources are fresh or their collection slot is not due'};
    };
-   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:feed.historyRecovery?.error||failedProviders.map(provider=>provider.lastError).filter(Boolean).join('; ').slice(0,160)||null}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory]];
+   const intelligencePromise=collectScheduledMatchIntelligence(env,this.agents.storage);
+   const intelligenceResult=task=>intelligencePromise.then(result=>result[task]||{state:'skipped',skipReason:result.skipReason||'No eligible match intelligence work',nextScheduledAt:result.nextScheduledAt});
+   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:feed.historyRecovery?.error||failedProviders.map(provider=>provider.lastError).filter(Boolean).join('; ').slice(0,160)||null}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory],['research',()=>syncOpenFootballImports(env,this.agents.storage)],['players',()=>intelligenceResult('players')],['lineup',()=>intelligenceResult('lineup')]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
    const learning=await Promise.allSettled([this.agents.run('learning',async()=>{
     const [performance,backtest]=await Promise.allSettled([syncPerformance(env),syncCAFBacktest(env)]);
@@ -303,13 +318,13 @@ export default {
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
-   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,lastChecked:v.lastChecked,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/fixture-health'){const f=await fixtureFeed(env);return Response.json({providers:f.providers,matchCount:f.games.length},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/caf-model-health'||path==='/shadow-model-health')return Response.json({competitions:await cafBacktestHealth(env)},{headers:{'Cache-Control':'no-store'}});
-   if(path==='/history-health')return Response.json({leagues:[...await historyHealth(env),...await expandedHistoryHealth(env)]},{headers:{'Cache-Control':'no-store'}});
+   if(path==='/history-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const [leagues,imports]=await Promise.all([Promise.all([historyHealth(env),expandedHistoryHealth(env)]).then(values=>values.flat()),stub.fetch('https://internal/history-import-health').then(async response=>response.ok?response.json():{state:'unavailable',jobs:{}})]);return Response.json({leagues,alternativeSources:imports},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/analysis-health'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
     const leagues=new Map();
