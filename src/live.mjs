@@ -39,7 +39,9 @@ async function fetchLeague(league,id,date=null){
   try{
    const r=await fetch(url,{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}});
    if(!r.ok)throw Error(`HTTP ${r.status}`);
-   return {league,ok:true,games:parseLive(await r.json(),league),attempts:attempt};
+   const json=await r.json();
+   if(!json||!Array.isArray(json.events))return {league,ok:false,error:'Invalid scoreboard schema',attempts:attempt,games:[]};
+   return {league,ok:true,games:parseLive(json,league),attempts:attempt};
   }catch(error){
    if(attempt>=maxAttempts)return {league,ok:false,error:(error&&error.message)||'Provider unavailable',attempts:attempt,games:[]};
    await new Promise(resolve=>setTimeout(resolve,delay));delay*=2;

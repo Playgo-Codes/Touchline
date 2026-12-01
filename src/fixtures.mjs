@@ -17,7 +17,7 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
   for(let offset=0;offset<=14;offset+=5){
    const batch=Array.from({length:Math.min(5,15-offset)},(_,i)=>now+(offset+i)*86400000);
    const rows=await Promise.all(batch.map(async date=>{
-    const r=await fetcher(fixtureURL(id,date),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
+    const r=await fetcher(fixtureURL(id,date),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json','User-Agent':'Touchline/1.0'}});
     if(!r.ok)throw Error('HTTP '+r.status+' for '+new Date(date).toISOString().slice(0,10));
     return parseLive(await r.json(),league);
    }));
