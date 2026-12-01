@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {adaptiveEnsembleReview} from '../src/adaptive-ensemble-review.mjs';
+test('empty evidence never promotes an ensemble',()=>{assert.deepEqual(adaptiveEnsembleReview([]),{leagues:{},automaticPromotion:false,futureHoldoutValidated:false});});
+test('chronological review excludes late forecasts and keeps separate competitions',()=>{const rows=Array.from({length:220},(_,i)=>{const t=Date.UTC(2025,0,1)+i*86400000;return {forecast:{league:'A',kickoff:new Date(t).toISOString(),recordedAt:new Date(t-3600000).toISOString(),probs:[.4,.3,.3],challenger:{model:'venue-form-challenger-v1',mode:'shadow',probs:[.8,.1,.1]}},result:{actual:0,settledAt:new Date(t+7200000).toISOString()}}});const result=adaptiveEnsembleReview(rows);assert.equal(result.leagues.A.state,'retrospective-review');assert.equal(result.leagues.A.championWeight,.5);assert.ok(result.leagues.A.candidate.logLoss<result.leagues.A.baseline.logLoss);assert.equal(result.automaticPromotion,false);});
