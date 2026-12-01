@@ -319,7 +319,8 @@ export default {
    if(path==='/health'){
     const feed=await liveFeed(env);
     const heartbeat=feed.checkedAt||null;
-    return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providerCount:feed.providers?.length||0},{headers:{'Cache-Control':'no-store'}});
+    const fullyDown=feed.state==='offline'&&!feed.lastSuccess;
+    return Response.json({worker:'Touchline live-score worker',heartbeat,watchdog:heartbeat&&Date.now()-Date.parse(heartbeat)<180000?'healthy':'missed',feedState:feed.state,feedOnline:feed.online,stale:!!feed.stale,staleReason:feed.staleReason||null,checkedAt:feed.checkedAt,lastSuccess:feed.lastSuccess,providerCount:feed.providers?.length||0,kvBinding:typeof env?.LIVE_CACHE?.get==='function',coordinatorBinding:typeof env?.SYNC_COORDINATOR?.idFromName==='function',providers:(feed.providers||[]).map(p=>({league:p.league,online:p.online,matchCount:p.matchCount,lastSuccess:p.lastSuccess,lastError:p.lastError||null}))},{status:fullyDown?503:200,headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/sync'){
     if(request.method!=='POST')return jsonError('Method not allowed',405,{Allow:'POST'});
