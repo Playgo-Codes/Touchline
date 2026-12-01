@@ -275,7 +275,20 @@ $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#date').parentElement.insertAdjacentHTML('afterend','<label>Prediction result<select id="predictionFilter"><option value="all">All predictions</option><option value="won">Won</option><option value="lost">Lost</option><option value="pending">Pending</option><option value="not-recorded">Not recorded</option><option value="conflict">Under review</option><option value="unavailable">Unavailable</option></select></label>');
 $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').value;if(predictionFilter!=='all')status='finished';render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
-remember();render();refresh();
+const performancePanel=document.createElement('section');
+performancePanel.className='card';performancePanel.setAttribute('aria-label','Recorded prediction performance');
+$('#fixturesPanel').prepend(performancePanel);
+let performanceBusy=false;
+async function refreshPredictionPerformance(){
+ if(performanceBusy||document.hidden)return;
+ performanceBusy=true;
+ try{
+  const r=await fetch('/performance-summary',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');
+  const d=await r.json(),line=c=>'<strong style="color:#16834b">Won '+Number(c.won)+'</strong> · <strong style="color:#c93636">Lost '+Number(c.lost)+'</strong> · Pending '+Number(c.pending)+' · Excluded '+Number(c.excluded)+' · Accuracy '+(c.won+c.lost?(100*c.won/(c.won+c.lost)).toFixed(1)+'%':'—');
+  performancePanel.innerHTML='<h3>Recorded prediction performance</h3><p class="meta">Kickoff dates in Tanzania · settled team picks only</p><p><b>Today · '+escapeHTML(d.day)+'</b><br>'+line(d.today)+'</p><p><b>This month · '+escapeHTML(d.month)+'</b><br>'+line(d.monthly)+'</p><details><summary>Monthly league performance</summary>'+d.leagues.map(c=>'<p><b>'+escapeHTML(c.league)+'</b><br>'+line(c)+'</p>').join('')+'</details>';
+ }catch{performancePanel.textContent='Recorded prediction performance temporarily unavailable.'}finally{performanceBusy=false}
+}
+remember();render();refresh();refreshPredictionPerformance();setInterval(refreshPredictionPerformance,60000);
 setInterval(()=>{if(!document.hidden&&(!$('dialog').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
 refreshAgents();setInterval(()=>{if(location.hash==='#agents'&&!document.hidden){updateAgentClock();if(Date.now()>=nextAgentPoll)refreshAgents()}},250);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
