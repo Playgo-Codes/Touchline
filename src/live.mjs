@@ -30,8 +30,8 @@ export function parseLive(payload,league){
   return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,matchClock,half,providerId:String(e.id||''),provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
  });
 }
-async function fetchLeague(league,id){
- const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard`;
+async function fetchLeague(league,id,date=null){
+ const url=`https://site.api.espn.com/apis/site/v2/sports/soccer/${id}/scoreboard${date?'?dates='+date+'&limit=200':''}`;
  let attempt=0,delay=750;
  while(attempt<1){
   attempt++;
@@ -63,6 +63,13 @@ export async function liveFeed(env,force=false,storage=null){
   const success=results.filter(r=>r.ok);
   const games=results.flatMap(r=>r.ok?r.games.map(g=>({...g,stale:false})): (saved?.games||[]).filter(g=>g.league===r.league).map(g=>({...g,stale:true})));
   const now=new Date().toISOString();
+  // One historical request per cycle, rotating leagues and the last seven UTC dates.
+  const slot=Math.floor(Date.parse(now)/60000);
+  const [historyLeague,historyId]=feedLeagues[slot%feedLeagues.length];
+  const historyDate=new Date(Date.parse(now)-(1+Math.floor(slot/feedLeagues.length)%7)*86400000).toISOString().slice(0,10).replace(/-/g,'');
+  const historical=await fetchLeague(historyLeague,historyId,historyDate);
+  const currentIds=new Set(games.map(g=>JSON.stringify([g.league,g.providerId])));
+  if(historical.ok)for(const g of historical.games){const key=JSON.stringify([g.league,g.providerId]);if(g.providerId&&g.status==='finished'&&Array.isArray(g.score)&&!currentIds.has(key)){games.push({...g,stale:false});currentIds.add(key);}}
   // Keep provider-confirmed finals when the default scoreboard rolls to a new day.
   const ids=new Set(games.map(g=>JSON.stringify([g.league,g.providerId])));
   for(const g of saved?.games||[]){const id=JSON.stringify([g.league,g.providerId]);const t=Date.parse(g.kickoff);if(g.providerId&&(['postponed','cancelled','suspended'].includes(g.status)||(g.status==='finished'&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0)&&t<=Date.parse(now)))&&t>=Date.parse(now)-7*86400000&&t<=Date.parse(now)+14*86400000&&!ids.has(id)){games.push({...g,stale:true});ids.add(id);}}
@@ -72,6 +79,7 @@ export async function liveFeed(env,force=false,storage=null){
    checkedAt:now,
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
+   historyRecovery:{league:historyLeague,date:historyDate,ok:historical.ok,count:historical.games.filter(g=>g.status==='finished').length,error:historical.error||null},
    games,
    providers:results.map(r=>({league:r.league,online:r.ok,consecutiveFailures:r.ok?0:(saved?.providers?.find(p=>p.league===r.league)?.consecutiveFailures||0)+1,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
