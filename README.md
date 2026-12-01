@@ -14,22 +14,22 @@ The build uses esbuild and Wrangler from the existing package manifest. `src/bui
 
 ## Data providers
 
-The live-score service currently uses ESPN's unofficial public scoreboard endpoints. It verifies providers for:
+The live-score service polls ESPN's unofficial public scoreboard endpoints for the competitions registered in `src/live.mjs` `feedLeagues`. The registry is dynamic (its length is asserted, never hardcoded). It currently covers:
 
-- Premier League
-- La Liga
-- Bundesliga
-- Serie A
-- Ligue 1
-- Eredivisie
-- Primeira Liga
-- UEFA Champions League
-- UEFA Europa League
-- UEFA Conference League
+- Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Eredivisie, Primeira Liga
+- UEFA Champions League, UEFA Europa League, UEFA Conference League
+- EFL Championship, Scottish Premiership, Belgian Pro League, Turkish Super Lig, FA Cup
+- CAF Champions League, CAF Confederation Cup, Africa Cup of Nations, FIFA World Cup, Saudi Pro League
 
-ESPN availability and terms are not guaranteed. Provider-confirmed statuses are used; kickoff time alone never marks a match live or finished.
+ESPN availability and terms are not guaranteed. Provider-confirmed statuses are used; kickoff time alone never marks a match live or finished (enforced in `parseLive` and covered by `tests/reliability-gates.test.mjs`).
+
+Live provider calls use a 6.5-second per-request timeout, up to three attempts with exponential backoff (750ms, 1500ms), and a 55-second successful/cache-check window. KV caches the last successful provider response for 24 hours. When one or more providers fail, the feed payload carries `stale: true` and a `staleReason` (`partial-provider-failure` or `all-providers-failed`) and the last good KV value is served; `/health` reflects the degraded state. The UI shows a "Showing cached data" notice when `feed.stale` is true.
 
 The fixture, statistics and prediction data are limited to the existing verified Premier League sources and bundled snapshot. No mock matches or fabricated scores are generated.
+
+### E-FOOTBALL (eFootball esports) — pending a verified provider
+
+`E-FOOTBALL` is not currently registered in `feedLeagues`. ESPN's public soccer scoreboard does not cover eFootball, and no official/Konami public scoreboard was verified. A provider adapter scaffold (`src/providers/efootball.mjs`) and the `EFOOTBALL_PROVIDER` / `EFOOTBALL_FIXTURES_URL` env vars are present so the league can be wired in once a verified, provider-confirmed source is confirmed. Until then it is not added to the live feed, and no fabricated data is generated.
 
 ## Worker endpoints
 
