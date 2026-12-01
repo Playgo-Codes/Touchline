@@ -20,18 +20,22 @@ const historyFreshness=(stamp,now,expectedIntervalSeconds)=>{
 export async function syncHistory(env,now=new Date()){
  const year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);
  const leagues=Object.keys(historicalLeagues);
- // One league per minute, independent of live-score synchronization.
- const league=leagues[Math.floor(now.getTime()/60000)%leagues.length],key='history:'+league+':'+year;
- const statusKey='history-status:'+league,priorStatus=await env.LIVE_CACHE.get(statusKey,'json'),old=await env.LIVE_CACHE.get(key,'json');
- if(old&&now.getTime()-Date.parse(old.retrievedAt)<21600000)return {state:'cached',skipReason:'history-cache-fresh'};
- if(Number.isFinite(Date.parse(priorStatus?.retryAt))&&Date.parse(priorStatus.retryAt)>now.getTime())return {state:'waiting',skipReason:'provider-backoff',nextScheduledAt:priorStatus.retryAt};
+ // Scan cached metadata, but fetch at most one due league per minute.
+ const candidates=await Promise.all(leagues.map(async league=>{
+ const key='history:'+league+':'+year,statusKey='history-status:'+league;
+ const [priorStatus,old]=await Promise.all([env.LIVE_CACHE.get(statusKey,'json'),env.LIVE_CACHE.get(key,'json')]);
+ return {league,key,statusKey,priorStatus,old};
+ }));
+ const selected=selectHistoryRefresh(candidates,now.getTime());
+ if(!selected)return {state:'cached',skipReason:'history-cache-fresh-or-provider-backoff'};
+ const {league,key,statusKey,priorStatus,old}=selected;
  try {
  const data=await fetchHistorical(league,year,{now:now.getTime()});
  await env.LIVE_CACHE.put(key,JSON.stringify(data),{expirationTtl:604800});
  await recordHistoryRevision(env,league,String(year),data.retrievedAt);
  await env.LIVE_CACHE.put(statusKey,JSON.stringify({league,season:year,state:'ready',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulCheck:now.toISOString(),lastSuccessfulProcessing:now.toISOString(),processedRecords:data.matches.length,matches:data.matches.length,source:data.source,failureReason:null,retryAt:null,consecutiveFailures:0,recoveryState:priorStatus?.consecutiveFailures?'recovered':null}),{expirationTtl:604800});
  console.log('Historical sync ready',league,data.matches.length);
- return {state:'completed',processedCount:data.matches.length};
+ return {state:'completed',processedCount:data.matches.length,league};
  } catch(error){
  const failureReason=String(error?.message||error).slice(0,200),consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryAt=new Date(now.getTime()+Math.min(24*3600000,30*60000*2**Math.min(consecutiveFailures-1,5))).toISOString();
  await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,season:year,state:'failed',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,processedRecords:0,error:failureReason,failureReason,consecutiveFailures,retryAt,nextScheduledAt:retryAt,recoveryState:'retry-scheduled'}),{expirationTtl:604800});
@@ -111,4 +115,9 @@ export async function syncArchive(env,now=new Date()){
   await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,season:year,state:'failed',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,processedRecords:0,error:failureReason,failureReason,consecutiveFailures,retryAt,nextScheduledAt:retryAt,recoveryState:'retry-scheduled'}),{expirationTtl:604800});
   throw Error(league+': '+failureReason);
  }
+}
+
+export function selectHistoryRefresh(candidates,now){
+ const age=c=>{const t=Date.parse(c.old?.retrievedAt);return Number.isFinite(t)&&t<=now?now-t:Infinity;};
+ return candidates.filter(c=>!(Date.parse(c.priorStatus?.retryAt)>now)&&age(c)>=21600000).sort((a,b)=>age(a)===age(b)?a.league.localeCompare(b.league):age(a)>age(b)?-1:1)[0]||null;
 }
