@@ -130,6 +130,24 @@ test('rankPredictions accepts ensemble-v2 forecasts',()=>{
  for(const m of ranked)assert.ok(['venue-poisson-v1','ensemble-v2'].includes(m.model));
 });
 
+test('experimental forecasts are recorded with status separation but never recommended',()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  const sql={exec(q,...args){const stmt=db.prepare(q);if(/^SELECT/i.test(q)){const rows=stmt.all(...args);return {toArray:()=>rows,one:()=>rows[0]}}return {rowsWritten:Number(stmt.run(...args).changes)}}};
+  const ledger=new PredictionLedger(sql);
+  const experimental={league:'UEFA Champions League',providerId:'55',home:'Team X',away:'Team Y',status:'upcoming',kickoff,model:'ensemble-v2',ensembleMode:'pool',forecastStatus:'experimental',probs:[.5,.3,.2],games:[12,11],historyDate:new Date(now-3600000).toISOString(),recommendation:{team:'Team X',winProbability:.52,qualifies:false,recommendedPick:false,eligibilityReasons:['Model reliability for UEFA Champions League is not yet validated above baseline']}};
+  const inserted=ledger.record([experimental],now);
+  assert.equal(inserted,1,'experimental forecast should be recorded for prospective validation');
+  const row=JSON.parse(sql.exec('SELECT forecast FROM predictions').toArray()[0].forecast);
+  assert.equal(row.forecastStatus,'experimental');
+  assert.equal(row.recommendation.recommendedPick,false);
+  // Settles like any other record; excluded from recommended-pick statistics.
+  ledger.reconcile([{league:'UEFA Champions League',providerId:'55',home:'Team X',away:'Team Y',kickoff,status:'finished',score:[2,1],provider:'ESPN',regulationFinal:true}],now+90000000);
+  const summary=ledger.performanceSummary(now+90000000);
+  assert.equal(summary.recommendedPicks.genuineCounts.allTime['not-recommended'],1);
+ }finally{db.close()}
+});
+
 test('failure audit categorises losses from pre-kickoff evidence only',()=>{
  const forecast={league:'La Liga',home:'A',away:'B',kickoff,recordedAt:new Date(now-3600000).toISOString(),probs:[.7,.2,.1],model:'ensemble-v2',forecastStatus:'verified',games:[10,11],historyDate:new Date(now-7200000).toISOString(),agreement:{state:'agreement'},recommendation:{team:'A',winProbability:.72,qualifies:true,recommendedPick:true,calibratedProbs:[.74,.17,.09],riskLevel:'low'}};
  const result={score:[0,1],actual:2,correct:false};
