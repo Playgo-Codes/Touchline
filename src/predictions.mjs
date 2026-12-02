@@ -135,6 +135,8 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  if(matches.some(m=>m.status==='upcoming'&&m.league==='Saudi Pro League'))histories.set('Saudi Pro League',await env.LIVE_CACHE.get('expanded-history:Saudi Pro League','json').catch(()=>null));
  for(const league of [...cafLeagues,...cupCompetitions])if(matches.some(m=>m.status==='upcoming'&&m.league===league))histories.set(league,await env.LIVE_CACHE.get('expanded-history:'+league,'json').catch(()=>null));
  const allHistory=[...histories.values()].filter(h=>h&&Array.isArray(h.matches)).flatMap(h=>h.matches);
+ // Pooled freshness: the oldest source retrieval timestamp (most conservative).
+ const poolHistoryDate=[...histories.values()].filter(h=>h&&Number.isFinite(Date.parse(h.retrievedAt))).map(h=>h.retrievedAt).sort()[0]||null;
  // One pooled strength book per cycle serves cross-competition fixtures.
  let poolBook=null;
  const poolForecast=(m)=>{
@@ -149,7 +151,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
    const status=forecastStatus(m.league);
    const pct=x=>Math.round(x*100)+'%';
    const outcomes=[['Winner',recommendation?.recommendedPick?recommendation.team:'No recommended winner'],['Strongest team',recommendation?.team||'No unique favourite'],['Draw',pct(f.probs[1])],['Both teams to score',pct(f.btts)],['BTTS No',(100-Math.round(f.btts*100))+'%'],['Total expected goals',(f.homeGoals+f.awayGoals).toFixed(2)],['Over 1.5 goals',pct(f.over15)],['Under 1.5 goals',(100-Math.round(f.over15*100))+'%'],['Over 2.5 goals',pct(f.over25)],['Under 2.5 goals',(100-Math.round(f.over25*100))+'%'],['Over 3.5 goals',pct(f.over35)],['Under 3.5 goals',(100-Math.round(f.over35*100))+'%'],['Most probable exact score',f.exactScore]];
-   return {...m,...f,analysisPending:false,predictionReason:null,model:'ensemble-v2',ensembleMode:'pool',
+   return {...m,...f,analysisPending:false,predictionReason:null,model:'ensemble-v2',ensembleMode:'pool',historySource:'pooled',historyDate:poolHistoryDate,
     pick:recommendation?.displayLabel?(recommendation.team?recommendation.team+(recommendation.recommendedPick?' · recommended pick':' · strongest outcome (below threshold)'):'No unique favourite')+(recommendation.strongestIsDraw?' · draw most likely':''):'Pool forecast',
     confidence:pct(recommendation?.calibratedProbability??Math.max(...f.probs)),
     goals:[f.homeGoals.toFixed(2),f.awayGoals.toFixed(2)],
