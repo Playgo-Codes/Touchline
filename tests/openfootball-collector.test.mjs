@@ -29,6 +29,7 @@ test('scheduled import persists source checkpoint, respects cadence, and merges 
  assert.equal(prepared.importedMatches,0);
  assert.equal(harness.requests.sourceRequests,1);
  assert.equal(harness.requests.scoreboardRequests,0);
+ for(const other of openFootballImportSources.slice(1))await harness.storage.put('openfootball-import:v1:'+other.league+':'+other.season,{status:'complete',nextAttemptAt:now+86400000});
  const early=await syncOpenFootballImports(harness.env,harness.storage,now+60000,harness.fetcher);
  assert.equal(early.state,'skipped');
  assert.equal(harness.requests.scoreboardRequests,0);
@@ -90,3 +91,18 @@ test('historical cache size limit preserves existing history and quarantines add
  const checkpoint=await harness.storage.get('openfootball-import:v1:'+source.league+':'+source.season);
  assert.equal(checkpoint.quarantine[0].reason,'historical-cache-byte-limit');
 });
+
+ test('a cooling source does not block another due source',async()=>{
+ const harness=setup();
+ await syncOpenFootballImports(harness.env,harness.storage,now,harness.fetcher);
+ const other=openFootballImportSources[1];
+ const calls=[];
+ const result=await syncOpenFootballImports(harness.env,harness.storage,now+60000,async url=>{calls.push(String(url));return new Response('',{status:404});});
+ assert.deepEqual(calls,[other.source]);
+ assert.equal(result.season,other.season);
+ assert.equal(result.state,'degraded');
+ const checkpoint=await harness.storage.get('openfootball-import:v1:'+source.league+':'+source.season);
+ assert.equal(checkpoint.status,'prepared');
+ assert.equal(checkpoint.nextOffset,0);
+ assert.equal(checkpoint.nextAttemptAt,now+300000);
+ });
