@@ -42,3 +42,6 @@ __pycache__/
 venv/
 src/generated.mjs
 generated.mjs
+
+# Local training data caches (not deliverables)
+training/data-cache/

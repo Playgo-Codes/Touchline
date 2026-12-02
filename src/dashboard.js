@@ -85,7 +85,7 @@ function fillTeams(){
 }
 function fixtureList(page){
  const candidates=visible();
- const ranked=candidates.filter(m=>m.model==='venue-poisson-v1'&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
+ const ranked=candidates.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const list=page==='overview'&&status==='upcoming'?ranked.slice(0,15):page==='overview'?candidates.slice(0,15):candidates;
  if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.')+'</p>';
  if(page==='overview')return predictionSummary(list)+list.map(card).join('');
@@ -295,7 +295,7 @@ $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').val
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 const performancePanel=document.createElement('section');
 performancePanel.id='overviewPerformance';
-performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="allTime">All time</option><option value="currentWeek">This week</option><option value="monthly">This month</option><option value="yesterday">Yesterday</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><p id="performanceNote" class="meta">Loading recorded predictions…</p>';
+performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="allTime">All time</option><option value="currentWeek">This week</option><option value="monthly">This month</option><option value="yesterday">Yesterday</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><h3 class="recommended-heading">Recommended picks · genuine pre-match</h3><div id="recommendedMetrics" class="performance-metrics" aria-live="polite"></div><p id="recommendedNote" class="meta">Loading recommended picks…</p>';
 $('#feature').before(performancePanel);
 let performanceData=null,performanceBusy=false;
 function renderPerformance(){
@@ -310,6 +310,26 @@ function renderPerformance(){
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
  const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid?(c.overdue||0):'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
+ // Compact recommended-pick performance: genuine pre-match picks only,
+ // tracked separately from the combined totals above.
+ const recommended=performanceData?.recommendedPicks?.genuine?.[period];
+ const recommendedBlock=document.getElementById('recommendedMetrics');
+ if(recommendedBlock){
+  if(recommended&&Number.isSafeInteger(recommended.settled)&&recommended.settled>=0){
+   const rSettled=recommended.settled,rWon=recommended.won||0;
+   const coverage=performanceData?.recommendedPicks?.coverage;
+   const progress=performanceData?.recommendedPicks?.progressTowardTarget;
+   const target=performanceData?.recommendedPicks?.target??0.75;
+   const rMetrics=[['Recommended picks',rSettled,''],['Recommended wins',rWon,'won'],['Recommended losses',recommended.lost||0,'lost'],['Recommended win rate',rSettled?(100*rWon/rSettled).toFixed(1)+'%':'—',rWon/Math.max(1,rSettled)>=target?'won':'lost'],['Recommendation coverage',coverage!=null?(100*coverage).toFixed(1)+'% of settled picks':'—',''],['Progress to '+Math.round(target*100)+'%',progress!=null?Math.round(Math.min(progress,9.99)*100)+'%':'—',progress!=null&&progress>=1?'won':'']];
+   recommendedBlock.innerHTML=rMetrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
+   const caption=document.getElementById('recommendedNote');
+   if(caption)caption.textContent='Genuine pre-match recommended picks · combined totals above include retrospective backfills and all strongest-outcome picks';
+  }else{
+   recommendedBlock.innerHTML='<div class="performance-metric"><small>Recommended picks</small><strong>Collecting</strong></div>';
+   const caption=document.getElementById('recommendedNote');
+   if(caption)caption.textContent='Recommended picks begin accumulating once the calibrated recommendation engine records forecasts';
+  }
+ }
  if(valid){$('#performanceNote').textContent='';$('#performanceNote').hidden=true;}
 }
 async function refreshPerformance(){

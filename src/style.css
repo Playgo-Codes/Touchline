@@ -137,3 +137,5 @@ main{flex:1 0 auto;width:100%}
 .prob-dot.prob-0{background:#18834e}.prob-dot.prob-1{background:#a0a9b2}.prob-dot.prob-2{background:#3867a8}
 .card .team-score{font-weight:800;color:#142b25}
 .card.is-live .team-score{font-weight:800}
+
+.recommended-heading{font-size:14px;margin:18px 0 8px;color:#9fd8c6;letter-spacing:.04em;text-transform:uppercase}

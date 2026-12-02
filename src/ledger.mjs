@@ -28,7 +28,7 @@ export function settleMarkets(markets,h,a){
 }
 export function snapshot(m,now=Date.now()){
  if(m.verification?.passed!==true||m.stale||m.status!=='upcoming'||!/^\d{1,20}$/.test(String(m.providerId||''))||!(Date.parse(m.kickoff)>now)||!Array.isArray(m.probs)||m.probs.length!==3||!m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(m.probs.reduce((a,b)=>a+b,0)-1)>1e-6)return null;
- return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),holdoutId:now>=Date.parse(holdoutPolicy.start)&&Date.parse(m.kickoff)<Date.parse(holdoutPolicy.end)?holdoutPolicy.id:null,recordingScope:m.recordingScope||'legacy-top15',model:m.model,probs:m.probs,markets:marketForecast(m),recommendation:m.recommendation,games:m.games,historyDate:m.historyDate,evidenceScore:m.evidenceScore||null,teamStrength:m.teamStrength||null,ensembleShadow:m.ensembleShadow?.model==='ensemble-shadow-v1'&&validShadow({...m.ensembleShadow,model:'venue-form-challenger-v1'})?m.ensembleShadow:null,h2hShadow:m.h2hShadow?.model==='h2h-shadow-v1'&&m.h2hShadow?.mode==='shadow'&&Array.isArray(m.h2hShadow.probs)&&m.h2hShadow.probs.length===3&&m.h2hShadow.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(m.h2hShadow.probs.reduce((a,b)=>a+b,0)-1)<1e-6?m.h2hShadow:null,challenger:validShadow(m.challenger)?m.challenger:null};
+ return {id:JSON.stringify([m.league,String(m.providerId)]),league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),holdoutId:now>=Date.parse(holdoutPolicy.start)&&Date.parse(m.kickoff)<Date.parse(holdoutPolicy.end)?holdoutPolicy.id:null,recordingScope:m.recordingScope||'legacy-top15',model:m.model,probs:m.probs,markets:marketForecast(m),recommendation:m.recommendation,games:m.games,forecastStatus:m.forecastStatus||null,ensembleMode:m.ensembleMode||null,historyDate:m.historyDate,evidenceScore:m.evidenceScore||null,teamStrength:m.teamStrength||null,ensembleShadow:m.ensembleShadow?.model==='ensemble-shadow-v1'&&validShadow({...m.ensembleShadow,model:'venue-form-challenger-v1'})?m.ensembleShadow:null,h2hShadow:m.h2hShadow?.model==='h2h-shadow-v1'&&m.h2hShadow?.mode==='shadow'&&Array.isArray(m.h2hShadow.probs)&&m.h2hShadow.probs.length===3&&m.h2hShadow.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(m.h2hShadow.probs.reduce((a,b)=>a+b,0)-1)<1e-6?m.h2hShadow:null,challenger:validShadow(m.challenger)?m.challenger:null};
 }
 export function settle(p,m,now=Date.now()){
  if(m.stale||(m.provider==='ESPN'&&m.regulationFinal!==true)||m.status!=='finished'||p.league!==m.league||p.providerId!==String(m.providerId)||p.home!==m.home||p.away!==m.away||p.kickoff!==m.kickoff||!(Date.parse(p.kickoff)<now)||!Array.isArray(m.score)||m.score.length!==2||!m.score.every(n=>Number.isInteger(n)&&n>=0))return null;
@@ -111,7 +111,53 @@ export class PredictionLedger{
   if(kd>=weekStartStr&&kd<=weekEndStr)retrospective.currentWeek[state]++;
   if(kd.startsWith(month+'-'))retrospective.monthly[state]++;
  }
- return {retrospective,day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
+ // Recommended-pick performance (Phase 18): genuine pre-match recommendations
+ // are counted separately from every other pick; records predating the
+ // recommendation engine are labelled legacy rather than silently mixed in.
+ const recommendedState=(p,r)=>{
+  if(r?.secondary?.state==='conflict')return 'conflicting';
+  if(p.recommendation?.recommendedPick!==true)return p.recommendation&&p.recommendation.recommendedPick===undefined?'legacy':'not-recommended';
+  if(!r)return overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';
+  if(r.correct===true)return 'won';
+  if(r.correct===false)return 'lost';
+  return 'excluded';
+ };
+ const recommendedEmpty=()=>({won:0,lost:0,pending:0,overdue:0,legacy:0,'not-recommended':0,excluded:0,conflicting:0});
+ const recommended={today:recommendedEmpty(),yesterday:recommendedEmpty(),currentWeek:recommendedEmpty(),monthly:recommendedEmpty(),allTime:recommendedEmpty()};
+ const recommendedRetro=recommendedEmpty();
+ const bucket=(target,kd,state)=>{
+  if(kd===todayStr)target.today[state]++;
+  if(kd===yesterdayStr)target.yesterday[state]++;
+  if(kd>=weekStartStr&&kd<=weekEndStr)target.currentWeek[state]++;
+  if(kd.startsWith(month+'-'))target.monthly[state]++;
+ };
+ for(const row of rows){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,kd=eat(Date.parse(p.kickoff));
+  bucket(recommended,kd,recommendedState(p,r));
+ }
+ // All-time recommended counts come from the full non-retroactive table,
+ // matching the all-time semantics of the main summary.
+ for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.retroactive') IS NULL").toArray()){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+  recommended.allTime[recommendedState(p,r)]++;
+ }
+ for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.retroactive')=1").toArray()){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+  recommendedRetro[recommendedState(p,r)]++;
+ }
+ const recommendedRate=(b)=>{const settled=b.won+b.lost;return settled?{settled,won:b.won,lost:b.lost,winRate:Math.round(b.won/settled*10000)/10000}:null;};
+ return {retrospective,day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts})),
+  recommendedPicks:{
+   scope:'Genuine pre-match recommended picks only (calibrated threshold, agreement, evidence and risk gates); retrospective backfills and legacy records are separated',
+   genuine:{today:recommendedRate(recommended.today),yesterday:recommendedRate(recommended.yesterday),currentWeek:recommendedRate(recommended.currentWeek),monthly:recommendedRate(recommended.monthly),allTime:recommendedRate(recommended.allTime)},
+   genuineCounts:{today:recommended.today,yesterday:recommended.yesterday,currentWeek:recommended.currentWeek,monthly:recommended.monthly,allTime:recommended.allTime},
+   retrospective:recommendedRate(recommendedRetro),
+   retrospectiveCounts:recommendedRetro,
+   target:0.75,
+   minimumProspectiveSettled:500,
+   progressTowardTarget:(()=>{const a=recommendedRate(recommended.allTime);return a?Math.round(a.winRate/0.75*10000)/10000:null;})(),
+   coverage:(()=>{const g=recommended.allTime;const settled=g.won+g.lost;const all=allTime.won+allTime.lost;return all?Math.round(settled/all*10000)/10000:null;})()
+  }};
  }
  reportPage(q,now=Date.now()){
  const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
