@@ -56,15 +56,15 @@ export function backtestSaudi(history){
 
 const cups=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
 const competitions=[...cups,...cupCompetitions,'Saudi Pro League'];
-const backtestKey=league=>(cupCompetitions.includes(league)?'cup-backtest-v2:':'caf-backtest-v2:')+league;
+const backtestKey=league=>(cupCompetitions.includes(league)?'cup-backtest-v3:':'caf-backtest-v2:')+league;
 export async function syncCAFBacktest(env,now=Date.now()){
  const slot=Math.floor(now/60000);if(slot%15!==1)return {state:'waiting'};
  const league=competitions[Math.floor(slot/15)%competitions.length],key=backtestKey(league);
  const history=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
  if(!history?.matches?.length)return {state:'waiting',skipReason:'historical-sample-unavailable'};
  const previous=await env.LIVE_CACHE.get(key,'json');
- if(previous&&now-Date.parse(previous.checkedAt)<86400000)return {state:'cached',skipReason:'evaluation-cache-fresh'};
- const result={...(league==='Saudi Pro League'?backtestSaudi(history):cupCompetitions.includes(league)?backtestCup(league,history):backtestCAF(league,history)),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt};
+ if(previous&&now-Date.parse(previous.checkedAt)<86400000&&(!cupCompetitions.includes(league)||(previous.historyRetrievedAt===history.retrievedAt&&previous.historyImportedAt===history.openFootballImportedAt&&previous.available===history.matches.length)))return {state:'cached',skipReason:'evaluation-cache-fresh'};
+ const result={...(league==='Saudi Pro League'?backtestSaudi(history):cupCompetitions.includes(league)?backtestCup(league,history):backtestCAF(league,history)),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt,historyImportedAt:history.openFootballImportedAt};
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:604800});
  return {state:'completed',processedCount:result.evaluated};
 }
