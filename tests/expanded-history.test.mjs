@@ -181,3 +181,18 @@ test('upcoming evidence gaps prioritize the competition and adapt its request bu
  assert.equal(status.requestBudget,2);
  assert.equal(status.prioritySnapshotState,'ready');
 });
+
+ test('sparse UEFA calendar requests only due dates within the budget',async()=>{
+ const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league='UEFA Champions League';
+ store.set(scheduleCacheKey,JSON.stringify({analysedAt:new Date(now).toISOString(),matches:[{league,status:'upcoming',kickoff:new Date(now+3600000).toISOString(),analysisPending:true}]}));
+ store.set('expanded-history:'+league,JSON.stringify({league,matches:[],latestCollected:'2026-11-25',nextBackfillDate:'2026-11-24',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-24',calendars:{2026:{type:'day',whitelist:true,exactDates:['2026-11-26','2026-11-29'],checkedAt:new Date(now).toISOString()}}}));
+ const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
+ const dates=[];
+ const result=await syncExpandedHistory(env,now,async url=>{dates.push(new URL(url).searchParams.get('dates'));return Response.json({events:[]})});
+ assert.equal(result.state,'completed');
+ assert.deepEqual(dates.sort(),['20261126','20261129']);
+ assert.equal(result.requestCount,2);
+ const data=JSON.parse(store.get('expanded-history:'+league));
+ assert.equal(data.dateCoverage['2026-11-27'].state,'calendar-skip');
+ assert.equal(data.dateCoverage['2026-11-28'].state,'calendar-skip');
+ });
