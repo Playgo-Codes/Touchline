@@ -1,0 +1,39 @@
+{
+  "model": "cross-league-elo-v1",
+  "scope": "UEFA Champions League cup backtest",
+  "method": "walk-forward, domestic+Elo seeded, no leakage; temperature scaling fit on validation",
+  "cupMatches": 284,
+  "domesticPool": 10740,
+  "metrics": {
+    "n": 284,
+    "correct": 154,
+    "accuracy": 0.542,
+    "brier": 0.592,
+    "logLoss": 0.9915,
+    "calibrationError": 0.0753,
+    "seasons": [
+      "2022",
+      "2023",
+      "2024"
+    ],
+    "teams": 57,
+    "coverage": 1,
+    "heldOutTest": {
+      "n": 86,
+      "accuracy": 0.616,
+      "calibrationError": 0.153
+    }
+  },
+  "fittedTemperature": 0.45,
+  "testRaw": {
+    "n": 43,
+    "accuracy": 0.651,
+    "calibrationError": 0.1557
+  },
+  "testCalibrated": {
+    "n": 43,
+    "accuracy": 0.651,
+    "calibrationError": 0.2092
+  },
+  "generatedAt": "2026-12-02T16:07:46.300Z"
+}
