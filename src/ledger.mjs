@@ -70,7 +70,13 @@ export class PredictionLedger{
   if(!leagues.has(p.league))leagues.set(p.league,empty());
   leagues.get(p.league)[state]++;
  }
- return {day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
+ const allTime=empty();
+ for(const row of this.sql.exec('SELECT forecast,result FROM predictions').toArray()){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+  const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
+  allTime[state]++;
+ }
+ return {day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
  }
  reportPage(q,now=Date.now()){
  const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
