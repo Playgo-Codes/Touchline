@@ -48,12 +48,11 @@ export class PredictionLedger{
    const id=JSON.stringify([m.league,String(m.providerId)]);
    if(this.sql.exec('SELECT 1 FROM predictions WHERE id=?',id).toArray().length)continue;
    const f=attachRetroactiveForecast(m,pool,now);
-   if(!f||Math.min(f.games?.[0]||0,f.games?.[1]||0)<2)continue;
+   if(!f)continue;
    const forecast={id,league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),retroactive:true,model:f.model,probs:f.probs,recommendation:{team:f.recommendation.team,winProbability:f.recommendation.winProbability,qualifies:false,drawMostLikely:f.recommendation.drawMostLikely},games:f.games,historyDate:f.evidenceCutoff,evidenceScore:null,teamStrength:null,markets:null,recordingScope:'retroactive-backfill'};
    const [h,a]=m.score,actual=h>a?0:h===a?1:2;
    const result={score:m.score,source:m.provider||'unspecified',verification:'single-source-retroactive',actual,settledAt:new Date(now).toISOString(),correct:forecast.recommendation.team===(actual===0?m.home:actual===2?m.away:null)&&actual!==1,brier:forecast.probs.reduce((sum,v,i)=>sum+(v-Number(i===actual))**2,0),logLoss:-Math.log(Math.max(1e-15,forecast.probs[actual])),retroactive:true};
-   this.sql.exec('INSERT OR IGNORE INTO predictions (id,kickoff,forecast,result) VALUES (?,?,?,?)',id,m.kickoff,JSON.stringify(forecast),JSON.stringify(result));
-   recorded++;
+   recorded+=this.sql.exec('INSERT OR IGNORE INTO predictions (id,kickoff,forecast,result) VALUES (?,?,?,?)',id,m.kickoff,JSON.stringify(forecast),JSON.stringify(result)).rowsWritten;
   }
   return recorded;
  }
