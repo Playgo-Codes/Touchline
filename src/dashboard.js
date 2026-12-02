@@ -281,7 +281,7 @@ $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').val
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 const performancePanel=document.createElement('section');
 performancePanel.id='overviewPerformance';
-performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="monthly">This month</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><p id="performanceNote" class="meta">Loading recorded predictions…</p>';
+performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="allTime">All time</option><option value="monthly">This month</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><p id="performanceNote" class="meta">Loading recorded predictions…</p>';
 $('#feature').before(performancePanel);
 let performanceData=null,performanceBusy=false;
 function renderPerformance(){
@@ -289,14 +289,14 @@ function renderPerformance(){
  const valid=c&&['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
  const settled=valid?c.won+c.lost:0;
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
- const metrics=[['Total predictions',valid?settled+c.pending:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
+ const metrics=[['Total predictions',valid?settled+c.pending:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
- if(valid)$('#performanceNote').textContent=c.pending+' pending · '+c.excluded+' excluded · Rates use settled team predictions only · EAT';
+ if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending)+' recorded · '+c.excluded+' excluded · Rates use settled team predictions only · EAT'+(settled<30?' · Small sample: not reliable evidence of accuracy':'');
 }
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
  performanceBusy=true;
- try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','monthly'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
+ try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','monthly','allTime'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
  catch{$('#performanceNote').textContent=performanceData?'Refresh failed · showing last available results':'Prediction performance unavailable';}
  finally{performanceBusy=false;}
 }
