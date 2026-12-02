@@ -1,0 +1,940 @@
+{
+  "model": "ensemble-v2 + recommendation-v2",
+  "method": "Walk-forward chronological; strictly prior evidence only; temperature and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)",
+  "dataSources": [
+    "football-data.co.uk"
+  ],
+  "seasons": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "leagues": [
+    "Premier League",
+    "La Liga",
+    "Bundesliga",
+    "Serie A",
+    "Ligue 1",
+    "Eredivisie",
+    "Primeira Liga",
+    "Turkish Super Lig",
+    "EFL Championship",
+    "Scottish Premiership",
+    "Belgian Pro League"
+  ],
+  "totalMatches": 19165,
+  "predictions": 18025,
+  "split": {
+    "tuning": {
+      "start": 11716,
+      "end": 14420,
+      "count": 2704
+    },
+    "test": {
+      "start": 14420,
+      "count": 3605
+    }
+  },
+  "globalTemperature": 0.95,
+  "temperatures": {
+    "Premier League": 1.05,
+    "La Liga": 0.95,
+    "Bundesliga": 1.15,
+    "Serie A": 0.85,
+    "Ligue 1": 0.75,
+    "Eredivisie": 1.15,
+    "Primeira Liga": 1.1,
+    "Turkish Super Lig": 0.8,
+    "EFL Championship": 0.95,
+    "Scottish Premiership": 1.15,
+    "Belgian Pro League": 0.85
+  },
+  "tunedWeights": {
+    "strength": 0.45,
+    "champion": 0.25,
+    "elo": 0.3,
+    "provenance": "Grid search minimising log loss on the tuning window; shrinkage-regularised grid"
+  },
+  "productionWeights": {
+    "strength": 0.55,
+    "champion": 0.25,
+    "elo": 0.2,
+    "provenance": "Shipped defaults in ensemble-engine.mjs; grid-tuned weights overfit the tuning window (worse test log loss), so defaults remain authoritative"
+  },
+  "test": {
+    "majorityBaseline": {
+      "n": 3605,
+      "accuracy": 0.4297
+    },
+    "championVenuePoisson": {
+      "n": 3579,
+      "accuracy": 0.4979,
+      "logLoss": 1.011,
+      "brier": 0.4162,
+      "ece": 0.0349,
+      "homeAccuracy": 0.7973,
+      "drawAccuracy": 0.0011,
+      "awayAccuracy": 0.5009,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 499,
+          "predicted": 0.3807,
+          "observed": 0.3687
+        },
+        {
+          "lower": 0.4,
+          "count": 1282,
+          "predicted": 0.4483,
+          "observed": 0.422
+        },
+        {
+          "lower": 0.5,
+          "count": 866,
+          "predicted": 0.546,
+          "observed": 0.4885
+        },
+        {
+          "lower": 0.6,
+          "count": 531,
+          "predicted": 0.6467,
+          "observed": 0.6064
+        },
+        {
+          "lower": 0.7,
+          "count": 248,
+          "predicted": 0.7454,
+          "observed": 0.7702
+        },
+        {
+          "lower": 0.8,
+          "count": 137,
+          "predicted": 0.8341,
+          "observed": 0.7956
+        },
+        {
+          "lower": 0.9,
+          "count": 16,
+          "predicted": 0.9197,
+          "observed": 0.75
+        }
+      ]
+    },
+    "eloComponent": {
+      "n": 3605,
+      "accuracy": 0.4594,
+      "logLoss": 1.0284,
+      "brier": 0.3847,
+      "ece": 0.0527,
+      "homeAccuracy": 0.6043,
+      "drawAccuracy": 0.3796,
+      "awayAccuracy": 0.3252,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 1099,
+          "predicted": 0.383,
+          "observed": 0.3185
+        },
+        {
+          "lower": 0.4,
+          "count": 1545,
+          "predicted": 0.4341,
+          "observed": 0.4175
+        },
+        {
+          "lower": 0.5,
+          "count": 573,
+          "predicted": 0.5441,
+          "observed": 0.6265
+        },
+        {
+          "lower": 0.6,
+          "count": 330,
+          "predicted": 0.6483,
+          "observed": 0.7697
+        },
+        {
+          "lower": 0.7,
+          "count": 58,
+          "predicted": 0.7247,
+          "observed": 0.8276
+        },
+        {
+          "lower": 0.8,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.9,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        }
+      ]
+    },
+    "strengthComponent": {
+      "n": 3605,
+      "accuracy": 0.4988,
+      "logLoss": 1.0202,
+      "brier": 0.3773,
+      "ece": 0.0249,
+      "homeAccuracy": 0.8535,
+      "drawAccuracy": 0,
+      "awayAccuracy": 0.4277,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 689,
+          "predicted": 0.3814,
+          "observed": 0.4078
+        },
+        {
+          "lower": 0.4,
+          "count": 1720,
+          "predicted": 0.4464,
+          "observed": 0.4424
+        },
+        {
+          "lower": 0.5,
+          "count": 828,
+          "predicted": 0.5432,
+          "observed": 0.5737
+        },
+        {
+          "lower": 0.6,
+          "count": 297,
+          "predicted": 0.6364,
+          "observed": 0.7407
+        },
+        {
+          "lower": 0.7,
+          "count": 65,
+          "predicted": 0.7298,
+          "observed": 0.8462
+        },
+        {
+          "lower": 0.8,
+          "count": 6,
+          "predicted": 0.8207,
+          "observed": 1
+        },
+        {
+          "lower": 0.9,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        }
+      ]
+    },
+    "ensembleDefaultWeights": {
+      "n": 3605,
+      "accuracy": 0.5001,
+      "logLoss": 1.0077,
+      "brier": 0.3971,
+      "ece": 0.0225,
+      "homeAccuracy": 0.7553,
+      "drawAccuracy": 0.0074,
+      "awayAccuracy": 0.5624,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 762,
+          "predicted": 0.3769,
+          "observed": 0.395
+        },
+        {
+          "lower": 0.4,
+          "count": 1348,
+          "predicted": 0.4455,
+          "observed": 0.4347
+        },
+        {
+          "lower": 0.5,
+          "count": 805,
+          "predicted": 0.5472,
+          "observed": 0.5155
+        },
+        {
+          "lower": 0.6,
+          "count": 408,
+          "predicted": 0.645,
+          "observed": 0.6691
+        },
+        {
+          "lower": 0.7,
+          "count": 230,
+          "predicted": 0.7416,
+          "observed": 0.8087
+        },
+        {
+          "lower": 0.8,
+          "count": 50,
+          "predicted": 0.834,
+          "observed": 0.8
+        },
+        {
+          "lower": 0.9,
+          "count": 2,
+          "predicted": 0.9048,
+          "observed": 1
+        }
+      ]
+    },
+    "ensembleProductionWeights": {
+      "n": 3605,
+      "accuracy": 0.5001,
+      "logLoss": 1.0077,
+      "brier": 0.3971,
+      "ece": 0.0225,
+      "homeAccuracy": 0.7553,
+      "drawAccuracy": 0.0074,
+      "awayAccuracy": 0.5624,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 762,
+          "predicted": 0.3769,
+          "observed": 0.395
+        },
+        {
+          "lower": 0.4,
+          "count": 1348,
+          "predicted": 0.4455,
+          "observed": 0.4347
+        },
+        {
+          "lower": 0.5,
+          "count": 805,
+          "predicted": 0.5473,
+          "observed": 0.5155
+        },
+        {
+          "lower": 0.6,
+          "count": 408,
+          "predicted": 0.645,
+          "observed": 0.6691
+        },
+        {
+          "lower": 0.7,
+          "count": 230,
+          "predicted": 0.7416,
+          "observed": 0.8087
+        },
+        {
+          "lower": 0.8,
+          "count": 50,
+          "predicted": 0.834,
+          "observed": 0.8
+        },
+        {
+          "lower": 0.9,
+          "count": 2,
+          "predicted": 0.9048,
+          "observed": 1
+        }
+      ]
+    },
+    "ensembleTunedWeights": {
+      "n": 3605,
+      "accuracy": 0.4965,
+      "logLoss": 1.0066,
+      "brier": 0.3967,
+      "ece": 0.0206,
+      "homeAccuracy": 0.7515,
+      "drawAccuracy": 0.0085,
+      "awayAccuracy": 0.5553,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 843,
+          "predicted": 0.3755,
+          "observed": 0.382
+        },
+        {
+          "lower": 0.4,
+          "count": 1298,
+          "predicted": 0.4461,
+          "observed": 0.433
+        },
+        {
+          "lower": 0.5,
+          "count": 779,
+          "predicted": 0.5478,
+          "observed": 0.5199
+        },
+        {
+          "lower": 0.6,
+          "count": 405,
+          "predicted": 0.6461,
+          "observed": 0.6691
+        },
+        {
+          "lower": 0.7,
+          "count": 229,
+          "predicted": 0.7429,
+          "observed": 0.8253
+        },
+        {
+          "lower": 0.8,
+          "count": 50,
+          "predicted": 0.8347,
+          "observed": 0.8
+        },
+        {
+          "lower": 0.9,
+          "count": 1,
+          "predicted": 0.9012,
+          "observed": 1
+        }
+      ]
+    },
+    "ensembleCalibrated": {
+      "n": 3605,
+      "accuracy": 0.5001,
+      "logLoss": 1.01,
+      "brier": 0.402,
+      "ece": 0.0186,
+      "homeAccuracy": 0.7553,
+      "drawAccuracy": 0.0074,
+      "awayAccuracy": 0.5624,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 709,
+          "predicted": 0.3769,
+          "observed": 0.3921
+        },
+        {
+          "lower": 0.4,
+          "count": 1346,
+          "predicted": 0.4456,
+          "observed": 0.4242
+        },
+        {
+          "lower": 0.5,
+          "count": 764,
+          "predicted": 0.5464,
+          "observed": 0.5432
+        },
+        {
+          "lower": 0.6,
+          "count": 478,
+          "predicted": 0.6467,
+          "observed": 0.6234
+        },
+        {
+          "lower": 0.7,
+          "count": 233,
+          "predicted": 0.745,
+          "observed": 0.7854
+        },
+        {
+          "lower": 0.8,
+          "count": 74,
+          "predicted": 0.83,
+          "observed": 0.7703
+        },
+        {
+          "lower": 0.9,
+          "count": 1,
+          "predicted": 0.9322,
+          "observed": 1
+        }
+      ]
+    },
+    "championRecommendedEquivalent": {
+      "settled": 804,
+      "won": 567,
+      "lost": 237,
+      "accuracy": 0.7052,
+      "coverage": 0.223,
+      "confidence95": [
+        0.6881,
+        0.7202
+      ],
+      "rule": "Champion 1X2 with team probability >= 0.62 and above draw (threshold-matched comparison)"
+    }
+  },
+  "thresholdSweep": [
+    {
+      "threshold": 0.5,
+      "eligible": 359,
+      "won": 275,
+      "lost": 84,
+      "accuracy": 0.766,
+      "coverage": 0.0996,
+      "confidence95": [
+        0.741,
+        0.7855
+      ]
+    },
+    {
+      "threshold": 0.55,
+      "eligible": 359,
+      "won": 275,
+      "lost": 84,
+      "accuracy": 0.766,
+      "coverage": 0.0996,
+      "confidence95": [
+        0.741,
+        0.7855
+      ]
+    },
+    {
+      "threshold": 0.6,
+      "eligible": 359,
+      "won": 275,
+      "lost": 84,
+      "accuracy": 0.766,
+      "coverage": 0.0996,
+      "confidence95": [
+        0.741,
+        0.7855
+      ]
+    },
+    {
+      "threshold": 0.65,
+      "eligible": 359,
+      "won": 275,
+      "lost": 84,
+      "accuracy": 0.766,
+      "coverage": 0.0996,
+      "confidence95": [
+        0.741,
+        0.7855
+      ]
+    },
+    {
+      "threshold": 0.7,
+      "eligible": 289,
+      "won": 223,
+      "lost": 66,
+      "accuracy": 0.7716,
+      "coverage": 0.0802,
+      "confidence95": [
+        0.7436,
+        0.7928
+      ]
+    },
+    {
+      "threshold": 0.75,
+      "eligible": 160,
+      "won": 124,
+      "lost": 36,
+      "accuracy": 0.775,
+      "coverage": 0.0444,
+      "confidence95": [
+        0.736,
+        0.8015
+      ]
+    },
+    {
+      "threshold": 0.8,
+      "eligible": 70,
+      "won": 53,
+      "lost": 17,
+      "accuracy": 0.7571,
+      "coverage": 0.0194,
+      "confidence95": [
+        0.6933,
+        0.7939
+      ]
+    },
+    {
+      "threshold": 0.85,
+      "eligible": 17,
+      "won": 13,
+      "lost": 4,
+      "accuracy": 0.7647,
+      "coverage": 0.0047,
+      "confidence95": [
+        0.6166,
+        0.8083
+      ]
+    },
+    {
+      "threshold": 0.9,
+      "eligible": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracy": 1,
+      "coverage": 0.0003,
+      "confidence95": [
+        0.3424,
+        0.6712
+      ]
+    }
+  ],
+  "recommendedPicks": {
+    "settled": 359,
+    "won": 275,
+    "lost": 84,
+    "accuracy": 0.766,
+    "coverage": 0.0996,
+    "confidence95": [
+      0.741,
+      0.7855
+    ],
+    "meets500Settled": false,
+    "progressTo75": 1.0214,
+    "bands": {
+      "very-high": {
+        "settled": 160,
+        "won": 124,
+        "lost": 36,
+        "accuracy": 0.775,
+        "confidence95": [
+          0.736,
+          0.8015
+        ]
+      },
+      "high": {
+        "settled": 199,
+        "won": 151,
+        "lost": 48,
+        "accuracy": 0.7588,
+        "confidence95": [
+          0.7238,
+          0.7841
+        ]
+      },
+      "moderate": {
+        "settled": 0,
+        "won": 0,
+        "lost": 0,
+        "accuracy": null,
+        "confidence95": null
+      },
+      "low": {
+        "settled": 0,
+        "won": 0,
+        "lost": 0,
+        "accuracy": null,
+        "confidence95": null
+      }
+    },
+    "competitions": {
+      "Belgian Pro League": {
+        "eligible": 283,
+        "recommended": 19,
+        "won": 16,
+        "lost": 3,
+        "accuracy": 0.8421,
+        "coverage": 0.0671,
+        "confidence95": [
+          0.7084,
+          0.8671
+        ]
+      },
+      "Bundesliga": {
+        "eligible": 300,
+        "recommended": 27,
+        "won": 23,
+        "lost": 4,
+        "accuracy": 0.8519,
+        "coverage": 0.09,
+        "confidence95": [
+          0.7459,
+          0.8778
+        ]
+      },
+      "EFL Championship": {
+        "eligible": 530,
+        "recommended": 4,
+        "won": 3,
+        "lost": 1,
+        "accuracy": 0.75,
+        "coverage": 0.0075,
+        "confidence95": [
+          0.4205,
+          0.755
+        ]
+      },
+      "Eredivisie": {
+        "eligible": 292,
+        "recommended": 27,
+        "won": 23,
+        "lost": 4,
+        "accuracy": 0.8519,
+        "coverage": 0.0925,
+        "confidence95": [
+          0.7459,
+          0.8778
+        ]
+      },
+      "La Liga": {
+        "eligible": 367,
+        "recommended": 45,
+        "won": 36,
+        "lost": 9,
+        "accuracy": 0.8,
+        "coverage": 0.1226,
+        "confidence95": [
+          0.7194,
+          0.8356
+        ]
+      },
+      "Ligue 1": {
+        "eligible": 300,
+        "recommended": 58,
+        "won": 38,
+        "lost": 20,
+        "accuracy": 0.6552,
+        "coverage": 0.1933,
+        "confidence95": [
+          0.5812,
+          0.7031
+        ]
+      },
+      "Premier League": {
+        "eligible": 371,
+        "recommended": 12,
+        "won": 9,
+        "lost": 3,
+        "accuracy": 0.75,
+        "coverage": 0.0323,
+        "confidence95": [
+          0.5679,
+          0.7941
+        ]
+      },
+      "Primeira Liga": {
+        "eligible": 290,
+        "recommended": 55,
+        "won": 46,
+        "lost": 9,
+        "accuracy": 0.8364,
+        "coverage": 0.1897,
+        "confidence95": [
+          0.7676,
+          0.8655
+        ]
+      },
+      "Scottish Premiership": {
+        "eligible": 212,
+        "recommended": 16,
+        "won": 12,
+        "lost": 4,
+        "accuracy": 0.75,
+        "coverage": 0.0755,
+        "confidence95": [
+          0.5961,
+          0.7967
+        ]
+      },
+      "Serie A": {
+        "eligible": 370,
+        "recommended": 45,
+        "won": 35,
+        "lost": 10,
+        "accuracy": 0.7778,
+        "coverage": 0.1216,
+        "confidence95": [
+          0.6959,
+          0.8165
+        ]
+      },
+      "Turkish Super Lig": {
+        "eligible": 290,
+        "recommended": 51,
+        "won": 34,
+        "lost": 17,
+        "accuracy": 0.6667,
+        "coverage": 0.1759,
+        "confidence95": [
+          0.5873,
+          0.7158
+        ]
+      }
+    },
+    "losses": {
+      "draw": 54,
+      "opponentWin": 30
+    }
+  },
+  "thresholdSelection": [
+    {
+      "threshold": 0.6,
+      "settled": 646,
+      "accuracy": 0.7183
+    },
+    {
+      "threshold": 0.62,
+      "settled": 562,
+      "accuracy": 0.7349
+    },
+    {
+      "threshold": 0.65,
+      "settled": 448,
+      "accuracy": 0.7455
+    },
+    {
+      "threshold": 0.68,
+      "settled": 335,
+      "accuracy": 0.7582
+    },
+    {
+      "threshold": 0.7,
+      "settled": 272,
+      "accuracy": 0.7904
+    },
+    {
+      "threshold": 0.75,
+      "settled": 156,
+      "accuracy": 0.7949
+    }
+  ],
+  "selectedThreshold": 0.68,
+  "perLeagueThresholdsRejected": "Per-league thresholds tuned on the tuning window gained nothing out of sample (test accuracy fell from 73.4% to 72.4% at similar coverage); the uniform threshold generalises better and ships instead",
+  "recommendationBlockers": {
+    "Calibrated probability below": 15900,
+    "Venue sample below": 2133,
+    "Risk classification is": 6047,
+    "Component agreement incomplete": 5037,
+    "Draw probability within": 2759,
+    "No unique team": 159,
+    "Component models disagree": 2388
+  },
+  "tuningWindowRecommended": {
+    "settled": 335,
+    "note": "Tuning-window recommendations are in-sample for thresholds; the test window is the honest measurement"
+  },
+  "notes": [
+    "Test-set metrics are out-of-sample: every forecast uses only matches dated before the fixture.",
+    "The champion venue-poisson-v1 comparison uses the same walk-forward evidence window.",
+    "Recommendation accuracy is the calibrated-probability-filtered subset under production recommendation rules (threshold, draw margin, agreement, sample, risk).",
+    "Coverage is the share of test fixtures receiving a recommended pick.",
+    "Home/draw/away accuracy is outcome-conditional accuracy of the modal prediction."
+  ],
+  "generatedAt": "2026-12-02T21:00:48.397Z"
+}

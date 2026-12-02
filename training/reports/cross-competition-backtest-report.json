@@ -1,0 +1,161 @@
+{
+  "model": "ensemble-v2 (pool mode) + recommendation-v2",
+  "purpose": "Phase 17 coverage validation for competitions the venue champion cannot forecast",
+  "method": "Pooled walk-forward over domestic + competition results; strictly prior evidence; identity bridging via normalised keys, word-boundary and legal-form token matching",
+  "dataSources": [
+    "football-data.co.uk (domestic pool)",
+    "openfootball/champions-league (UEFA)",
+    "ESPN site API (Saudi, CAF)"
+  ],
+  "domesticPoolMatches": 18785,
+  "uefaParsed": 1491,
+  "uefaResolved": 512,
+  "uefaUnresolvedFixtures": 979,
+  "uefaUnresolvedTeamNames": [
+    "FC Barcelona",
+    "Viktoria Plzeň",
+    "Eintracht Frankfurt",
+    "Sporting CP",
+    "Olympique Marseille",
+    "Tottenham Hotspur",
+    "Dinamo Zagreb",
+    "Chelsea FC",
+    "RB Salzburg",
+    "AC Milan",
+    "RB Leipzig",
+    "Shakhtar Donetsk",
+    "Celtic FC",
+    "Borussia Dortmund",
+    "FC København",
+    "Maccabi Haifa",
+    "SSC Napoli",
+    "BSC Young Boys",
+    "Club Atlético de Madrid",
+    "Manchester City FC",
+    "FK Crvena Zvezda",
+    "Royal Antwerp FC",
+    "FK Shakhtar Donetsk",
+    "FC Porto",
+    "Galatasaray SK",
+    "Real Sociedad de Fútbol",
+    "FC Internazionale Milano",
+    "Sport Lisboa e Benfica",
+    "FC Red Bull Salzburg",
+    "FC Bayern München",
+    "Feyenoord Rotterdam",
+    "Paris Saint-Germain FC",
+    "GNK Dinamo Zagreb",
+    "AC Sparta Praha",
+    "ŠK Slovan Bratislava",
+    "Stade Brestois 29",
+    "SK Sturm Graz",
+    "VfB Stuttgart",
+    "Atalanta BC",
+    "Club Brugge KV"
+  ],
+  "saudiFinished": 575,
+  "cafFinished": 218,
+  "competitionForecasts": 1034,
+  "overall": {
+    "n": 1034,
+    "accuracy": 0.4952,
+    "logLoss": 1.0097,
+    "brier": 0.3764,
+    "majorityAccuracy": 0.4662,
+    "recommendedSettled": 30,
+    "recommendedWon": 27,
+    "recommendedLost": 3,
+    "recommendedAccuracy": 0.9,
+    "recommendedCoverage": 0.029,
+    "confidence95": [
+      0.8073,
+      0.9145
+    ]
+  },
+  "byCompetition": {
+    "CAF Champions League": {
+      "n": 23,
+      "accuracy": 0.3913,
+      "logLoss": 1.086,
+      "brier": 0.3529,
+      "majorityAccuracy": 0.6087,
+      "recommendedSettled": 0,
+      "recommendedWon": 0,
+      "recommendedLost": 0,
+      "recommendedAccuracy": null,
+      "recommendedCoverage": 0,
+      "confidence95": null
+    },
+    "Saudi Pro League": {
+      "n": 499,
+      "accuracy": 0.5491,
+      "logLoss": 0.9616,
+      "brier": 0.3875,
+      "majorityAccuracy": 0.4369,
+      "recommendedSettled": 30,
+      "recommendedWon": 27,
+      "recommendedLost": 3,
+      "recommendedAccuracy": 0.9,
+      "recommendedCoverage": 0.0601,
+      "confidence95": [
+        0.8073,
+        0.9145
+      ]
+    },
+    "UEFA Champions League": {
+      "n": 356,
+      "accuracy": 0.5028,
+      "logLoss": 1.0242,
+      "brier": 0.3675,
+      "majorityAccuracy": 0.5056,
+      "recommendedSettled": 0,
+      "recommendedWon": 0,
+      "recommendedLost": 0,
+      "recommendedAccuracy": null,
+      "recommendedCoverage": 0,
+      "confidence95": null
+    },
+    "UEFA Conference League": {
+      "n": 33,
+      "accuracy": 0.1515,
+      "logLoss": 1.2182,
+      "brier": 0.352,
+      "majorityAccuracy": 0.3636,
+      "recommendedSettled": 0,
+      "recommendedWon": 0,
+      "recommendedLost": 0,
+      "recommendedAccuracy": null,
+      "recommendedCoverage": 0,
+      "confidence95": null
+    },
+    "UEFA Europa League": {
+      "n": 123,
+      "accuracy": 0.3659,
+      "logLoss": 1.0924,
+      "brier": 0.368,
+      "majorityAccuracy": 0.4715,
+      "recommendedSettled": 0,
+      "recommendedWon": 0,
+      "recommendedLost": 0,
+      "recommendedAccuracy": null,
+      "recommendedCoverage": 0,
+      "confidence95": null
+    }
+  },
+  "recommendedAllCompetitions": {
+    "settled": 30,
+    "won": 27,
+    "accuracy": 0.9,
+    "confidence95": [
+      0.8073,
+      0.9145
+    ]
+  },
+  "notes": [
+    "Unresolved OpenFootball identities are skipped and reported, never fabricated.",
+    "Saudi and CAF evidence comes from the same ESPN provider production uses.",
+    "CAF teams are rated only from CAF competition results (no African domestic leagues in the pool).",
+    "Recommendation thresholds for these competitions are stricter (0.70) than domestic leagues (0.68)."
+  ],
+  "generatedAt": "2026-12-02T21:19:27.857Z"
+}
