@@ -14,8 +14,8 @@ test('full-time status reaches historical learning parser',()=>{
  const rows=parseCompetitionHistory(payload,'CAF Champions League',now);
  assert.equal(rows.length,1);assert.equal(rows[0].awayGoals,2);
 });
-test('recovery forwards full-time result to ledger using single date',async()=>{
+test('recovery forwards full-time result to ledger using a date window',async()=>{
  const notes=[];const ledger={recoveryCandidates:()=>[{id:'p',league:'Serie A',providerId:'401875095',home:'Lecce',away:'Atalanta',kickoff}],reconcile:(games)=>{assert.equal(games[0].status,'finished');assert.deepEqual(games[0].score,[1,2]);return 1},noteRecovery:(...args)=>notes.push(args)};
- const result=await recoverResults(ledger,now,async url=>{assert.equal(new URL(url).searchParams.get('dates'),'20261130');return Response.json(payload)});
+ const result=await recoverResults(ledger,now,async url=>{assert.equal(new URL(url).searchParams.get('dates'),'20261129-20261201');return Response.json(payload)});
  assert.equal(result.settled,1);assert.equal(notes[0][2],'settled');
 });

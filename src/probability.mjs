@@ -10,5 +10,5 @@ export function probabilityForecast(home,away,estimate){
  const tied=Math.abs(probs[0]-probs[2])<1e-10,idx=probs[0]>probs[2]?0:2;
  const team=tied?null:idx===0?home:away;
  const winProbability=Math.max(probs[0],probs[2]);
- return {probs,display,homeGoals:h,awayGoals:a,btts,over15:over[0],over25:over[1],over35:over[2],exactScore:exactScore.join('-'),exactProbability,recommendation:{team,winProbability,qualifies:!tied&&winProbability>=0.5&&winProbability>probs[1],drawMostLikely:probs[1]>winProbability},model:estimate.model||'poisson'};
+ return {probs,display,homeGoals:h,awayGoals:a,btts,over15:over[0],over25:over[1],over35:over[2],exactScore:exactScore.join('-'),exactProbability,recommendation:{team,winProbability,qualifies:!tied&&winProbability>=0.5&&winProbability>probs[1],drawMostLikely:probs[1]>=winProbability},model:estimate.model||'poisson'};
 }

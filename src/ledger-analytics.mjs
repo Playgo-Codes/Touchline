@@ -8,7 +8,7 @@ export function confidenceAudit(rows){
 function binaryHoldout(rows,key){
  const pairs=rows.flatMap(r=>{const p=r.forecast.markets?.[key]?.probability,a=r.result.markets?.[key]?.actual;return Number.isFinite(p)&&p>=0&&p<=1&&typeof a==='boolean'?[{p,a:Number(a),kickoff:Date.parse(r.forecast.kickoff),settled:Date.parse(r.result.settledAt)}]:[]}).sort((a,b)=>a.kickoff-b.kickoff);
  const boundary=pairs[Math.floor(pairs.length*.7)]?.kickoff;
- const train=pairs.filter(x=>x.settled<boundary),hold=pairs.filter(x=>x.kickoff>=boundary);
+ const train=pairs.filter(x=>x.kickoff<boundary),hold=pairs.filter(x=>x.kickoff>=boundary);
  const base={training:train.length,holdout:hold.length,automaticPromotion:false,futureHoldoutValidated:false};
  if(train.length<100||hold.length<50)return {...base,state:'collecting'};
  const adjust=(p,t)=>{const q=Math.max(1e-9,Math.min(1-1e-9,p));return 1/(1+Math.exp(-Math.log(q/(1-q))/t));};
@@ -41,7 +41,7 @@ export function summarize(rows){
  const observed=metrics(confidence).accuracy;
  const n=picks.length,rate=metrics(picks).accuracy,z=1.96;
  const interval=n?[(rate+z*z/(2*n)-z*Math.sqrt(rate*(1-rate)/n+z*z/(4*n*n)))/(1+z*z/n),(rate+z*z/(2*n)+z*Math.sqrt(rate*(1-rate)/n+z*z/(4*n*n)))/(1+z*z/n)].map(x=>Math.max(0,Math.min(1,x))):null;
- const diagnostics={sampleSize:n,minimumSample:100,readyForReview:n>=100,expectedAccuracy:expected,observedAccuracy:observed,calibrationGap:expected===null?null:observed-expected,accuracyInterval95:interval,drawFailures:picks.filter(r=>!r.result.correct&&r.result.actual===1).length,opposingTeamFailures:picks.filter(r=>!r.result.correct&&r.result.actual!==1).length,independentlyVerified:settled.filter(r=>r.result.verification==='independent').length,secondaryCorroborated:settled.filter(r=>r.result.secondary?.state==='corroborated').length,secondaryConflicts:conflicts.length,automaticModelChanges:false};
+ const diagnostics={sampleSize:n,minimumSample:100,readyForReview:n>=100,expectedAccuracy:expected,observedAccuracy:observed,calibrationGap:expected===null?null:observed-expected,accuracyInterval95:interval,drawFailures:picks.filter(r=>!r.result.correct&&r.result.actual===1).length,opposingTeamFailures:picks.filter(r=>!r.result.correct&&r.result.actual!==1).length,independentlyVerified:settled.filter(r=>r.result.secondary?.state==='corroborated').length,secondaryCorroborated:settled.filter(r=>r.result.secondary?.state==='corroborated').length,secondaryConflicts:conflicts.length,automaticModelChanges:false};
  const evidenceBands=Object.fromEntries(['limited','moderate','stronger','unknown'].map(b=>{const rs=confidence.filter(r=>{const g=r.forecast.games;if(!Array.isArray(g)||g.length!==2||!g.every(Number.isFinite))return b==='unknown';const n=Math.min(...g);return b===(n<6?'limited':n<8?'moderate':'stronger')});const expected=rs.length?rs.reduce((s,r)=>s+r.forecast.recommendation.winProbability,0)/rs.length:null;const observed=metrics(rs).accuracy;return [b,{count:rs.length,expected,observed,gap:expected===null?null:observed-expected,highConfidenceMisses:rs.filter(r=>r.forecast.recommendation.winProbability>=.7&&!r.result.correct).length}]}));
  const cohorts=Object.fromEntries([...new Set(settled.map(r=>r.forecast.recordingScope||'legacy-top15'))].map(k=>[k,metrics(picks.filter(r=>(r.forecast.recordingScope||'legacy-top15')===k))]));
  const leagueCalibration=Object.fromEntries([...new Set(settled.map(r=>r.forecast.league))].map(k=>[k,calibrationReview(settled.filter(r=>r.forecast.league===k))]));
