@@ -27,19 +27,28 @@ export function backtestCAF(league,history){
 
 export function backtestSaudi(history){
  const league='Saudi Pro League';
- const rows=(history?.matches||[]).filter(r=>r.league===league&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isFinite(Date.parse(r.date))&&new Date(Date.parse(r.date)).toISOString().slice(0,10)===r.date&&typeof r.home==='string'&&typeof r.away==='string'&&r.home!==r.away&&Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0&&r.homeGoals<=30&&r.awayGoals<=30).sort((a,b)=>a.date.localeCompare(b.date));
+ const candidates=(history?.matches||[]).filter(r=>r.league===league&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isFinite(Date.parse(r.date))&&new Date(Date.parse(r.date)).toISOString().slice(0,10)===r.date&&typeof r.home==='string'&&typeof r.away==='string'&&r.home!==r.away&&Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0&&r.homeGoals<=30&&r.awayGoals<=30).sort((a,b)=>a.date.localeCompare(b.date));
+ const validId=id=>/^\d{1,20}$/.test(String(id??''));
+ const byId=new Map(),conflicts=new Set();
+ for(const row of candidates){
+  if(!validId(row.providerId)||!validId(row.homeProviderTeamId)||!validId(row.awayProviderTeamId)||String(row.homeProviderTeamId)===String(row.awayProviderTeamId))continue;
+  const id=String(row.providerId),signature=JSON.stringify([row.date,String(row.homeProviderTeamId),String(row.awayProviderTeamId),row.homeGoals,row.awayGoals,row.season]);
+  if(byId.has(id)&&byId.get(id).signature!==signature)conflicts.add(id);
+  else if(!byId.has(id))byId.set(id,{row,signature});
+ }
+ const rows=[...byId.entries()].filter(([id])=>!conflicts.has(id)).map(([,entry])=>entry.row);
  const tested=rows.slice(-200),evaluatedRows=[];
  for(const row of tested){
   const now=Date.parse(row.date),year=new Date(now).getUTCFullYear()-(new Date(now).getUTCMonth()<6?1:0);
   const prior=rows.filter(r=>r.date<row.date&&Date.parse(r.date)>=Date.UTC(year,6,1));
-  const p=attachForecast({...row,status:'upcoming',stale:false,kickoff:new Date(now+3600000).toISOString()},{league,matches:prior,retrievedAt:new Date(now).toISOString()},now);
-  if(!Array.isArray(p.probs)||p.mode!=='shadow')continue;
+  const p=attachForecast({league,home:row.home,away:row.away,providerId:row.providerId,fixtureProvider:row.fixtureProvider,homeProviderTeamId:row.homeProviderTeamId,awayProviderTeamId:row.awayProviderTeamId,status:'upcoming',stale:false,kickoff:new Date(now+3600000).toISOString()},{league,matches:prior,retrievedAt:new Date(now).toISOString()},now);
+  if(!Array.isArray(p.probs)||p.probs.length!==3||!p.probs.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||Math.abs(p.probs.reduce((a,b)=>a+b,0)-1)>1e-6||p.mode!=='shadow')continue;
   const actual=row.homeGoals>row.awayGoals?0:row.homeGoals===row.awayGoals?1:2;
   const counts=[1,1,1];for(const r of prior)counts[r.homeGoals>r.awayGoals?0:r.homeGoals===r.awayGoals?1:2]++;
-  evaluatedRows.push({date:row.date,actual,probs:p.probs,baseline:counts.map(n=>n/(prior.length+3))});
+  evaluatedRows.push({date:row.date,season:row.season,homeId:String(row.homeProviderTeamId),awayId:String(row.awayProviderTeamId),actual,probs:p.probs,baseline:counts.map(n=>n/(prior.length+3))});
  }
  const scored=scoreChronologicalRows(evaluatedRows),evaluated=evaluatedRows.length,coverage=tested.length?evaluated/tested.length:0;
- const seasons=new Set(rows.map(r=>r.season).filter(Number.isInteger)),teams=new Set(rows.flatMap(r=>[r.home,r.away]));
+ const seasons=new Set(evaluatedRows.map(r=>r.season).filter(Number.isInteger)),teams=new Set(evaluatedRows.flatMap(r=>[r.homeId,r.awayId]));
  const policy=modelPolicy.shadowValidation;
  const reviewEligible=evaluated>=policy.minimumOutOfSample&&seasons.size>=policy.minimumSeasons&&teams.size>=policy.minimumTeams&&coverage>=policy.minimumCoverage&&scored.model.brier<scored.baseline.brier&&scored.model.logLoss<scored.baseline.logLoss&&scored.calibrationError<=policy.maximumCalibrationError;
  return {league,mode:'chronological-retrospective-shadow',method:'Production Saudi estimator; strict prior-date current-season training',available:rows.length,evaluated,skipped:tested.length-evaluated,coverage,accuracy:scored.model.accuracy,baselineAccuracy:scored.baseline.accuracy,brier:scored.model.brier,baselineBrier:scored.baseline.brier,logLoss:scored.model.logLoss,baselineLogLoss:scored.baseline.logLoss,calibrationError:scored.calibrationError,seasons:seasons.size,teams:teams.size,reviewEligible,modelEnabled:false,productionRecommendationsEnabled:false};
