@@ -1,3 +1,4 @@
+import {attachForecast} from './predictions.mjs';
 import {cafProbabilities} from './caf-model.mjs';
 import {scoreChronologicalRows} from './model-validation.mjs';
 import {modelPolicy} from './model-policy.mjs';
@@ -24,8 +25,28 @@ export function backtestCAF(league,history){
  return {league,mode:'chronological-retrospective-shadow',method:'Strict prior-date walk-forward; same-day results excluded',available:rows.length,evaluated,skipped:tested-evaluated,coverage:tested?evaluated/tested:0,accuracy:scored.model.accuracy,baselineAccuracy:scored.baseline.accuracy,brier:scored.model.brier,logLoss:scored.model.logLoss,baselineBrier:scored.baseline.brier,baselineLogLoss:scored.baseline.logLoss,calibration:scored.calibration,calibrationError:scored.calibrationError,qualified,qualifiedAccuracy,models:competitionModels,reviewEligible,modelEnabled:false,productionRecommendationsEnabled:false,evidenceLimitations:['Strictly prior-date training; same-day scores excluded','Provider identity and competition-stage coverage may be incomplete','Candidate metrics remain shadow-only']};
 }
 
+export function backtestSaudi(history){
+ const league='Saudi Pro League';
+ const rows=(history?.matches||[]).filter(r=>r.league===league&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isFinite(Date.parse(r.date))&&new Date(Date.parse(r.date)).toISOString().slice(0,10)===r.date&&typeof r.home==='string'&&typeof r.away==='string'&&r.home!==r.away&&Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0&&r.homeGoals<=30&&r.awayGoals<=30).sort((a,b)=>a.date.localeCompare(b.date));
+ const tested=rows.slice(-200),evaluatedRows=[];
+ for(const row of tested){
+  const now=Date.parse(row.date),year=new Date(now).getUTCFullYear()-(new Date(now).getUTCMonth()<6?1:0);
+  const prior=rows.filter(r=>r.date<row.date&&Date.parse(r.date)>=Date.UTC(year,6,1));
+  const p=attachForecast({...row,status:'upcoming',stale:false,kickoff:new Date(now+3600000).toISOString()},{league,matches:prior,retrievedAt:new Date(now).toISOString()},now);
+  if(!Array.isArray(p.probs)||p.mode!=='shadow')continue;
+  const actual=row.homeGoals>row.awayGoals?0:row.homeGoals===row.awayGoals?1:2;
+  const counts=[1,1,1];for(const r of prior)counts[r.homeGoals>r.awayGoals?0:r.homeGoals===r.awayGoals?1:2]++;
+  evaluatedRows.push({date:row.date,actual,probs:p.probs,baseline:counts.map(n=>n/(prior.length+3))});
+ }
+ const scored=scoreChronologicalRows(evaluatedRows),evaluated=evaluatedRows.length,coverage=tested.length?evaluated/tested.length:0;
+ const seasons=new Set(rows.map(r=>r.season).filter(Number.isInteger)),teams=new Set(rows.flatMap(r=>[r.home,r.away]));
+ const policy=modelPolicy.shadowValidation;
+ const reviewEligible=evaluated>=policy.minimumOutOfSample&&seasons.size>=policy.minimumSeasons&&teams.size>=policy.minimumTeams&&coverage>=policy.minimumCoverage&&scored.model.brier<scored.baseline.brier&&scored.model.logLoss<scored.baseline.logLoss&&scored.calibrationError<=policy.maximumCalibrationError;
+ return {league,mode:'chronological-retrospective-shadow',method:'Production Saudi estimator; strict prior-date current-season training',available:rows.length,evaluated,skipped:tested.length-evaluated,coverage,accuracy:scored.model.accuracy,baselineAccuracy:scored.baseline.accuracy,brier:scored.model.brier,baselineBrier:scored.baseline.brier,logLoss:scored.model.logLoss,baselineLogLoss:scored.baseline.logLoss,calibrationError:scored.calibrationError,seasons:seasons.size,teams:teams.size,reviewEligible,modelEnabled:false,productionRecommendationsEnabled:false};
+}
+
 const cups=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
-const competitions=[...cups,...cupCompetitions];
+const competitions=[...cups,...cupCompetitions,'Saudi Pro League'];
 const backtestKey=league=>(cupCompetitions.includes(league)?'cup-backtest-v2:':'caf-backtest-v2:')+league;
 export async function syncCAFBacktest(env,now=Date.now()){
  const slot=Math.floor(now/60000);if(slot%15!==1)return {state:'waiting'};
@@ -34,7 +55,7 @@ export async function syncCAFBacktest(env,now=Date.now()){
  if(!history?.matches?.length)return {state:'waiting',skipReason:'historical-sample-unavailable'};
  const previous=await env.LIVE_CACHE.get(key,'json');
  if(previous&&now-Date.parse(previous.checkedAt)<86400000)return {state:'cached',skipReason:'evaluation-cache-fresh'};
- const result={...(cupCompetitions.includes(league)?backtestCup(league,history):backtestCAF(league,history)),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt};
+ const result={...(league==='Saudi Pro League'?backtestSaudi(history):cupCompetitions.includes(league)?backtestCup(league,history):backtestCAF(league,history)),checkedAt:new Date(now).toISOString(),historyRetrievedAt:history.retrievedAt};
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:604800});
  return {state:'completed',processedCount:result.evaluated};
 }
