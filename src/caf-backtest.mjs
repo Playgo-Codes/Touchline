@@ -3,7 +3,7 @@ import {cafProbabilities} from './caf-model.mjs';
 import {scoreChronologicalRows} from './model-validation.mjs';
 import {modelPolicy} from './model-policy.mjs';
 import {cupCompetitions} from './cup-model.mjs';
-import {backtestCup} from './cup-backtest.mjs';
+import {backtestCup,cupEvidenceDiagnostics} from './cup-backtest.mjs';
 import {dixonColesCandidate,eloCandidate,evaluateCandidates} from './model-candidates.mjs';
 export function backtestCAF(league,history){
  const rows=(history?.matches||[]).filter(r=>r.league===league&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isFinite(Date.parse(r.date))&&new Date(Date.parse(r.date)).toISOString().slice(0,10)===r.date&&typeof r.home==='string'&&typeof r.away==='string'&&r.home!==r.away&&Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0&&r.homeGoals<=30&&r.awayGoals<=30).sort((a,b)=>a.date.localeCompare(b.date));
@@ -68,4 +68,13 @@ export async function syncCAFBacktest(env,now=Date.now()){
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:604800});
  return {state:'completed',processedCount:result.evaluated};
 }
-export async function cafBacktestHealth(env){return Promise.all(competitions.map(async league=>await env.LIVE_CACHE.get(backtestKey(league),'json').catch(()=>null)||{league,mode:'chronological-retrospective-shadow',evaluated:0,accuracy:null,baselineAccuracy:null,brier:null,baselineBrier:null,logLoss:null,baselineLogLoss:null,coverage:0,reviewEligible:false,modelEnabled:false,productionRecommendationsEnabled:false}));}
+export async function cafBacktestHealth(env){
+ return Promise.all(competitions.map(async league=>{
+  const cached=await env.LIVE_CACHE.get(backtestKey(league),'json').catch(()=>null);
+  const result=cached||{league,mode:'chronological-retrospective-shadow',evaluated:0,accuracy:null,baselineAccuracy:null,brier:null,baselineBrier:null,logLoss:null,baselineLogLoss:null,coverage:0,reviewEligible:false,modelEnabled:false,productionRecommendationsEnabled:false};
+  if(!cupCompetitions.includes(league))return result;
+  const history=await env.LIVE_CACHE.get('expanded-history:'+league,'json').catch(()=>null);
+  const evidenceDiagnostics=cupEvidenceDiagnostics(league,history);
+  return {...result,available:history?.matches?.length??0,evidenceDiagnostics,evidenceState:history?'available':'unavailable',backtestState:cached?'evaluated':'awaiting-scheduled-backtest',currentHistoryRetrievedAt:history?.retrievedAt??null};
+ }));
+}
