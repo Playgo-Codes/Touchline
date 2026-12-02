@@ -43,7 +43,7 @@ function crest(name){
 }
 function teamBlock(name,score){return '<div class="team">'+crest(name)+'<span class="team-name">'+escapeHTML(name)+'</span>'+(Number.isInteger(score)?'<b class="team-score">'+score+'</b>':'')+'</div>'}
 function roundedProbs(probs){const total=probs.reduce((a,b)=>a+b,0);const raw=probs.map(x=>100*x/total),out=raw.map(Math.floor);const order=[0,1,2].sort((a,b)=>(raw[b]-out[b])-(raw[a]-out[a]));for(let i=0;i<100-out.reduce((a,b)=>a+b,0);){const missing=100-out.reduce((a,b)=>a+b,0);for(let j=0;j<missing;j++)out[order[j]]++;break}return out}
-function probabilityBar(m){const p=roundedProbs(m.probs),names=['Home','Draw','Away'];return '<div class="prob-labels">'+names.map((n,i)=>'<span>'+escapeHTML(n)+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
+function probabilityBar(m){const p=roundedProbs(m.probs),names=['Home','Draw','Away'];return '<div class="prob-labels">'+names.map((n,i)=>'<span><i class="prob-dot prob-'+i+'"></i>'+escapeHTML(n)+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
 function fixtureEvidenceHTML(m){
  if(matchStatus(m)!=='upcoming')return '';
  const state=m.fixtureCorroboration?.state;
@@ -53,20 +53,21 @@ function fixtureEvidenceHTML(m){
 function predictionVerdict(m){return ['won','lost','pending','not-recorded','conflict','unavailable'].includes(m.predictionReview)?m.predictionReview:'unavailable'}
 function marketResultsHTML(m){
  const labels={oneXTwo:'1X2',btts:'BTTS',over25:'Total 2.5'};
- return Object.entries(m.marketResults||{}).filter(([k,v])=>labels[k]&&typeof v?.correct==='boolean').map(([k,v])=>{const pick=k==='oneXTwo'?['Home','Draw','Away'][v.pick]:k==='btts'?(v.pick?'Yes':'No'):(v.pick?'Over':'Under');return '<p style="color:'+(v.correct?'#167344':'#b42318')+'">'+labels[k]+' · '+escapeHTML(pick||'Unknown')+' · '+(v.correct?'✓ WON':'✕ LOST')+'</p>'}).join('');
+ return Object.entries(m.marketResults||{}).filter(([k,v])=>labels[k]&&typeof v?.correct==='boolean').map(([k,v])=>{const pick=k==='oneXTwo'?['Home','Draw','Away'][v.pick]:k==='btts'?(v.pick?'Yes':'No'):(v.pick?'Over':'Under');return '<p class="market-result '+(v.correct?'market-won':'market-lost')+'">'+labels[k]+' · '+escapeHTML(pick||'Unknown')+' · '+(v.correct?'✓ WON':'✕ LOST')+'</p>'}).join('');
 }
 function predictionResultHTML(m){
  if(matchStatus(m)!=='finished')return '';
  const state=predictionVerdict(m),labels={won:'✓ Prediction WON',lost:'✕ Prediction LOST',pending:'Awaiting settlement','not-recorded':'No recorded prediction',conflict:'Result under review',unavailable:'Prediction review unavailable'};
- const color=state==='won'?'#167344':state==='lost'?'#b42318':state==='pending'?'#946200':'#64748b';
- return '<div style="border-top:1px solid currentColor;margin-top:10px;padding-top:8px;color:'+color+'"><strong>'+labels[state]+'</strong>'+(m.predictedTeam?'<p>Original pick: '+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
+ return '<div class="prediction-result verdict-'+state+'"><strong>'+labels[state]+'</strong>'+(m.predictedTeam?'<p>Original pick: '+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
 }
 function predictionSummary(list){
  const finished=list.filter(m=>matchStatus(m)==='finished');if(!finished.length)return '';
  const won=finished.filter(m=>predictionVerdict(m)==='won').length,lost=finished.filter(m=>predictionVerdict(m)==='lost').length,pending=finished.filter(m=>predictionVerdict(m)==='pending').length;
- return '<p class="match-note"><strong style="color:#167344">Won '+won+'</strong> · <strong style="color:#b42318">Lost '+lost+'</strong> · Pending '+pending+' · Other '+(finished.length-won-lost-pending)+' · Accuracy '+(won+lost?(100*won/(won+lost)).toFixed(1)+'%':'—')+'</p>';
+ return '<p class="match-note"><strong class="summary-won">Won '+won+'</strong> · <strong class="summary-lost">Lost '+lost+'</strong> · Pending '+pending+' · Other '+(finished.length-won-lost-pending)+' · Accuracy '+(won+lost?(100*won/(won+lost)).toFixed(1)+'%':'—')+'</p>';
 }
-function card(m){if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming'){return '<article class="card '+(scoreChanges.has(keyOf(m))?'score-changed':'')+'" style="'+(matchStatus(m)==='finished'&&predictionVerdict(m)==='won'?'border:2px solid #16834b':matchStatus(m)==='finished'&&predictionVerdict(m)==='lost'?'border:2px solid #c93636':'')+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0])+teamBlock(m.away,m.score?.[1])+'</div><p>'+day(m.kickoff)+' · '+time(m.kickoff)+'</p><p>'+(m.score?(m.stale?'Cached score: ':matchStatus(m)==='live'?'Live score: ':'Final score: ')+m.score.join(' – '):matchStatus(m)==='upcoming'?escapeHTML(m.predictionReason||'Awaiting background analysis'):'Result not verified')+'</p>'+fixtureEvidenceHTML(m)+predictionResultHTML(m)+marketResultsHTML(m)+'</article>'}const i=data.matches.indexOf(m);return '<article class="card '+(scoreChanges.has(keyOf(m))?'score-changed':'')+'" data-match="'+i+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · '+time(m.kickoff)+'</span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span><strong title="Model-estimated win probability, not observed accuracy">'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+fixtureEvidenceHTML(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
+function cardClasses(m){const k=matchStatus(m),cls=['card'];if(scoreChanges.has(keyOf(m)))cls.push('score-changed');if(k==='live')cls.push('is-live');if(k==='finished'&&predictionVerdict(m)==='won')cls.push('won');if(k==='finished'&&predictionVerdict(m)==='lost')cls.push('lost');if(k==='upcoming'&&(m.analysisPending||m.predictionReason))cls.push('is-pending');return cls.join(' ')}
+function evidenceGrade(m){const g=m.confidenceGrade?.grade;return g==='stronger-evidence'?'<span class="evidence-grade grade-strong">stronger evidence</span>':g==='moderate-evidence'?'<span class="evidence-grade grade-moderate">moderate evidence</span>':g==='limited-evidence'?'<span class="evidence-grade grade-limited">limited evidence</span>':''}
+function card(m,_i){const stagger=Math.min(Number.isInteger(_i)?_i:0,12);const style='--i:'+stagger;const cls=cardClasses(m);if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming'){return '<article class="'+cls+'" style="'+style+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0])+teamBlock(m.away,m.score?.[1])+'</div><p>'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></p>'+(m.score?'':matchStatus(m)==='upcoming'?'<p>'+escapeHTML(m.predictionReason||'Awaiting background analysis')+'</p>':'<p>Result not verified</p>')+fixtureEvidenceHTML(m)+predictionResultHTML(m)+marketResultsHTML(m)+'</article>'}return '<article class="'+cls+'" style="'+style+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span>'+evidenceGrade(m)+'<strong title="Model-estimated win probability, not observed accuracy">'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+fixtureEvidenceHTML(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
 function visible(){const d=chosenDate();return data.matches.filter(m=>(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&(predictionFilter==='all'||matchStatus(m)==='finished'&&predictionVerdict(m)===predictionFilter)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
 function fillTeams(){
@@ -114,6 +115,7 @@ function activityHTML(record){
  return '<span class="agent-receipt">Last completed work: '+(record?.lastSuccess?escapeHTML(dayLong(record.lastSuccess)+' '+time(record.lastSuccess)):'Not recorded')+'</span>'+(rows.length?'<span class="agent-activity">'+escapeHTML(rows.join(' · '))+'</span>':'');
 }
 function renderAgents(){
+ const rc=$('#roleCount');if(rc)rc.textContent=roles.length+' roles';
  const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=agentConnection==='online'?records.filter(([,r])=>r.state==='running').length:0,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
  $('#agentSummary').innerHTML='<div class="agent-summary command-center"><div class="command-heading"><strong>Central orchestrator</strong><span class="connection '+(agentConnection==='online'?'connected':'')+'">'+escapeHTML(agentConnection)+'</span></div><div class="command-metrics"><div><b>'+reporting+' / '+records.length+'</b><span>Reporting</span></div><div><b>'+running+'</b><span>Running</span></div><div><b>'+attention+'</b><span>Attention</span></div></div><div class="poll-caption"><span id="agentClock"></span><span>'+ (agentReceivedAt?'Last received '+time(agentReceivedAt):'Awaiting telemetry')+'</span></div><div class="poll-track"><i id="agentPollProgress"></i></div></div>';
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
@@ -218,21 +220,21 @@ async function loadMatchReview(m,host){
  }catch{host.textContent='Recorded prediction review temporarily unavailable.'}finally{host.dataset.busy='false'}
 }
 let activeMatchKey=null;
-function updateOpenMatch(){if(!$('dialog').open||!activeMatchKey)return;const header=$('#detail').querySelector('.match-centre');if(!header)return;const m=data.matches.find(x=>keyOf(x)===activeMatchKey);if(!m){const badge=header.querySelector('.status');if(badge){badge.className='status unknown';badge.textContent='Score update unavailable'}return}header.outerHTML=matchHeader(m);const forecast=$('#detail').querySelector('.prematch-content');if(forecast&&matchStatus(m)!=='upcoming')forecast.hidden=true;}
-$('dialog').addEventListener('close',()=>{activeMatchKey=null});
+function updateOpenMatch(){if(!$('#matchDetail').open||!activeMatchKey)return;const header=$('#detail').querySelector('.match-centre');if(!header)return;const m=data.matches.find(x=>keyOf(x)===activeMatchKey);if(!m){const badge=header.querySelector('.status');if(badge){badge.className='status unknown';badge.textContent='Score update unavailable'}return}header.outerHTML=matchHeader(m);const forecast=$('#detail').querySelector('.prematch-content');if(forecast&&matchStatus(m)!=='upcoming')forecast.hidden=true;}
+$('#matchDetail').addEventListener('close',()=>{activeMatchKey=null});
 function openDetail(key){
  activeMatchKey=key;
  const m=data.matches.find(x=>keyOf(x)===key);
  $('#detail').innerHTML=m?details(m):'<p>This fixture is no longer upcoming.</p>';
  if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.dataset.intelligence='true';host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);const review=document.createElement('section');const title=document.createElement('h3');title.textContent='Original prediction review';review.append(title);const body=document.createElement('div');body.dataset.matchReview='true';body.textContent='Checking recorded forecast…';review.append(body);$('#detail').append(review);loadMatchReview(m,body);}
- if(!$('dialog').open)$('dialog').showModal();
+ if(!$('#matchDetail').open)$('#matchDetail').showModal();
 }
 async function analyse(key){
  activeMatchKey=null;
  const before=baseline.get(key)||snap(data.matches.find(m=>keyOf(m)===key)||{probs:[0,0,0],over25:0,pick:'',confidence:''});
  notice='';
  $('#detail').innerHTML='<small>MATCH ANALYSIS</small><p>Refreshing results and probabilities…</p>';
- if(!$('dialog').open)$('dialog').showModal();
+ if(!$('#matchDetail').open)$('#matchDetail').showModal();
  try{
   const response=await fetch('/schedule',{signal:AbortSignal.timeout(30000)});
   const next=await response.json();
@@ -254,10 +256,10 @@ function agentDetail(i){
  const state=r?.state||(key?'waiting for telemetry':[2,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured');
  const activity=activityHTML(r);
  $('#detail').innerHTML='<small>AGENT LINEUP</small><h2>'+escapeHTML(roles[i][0])+' Agent</h2><p>'+escapeHTML(roles[i][2])+'</p><p>Execution status: '+escapeHTML(state)+'</p>'+(r?.startedAt?'<p>Started: '+escapeHTML(r.startedAt)+'</p>':'')+(r?.finishedAt?'<p>Finished: '+escapeHTML(r.finishedAt)+'</p>':'')+(r?.skipReason?'<p>Skipped: '+escapeHTML(r.skipReason)+'</p>':'')+(r?.failureReason?'<p>Failure: '+escapeHTML(r.failureReason)+'</p>':'')+(r?.nextScheduledAt?'<p>Next scheduled: '+escapeHTML(r.nextScheduledAt)+'</p>':'')+activity+'<h3>Recent executions</h3>'+ (r?.logs||[]).map(l=>'<p>'+escapeHTML(l.state)+' · '+escapeHTML(l.finishedAt)+' '+escapeHTML(l.error||l.failureReason||'')+'</p>').join('');
- if(!$('dialog').open)$('dialog').showModal();
+ if(!$('#matchDetail').open)$('#matchDetail').showModal();
 }
 document.addEventListener('click',e=>{
- if(e.target.closest('.close'))return $('dialog').close();
+ if(e.target.closest('.close'))return $('#matchDetail').close();
  const an=e.target.closest('[data-analyse]');
  if(an)return analyse(an.dataset.analyse);
  const mt=e.target.closest('[data-match]');
@@ -271,7 +273,7 @@ async function refresh(){
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('dialog').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('dialog').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';render()});
@@ -281,7 +283,7 @@ $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').val
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 const performancePanel=document.createElement('section');
 performancePanel.id='overviewPerformance';
-performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="allTime">All time</option><option value="monthly">This month</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><p id="performanceNote" class="meta">Loading recorded predictions…</p>';
+performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="allTime">All time</option><option value="currentWeek">This week</option><option value="monthly">This month</option><option value="yesterday">Yesterday</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><p id="performanceNote" class="meta">Loading recorded predictions…</p>';
 $('#feature').before(performancePanel);
 let performanceData=null,performanceBusy=false;
 function renderPerformance(){
@@ -289,14 +291,14 @@ function renderPerformance(){
  const valid=c&&['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
  const settled=valid?c.won+c.lost:0;
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
- const metrics=[['Total predictions',valid?settled+c.pending:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
+ const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid&&c.overdue?c.overdue:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
- if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending)+' recorded · '+c.excluded+' excluded · Rates use settled team predictions only · EAT'+(settled<30?' · Small sample: not reliable evidence of accuracy':'');
+ if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting · Rates use settled team predictions only · EAT'+(settled<30?' · Small sample: not reliable evidence of accuracy':'');
 }
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
  performanceBusy=true;
- try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','monthly','allTime'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
+ try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','yesterday','currentWeek','monthly','allTime'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
  catch{$('#performanceNote').textContent=performanceData?'Refresh failed · showing last available results':'Prediction performance unavailable';}
  finally{performanceBusy=false;}
 }
@@ -306,6 +308,6 @@ window.addEventListener('hashchange',showPerformance);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerformance()});
 renderPerformance();showPerformance();setInterval(refreshPerformance,60000);
 remember();render();refresh();
-setInterval(()=>{if(!document.hidden&&(!$('dialog').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
+setInterval(()=>{if(!document.hidden&&(!$('#matchDetail').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
 refreshAgents();setInterval(()=>{if(location.hash==='#agents'&&!document.hidden){updateAgentClock();if(Date.now()>=nextAgentPoll)refreshAgents()}},250);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});

@@ -1,4 +1,5 @@
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
+import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {dispatchEvents} from './push-events.mjs';
@@ -32,14 +33,8 @@ async function published(url,parse){
  if(!response.ok)throw Error('HTTP '+response.status);
  return parse(await response.text());
 }
-function safeEqual(a,b){
- if(typeof a!=='string'||typeof b!=='string')return false;
- const enc=new TextEncoder(),x=enc.encode(a),y=enc.encode(b),limit=256;
- let diff=((x.length>limit||y.length>limit)?1:0)|(x.length^y.length);
- for(let i=0;i<limit;i++)diff|=(x[i]||0)^(y[i]||0);
- return diff===0;
-}
-function authorised(request,env){if(!env?.WORKER_SYNC_SECRET)return 'disabled';const auth=request.headers.get('Authorization')||'';const token=/^Bearer\s+([^\s]+)$/i.exec(auth)?.[1]||'';return safeEqual(token,env.WORKER_SYNC_SECRET)?'ok':'denied';}
+function safeEqual(a,b){return _authSafeEqual(a,b)}
+function authorised(request,env){return _authAuthorised(request,env)}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env)]);
@@ -159,6 +154,7 @@ export class SyncCoordinator {
    })]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
+    try{
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
@@ -218,6 +214,7 @@ export class SyncCoordinator {
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
     return ledger;
     });
+    }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger agent crashed',error?.message);}
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
@@ -321,7 +318,7 @@ export default {
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
-   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,finishedAt:v.finishedAt,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,dataSource:v.dataSource??v.lastActivity?.source??null,healthState:v.healthState??(['failed','stale','degraded'].includes(v.state)?'degraded':v.state==='completed'?'healthy':'waiting'),logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,consecutiveFailures:v.consecutiveFailures,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
@@ -357,7 +354,7 @@ export default {
     if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{Allow:'POST'}});
     const state=authorised(request,env);
     if(state==='disabled')return new Response('Sync disabled',{status:503});
-    if(state==='denied')return new Response('Unauthorized',{status:401});
+    if(state==='denied')return new Response('Unauthorized',{status:401,headers:{'WWW-Authenticate':'Bearer realm="touchline-sync"','Cache-Control':'no-store'}});
     const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}

@@ -14,7 +14,8 @@ export function reconcileCAF(sql,matches,now=Date.now()){
  const row=sql.exec('SELECT forecast FROM caf_forecasts WHERE id=? AND result IS NULL',id(m)).toArray()[0];if(!row)continue;
  const p=JSON.parse(row.forecast);if(p.home!==m.home||p.away!==m.away||p.kickoff!==m.kickoff||!(Date.parse(p.kickoff)<now))continue;
  const actual=m.score[0]>m.score[1]?0:m.score[0]===m.score[1]?1:2;
- const result={actual,score:m.score,correct:p.probs.indexOf(Math.max(...p.probs))===actual,brier:p.probs.reduce((s,v,i)=>s+(v-Number(i===actual))**2,0),logLoss:-Math.log(Math.max(1e-15,p.probs[actual])),settledAt:new Date(now).toISOString(),verification:'single-source'};
+ const maxProb=Math.max(...p.probs),winners=p.probs.reduce((a,v,i)=>v===maxProb?[...a,i]:a,[]);
+ const result={actual,score:m.score,correct:winners.length===1&&winners[0]===actual,abstained:winners.length!==1,brier:p.probs.reduce((s,v,i)=>s+(v-Number(i===actual))**2,0),logLoss:-Math.log(Math.max(1e-15,p.probs[actual])),settledAt:new Date(now).toISOString(),verification:'single-source'};
  settled+=sql.exec('UPDATE caf_forecasts SET result=? WHERE id=? AND result IS NULL',JSON.stringify(result),id(m)).rowsWritten;
  }return settled;
 }

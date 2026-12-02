@@ -22,7 +22,7 @@ export function marketForecast(m){
 }
 export function settleMarkets(markets,h,a){
  if(markets?.version!=='markets-v1')return null;
- const evaluate=(forecast,actual)=>forecast?{pick:forecast.pick,actual,correct:forecast.pick===actual,...(typeof forecast.qualified==='boolean'?{qualified:forecast.qualified}:{}),...(forecast.teamSuggestion?{teamSuggestion:forecast.teamSuggestion}:{}),...(typeof forecast.drawMostLikely==='boolean'?{drawMostLikely:forecast.drawMostLikely}:{})}:null;
+ const evaluate=(forecast,actual)=>forecast?{pick:forecast.pick,actual,correct:forecast.pick==null?null:forecast.pick===actual,abstained:forecast.pick==null,...(typeof forecast.qualified==='boolean'?{qualified:forecast.qualified}:{}),...(forecast.teamSuggestion?{teamSuggestion:forecast.teamSuggestion}:{}),...(typeof forecast.drawMostLikely==='boolean'?{drawMostLikely:forecast.drawMostLikely}:{})}:null;
  return {oneXTwo:evaluate(markets.oneXTwo,h>a?0:h===a?1:2),btts:evaluate(markets.btts,h>0&&a>0),over25:evaluate(markets.over25,h+a>2)};
 }
 export function snapshot(m,now=Date.now()){
@@ -37,7 +37,7 @@ export function settle(p,m,now=Date.now()){
 export class PredictionLedger{
  constructor(sql){this.sql=sql;sql.exec('CREATE TABLE IF NOT EXISTS recovery (id TEXT PRIMARY KEY, checked INTEGER NOT NULL, state TEXT NOT NULL)');sql.exec('CREATE TABLE IF NOT EXISTS predictions (id TEXT PRIMARY KEY, kickoff TEXT NOT NULL, forecast TEXT NOT NULL, result TEXT)');sql.exec('CREATE INDEX IF NOT EXISTS predictions_pending_kickoff ON predictions(kickoff) WHERE result IS NULL');sql.exec('CREATE INDEX IF NOT EXISTS predictions_kickoff ON predictions(kickoff)');}
  record(matches,now=Date.now()){let inserted=0;for(const m of matches){const p=snapshot(m,now);if(!p)continue;const r=this.sql.exec('INSERT OR IGNORE INTO predictions (id,kickoff,forecast) VALUES (?,?,?)',p.id,p.kickoff,JSON.stringify(p));inserted+=r.rowsWritten;}return inserted;}
- reconcile(matches,now=Date.now()){let settled=0;for(const m of matches){if(m.stale||!m.providerId)continue;const id=JSON.stringify([m.league,String(m.providerId)]);const row=this.sql.exec('SELECT forecast FROM predictions WHERE id=? AND result IS NULL',id).toArray()[0];if(!row)continue;const p=JSON.parse(row.forecast);if(p.home!==m.home||p.away!==m.away)continue;if(['cancelled','postponed','suspended'].includes(m.status)||m.kickoff!==p.kickoff){this.noteRecovery(id,now,m.kickoff!==p.kickoff?'rescheduled':m.status);continue;}const r=settle(p,m,now);if(r)settled+=this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result IS NULL',JSON.stringify(r),id).rowsWritten;}return settled;}
+ reconcile(matches,now=Date.now()){let settled=0;for(const m of matches){if(m.stale||!m.providerId)continue;const id=JSON.stringify([m.league,String(m.providerId)]);const row=this.sql.exec('SELECT forecast FROM predictions WHERE id=? AND result IS NULL',id).toArray()[0];if(!row)continue;const p=JSON.parse(row.forecast);if(p.home!==m.home||p.away!==m.away)continue;if(['cancelled','postponed','suspended'].includes(m.status)||m.kickoff!==p.kickoff){const state=['cancelled','postponed','suspended'].includes(m.status)?m.status:m.kickoff!==p.kickoff?'rescheduled':m.status;this.noteRecovery(id,now,state);continue;}const r=settle(p,m,now);if(r)settled+=this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result IS NULL',JSON.stringify(r),id).rowsWritten;}return settled;}
  recoveryCandidates(now){return this.sql.exec(`SELECT p.forecast FROM predictions p LEFT JOIN recovery r ON p.id=r.id WHERE p.result IS NULL AND p.kickoff<=? AND (r.state IS NULL OR r.state NOT IN ('cancelled','rescheduled')) AND (r.checked IS NULL OR r.checked<=?) ORDER BY COALESCE(r.checked,0),p.kickoff LIMIT 2`,new Date(now-10800000).toISOString(),now-3600000).toArray().map(r=>JSON.parse(r.forecast));}
  noteRecovery(id,now,state){this.sql.exec('INSERT INTO recovery(id,checked,state) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,state=excluded.state',id,now,state);}
  async corroborate(env,now=Date.now()){
@@ -52,37 +52,45 @@ export class PredictionLedger{
  holdout(){const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.holdoutId')=? ORDER BY kickoff ASC",holdoutPolicy.id).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null}));return holdoutReport(rows);}
  analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
  performanceSummary(now=Date.now()){
- const local=new Date(now+10800000).toISOString(),day=local.slice(0,10),month=local.slice(0,7);
+ const eat=ts=>new Date(ts+10800000).toISOString().slice(0,10);
+ const todayStr=eat(now),yesterdayStr=eat(now-86400000),month=todayStr.slice(0,7);
+ const dow=new Date(now+10800000).getUTCDay(),weekOffset=(dow+6)%7;
+ const weekStartStr=eat(now-weekOffset*86400000),weekEndStr=eat(now+(6-weekOffset)*86400000);
  const firstOfMonth=Date.parse(month+'-01T00:00:00Z');
- const start=new Date(firstOfMonth-10800000).toISOString();
  const nextMonth=new Date(firstOfMonth);nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
+ const windowStart=new Date(Math.min(Date.parse(weekStartStr)-10800000-86400000,firstOfMonth-10800000)).toISOString();
  const end=new Date(nextMonth.getTime()-10800000).toISOString();
- const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<?',start,end).toArray();
- const empty=()=>({won:0,lost:0,pending:0,excluded:0});
- const today=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
+ const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<?',windowStart,end).toArray();
+ const empty=()=>({won:0,lost:0,pending:0,overdue:0,excluded:0,conflicting:0});
+ const today=empty(),yesterday=empty(),currentWeek=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
+ const overdueThreshold=ko=>Number.isFinite(ko)&&ko+10800000<=now;
+ const mainState=(p,r)=>{if(r?.secondary?.state==='conflict')return 'conflicting';if(!p.recommendation?.team)return 'excluded';if(!r)return overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';if(r.correct===true)return 'won';if(r.correct===false)return 'lost';return 'excluded';};
+ const marketState=(p,k,r,v)=>{if(r?.secondary?.state==='conflict')return 'conflicting';if(!qualifiedMarket(p,k))return 'excluded';if(!r)return overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';if(v?.abstained===true)return 'excluded';if(v?.correct===true)return 'won';if(v?.correct===false)return 'lost';return 'excluded';};
  for(const row of rows){
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
-  const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
+  const state=mainState(p,r);
   monthly[state]++;
   if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
-  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[!qualifiedMarket(p,k)||r?.secondary?.state==='conflict'?'excluded':!r?'pending':v?.correct===true?'won':v?.correct===false?'lost':'excluded']++;}
-  if(new Date(Date.parse(p.kickoff)+10800000).toISOString().slice(0,10)===day)today[state]++;
+  const kd=eat(Date.parse(p.kickoff));
+  if(kd===todayStr)today[state]++;
+  if(kd===yesterdayStr)yesterday[state]++;
+  if(kd>=weekStartStr&&kd<=weekEndStr)currentWeek[state]++;
   if(!leagues.has(p.league))leagues.set(p.league,empty());
   leagues.get(p.league)[state]++;
+  for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[marketState(p,k,r,v)]++;}
  }
  const allTime=empty();
  for(const row of this.sql.exec('SELECT forecast,result FROM predictions').toArray()){
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
-  const state=!p.recommendation?.team||r?.secondary?.state==='conflict'?'excluded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'excluded';
-  allTime[state]++;
+  allTime[mainState(p,r)]++;
  }
- return {day,month,timezone:'Africa/Dar_es_Salaam',today,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
+ return {day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
  }
  reportPage(q,now=Date.now()){
  const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
  if(!Number.isSafeInteger(page)||page<1||page>10000||!Number.isInteger(limit)||limit<1||limit>100||date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))throw new RangeError('Invalid report filters');
  const today=new Date(now+10800000).toISOString().slice(0,10),start=new Date(Date.parse(today)-10800000).toISOString(),end=new Date(Date.parse(start)+86400000).toISOString(),overdue=new Date(now-10800000).toISOString();
- const summary=this.sql.exec('SELECT COUNT(*) AS total,COUNT(result) AS settled,COUNT(CASE WHEN kickoff>=? AND kickoff<? THEN 1 END) AS today,COUNT(CASE WHEN result IS NULL AND kickoff<=? THEN 1 END) AS overdue FROM predictions',start,end,overdue).one();
+ const summary=this.sql.exec(`SELECT COUNT(*) AS total,COUNT(result) AS settled,COUNT(CASE WHEN p.kickoff>=? AND p.kickoff<? THEN 1 END) AS today,COUNT(CASE WHEN p.result IS NULL AND p.kickoff<=? AND (r.state IS NULL OR r.state NOT IN ('cancelled','postponed','suspended','rescheduled')) THEN 1 END) AS overdue FROM predictions p LEFT JOIN recovery r ON p.id=r.id`,start,end,overdue).one();
  const args=date?[new Date(Date.parse(date)-10800000).toISOString(),new Date(Date.parse(date)+75600000).toISOString()]:[];
  const where=date?' WHERE p.kickoff>=? AND p.kickoff<?':'';
  const filtered=this.sql.exec('SELECT COUNT(*) AS count FROM predictions p'+where,...args).one().count;

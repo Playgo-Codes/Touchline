@@ -44,7 +44,7 @@ function outcomeVector(homeGoals,awayGoals,rho=0){
 }
 
 function recommendation(home,away,probs){
- const index=probs[0]===probs[2]?null:probs[0]>probs[2]?0:2,probability=index===null?Math.max(probs[0],probs[2]):probs[index];
+ const tied=Math.abs(probs[0]-probs[2])<1e-10,index=tied?null:probs[0]>probs[2]?0:2,probability=index===null?Math.max(probs[0],probs[2]):probs[index];
  return {team:index===null?null:index===0?home:away,winProbability:probability,qualifies:index!==null&&probability>=.5&&probability>probs[1],drawMostLikely:probs[1]>=probability};
 }
 

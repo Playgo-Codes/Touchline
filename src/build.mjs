@@ -13,7 +13,7 @@ const hero='<img id="siteHero" class="site-hero" src="data:image/webp;base64,'+r
 const page=read('page.html')
   .replace('<!--HERO-->',()=>hero)
   .replace('/*STYLE*/',()=>read('style.css'))
-  .replace('/*APP*/',()=>'const crestImages='+JSON.stringify(crests)+';\n'+read('pitch.js')+read('dashboard.js'));
+  .replace('/*APP*/',()=>'const crestImages='+JSON.stringify(crests)+';\n'+read('dashboard.js'));
 
 writeFileSync(new URL('generated.mjs',import.meta.url),[
   'export const page='+JSON.stringify(page)+';',

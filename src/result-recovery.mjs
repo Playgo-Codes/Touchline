@@ -7,17 +7,21 @@ export async function recoverResults(ledger,now=Date.now(),fetcher=fetch){
   if(!leagueId)continue;
   checked++;
   try{
-   const day=p.kickoff.slice(0,10).replaceAll('-','');
-   const r=await fetcher('https://site.api.espn.com/apis/site/v2/sports/soccer/'+leagueId+'/scoreboard?dates='+day+'&limit=200',{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
+   // Query a 3-day window around the original kickoff so rescheduled matches on adjacent dates are still recovered.
+   const base=new Date(p.kickoff);
+   const dayStr=o=>new Date(base.getTime()+o*86400000).toISOString().slice(0,10).replaceAll('-','');
+   const range=dayStr(-1)+'-'+dayStr(1);
+   const r=await fetcher('https://site.api.espn.com/apis/site/v2/sports/soccer/'+leagueId+'/scoreboard?dates='+range+'&limit=200',{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
    if(!r.ok)throw Error('HTTP '+r.status);
    const games=parseLive(await r.json(),p.league).filter(m=>m.providerId===p.providerId);
    const count=ledger.reconcile(games,now);
    settled+=count;
-   const match=games.find(m=>m.home===p.home&&m.away===p.away);
-   if(match?.status==='postponed')postponed++;
-   if(match?.status==='cancelled')cancelled++;
-   ledger.noteRecovery(p.id,now,match?(match.kickoff!==p.kickoff?'rescheduled':match.status==='finished'?(count?'settled':match.regulationFinal?'settlement rejected':'non-regulation final'):match.status):'not found');
-  }catch{errors++;ledger.noteRecovery(p.id,now,'provider error');}
+   const byId=games.find(m=>m.providerId===p.providerId);
+   const note=!byId?'not found':(byId.home!==p.home||byId.away!==p.away)?'identity mismatch':byId.kickoff!==p.kickoff?'rescheduled':byId.status==='finished'?(count?'settled':byId.regulationFinal?'settlement rejected':'non-regulation final'):byId.status;
+   if(byId?.status==='postponed')postponed++;
+   if(byId?.status==='cancelled')cancelled++;
+   ledger.noteRecovery(p.id,now,note);
+  }catch(error){errors++;const reason='provider error: '+String(error?.message||error).slice(0,120);ledger.noteRecovery(p.id,now,reason);console.warn('Result recovery failed for',p.id,reason);}
  }
  return {checked,settled,errors,postponed,cancelled};
 }
