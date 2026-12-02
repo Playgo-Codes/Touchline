@@ -1,4 +1,5 @@
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
+import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {dispatchEvents} from './push-events.mjs';
@@ -32,14 +33,8 @@ async function published(url,parse){
  if(!response.ok)throw Error('HTTP '+response.status);
  return parse(await response.text());
 }
-function safeEqual(a,b){
- if(typeof a!=='string'||typeof b!=='string')return false;
- const enc=new TextEncoder(),x=enc.encode(a),y=enc.encode(b),limit=1024;
- let diff=((x.length>limit||y.length>limit)?1:0)|(x.length^y.length);
- for(let i=0;i<limit;i++)diff|=(x[i]||0)^(y[i]||0);
- return diff===0;
-}
-function authorised(request,env){if(!env?.WORKER_SYNC_SECRET)return 'disabled';const auth=request.headers.get('Authorization')||'';const token=/^Bearer\s+([^\s]+)$/i.exec(auth)?.[1]||'';return safeEqual(token,env.WORKER_SYNC_SECRET)?'ok':'denied';}
+function safeEqual(a,b){return _authSafeEqual(a,b)}
+function authorised(request,env){return _authAuthorised(request,env)}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env)]);
