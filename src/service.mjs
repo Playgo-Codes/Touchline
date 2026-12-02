@@ -180,7 +180,7 @@ export class SyncCoordinator {
       this._retroactiveBusy=true;
       try{
        const saved=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
-       const finished=[...new Map([...(saved.matches||[]),...(live.games||[])].filter(g=>g.providerId).map(g=>[JSON.stringify([g.league,String(g.providerId)]),g])).values()].filter(g=>g.status==='finished'&&g.providerId&&!g.stale&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0));
+       const finished=reconcileFixtures(saved.matches,{games:[]},live).filter(g=>g.status==='finished'&&g.providerId&&Date.parse(g.kickoff)<=Date.now()&&Date.parse(g.kickoff)>=Date.now()-7*86400000&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0)).map(g=>({...g,stale:false}));
        if(finished.length){const pool=await buildCrossLeaguePool(env);retroactive=this.ledger.recordRetroactive(finished,pool);}
        this._retroactiveAt=Date.now();
        if(retroactive)console.log('Retroactive backfill recorded',retroactive);
