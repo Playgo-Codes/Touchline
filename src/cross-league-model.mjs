@@ -92,7 +92,8 @@ export function crossLeagueEstimate(matches,home,away,cutoff,opts={}){
   const ratings=eloRatings(prior,cfg);
   const keys=new Set(ratings.keys());
   const hk=resolveToPoolKey(home,keys),ak=resolveToPoolKey(away,keys);
-  if(!hk||!ak||hk===ak)return null;
+  if(hk&&ak&&hk===ak)return null;
+  if(!hk||!ak){if(!opts.allowHistoricalPrior)return null;}
   const h=ratings.get(hk),a=ratings.get(ak);
   const shrink=(r,n)=>r+(cfg.init-r)*Math.max(0,1-n/cfg.minGames);
   const hRating=h?shrink(h.rating,h.games):cfg.init;
