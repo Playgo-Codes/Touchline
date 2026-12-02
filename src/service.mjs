@@ -34,7 +34,7 @@ async function published(url,parse){
 }
 function safeEqual(a,b){
  if(typeof a!=='string'||typeof b!=='string')return false;
- const enc=new TextEncoder(),x=enc.encode(a),y=enc.encode(b),limit=256;
+ const enc=new TextEncoder(),x=enc.encode(a),y=enc.encode(b),limit=1024;
  let diff=((x.length>limit||y.length>limit)?1:0)|(x.length^y.length);
  for(let i=0;i<limit;i++)diff|=(x[i]||0)^(y[i]||0);
  return diff===0;
@@ -359,7 +359,7 @@ export default {
     if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{Allow:'POST'}});
     const state=authorised(request,env);
     if(state==='disabled')return new Response('Sync disabled',{status:503});
-    if(state==='denied')return new Response('Unauthorized',{status:401});
+    if(state==='denied')return new Response('Unauthorized',{status:401,headers:{'WWW-Authenticate':'Bearer realm="touchline-sync"','Cache-Control':'no-store'}});
     const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}

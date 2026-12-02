@@ -1,6 +1,7 @@
 const enc=new TextEncoder();
 export function reportRows(rows){return [['League','Home','Away','Kickoff UTC','Recorded UTC','Model','Home probability','Draw probability','Away probability','Recommended','Lifecycle','Final score','Correct'],...rows.map(({forecast:f,result:r,lifecycle})=>[f.league,f.home,f.away,f.kickoff,f.recordedAt,f.model,...f.probs,f.recommendation?.team||'',r?'settled':lifecycle||'pending',r?.score?.join('-')||'',r?String(r.correct):''])]}
 const xml=v=>String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const safe=v=>{const s=String(v??'');return/^[=+@\-\t\r\n]/.test(s)?"'"+s:s};
 function zip(files){
  const parts=[],central=[];let offset=0,size=0;
  for(const [name,body] of Object.entries(files)){
@@ -13,7 +14,7 @@ function zip(files){
 }
 export function ledgerXLSX(rows){
  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
- const sheet=reportRows(rows).map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{const ref=String.fromCharCode(65+j)+(i+1);return typeof v==='number'&&Number.isFinite(v)?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'}).join('')+'</row>').join('');
+ const sheet=reportRows(rows).map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{const ref=String.fromCharCode(65+j)+(i+1);return typeof v==='number'&&Number.isFinite(v)?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xml(safe(v))+'</t></is></c>'}).join('')+'</row>').join('');
  return zip({'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>','_rels/.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets><sheet name="Predictions" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>','xl/worksheets/sheet1.xml':'<worksheet xmlns="'+ns+'"><sheetData>'+sheet+'</sheetData></worksheet>'});
 }
 export function ledgerPDF(report){
