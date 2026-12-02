@@ -28,7 +28,7 @@ export function attachRetroactiveForecast(match,pool,now=Date.now()){
   const {league,home,away,kickoff}=match; // deliberate: never destructure score/result
   if(!home||!away||!Number.isFinite(Date.parse(kickoff)))return null;
   const prior=pool.filter(row=>Number.isFinite(Date.parse(row.date))&&row.date<new Date(Date.parse(kickoff)).toISOString().slice(0,10));
-  const estimate=crossLeagueEstimate(prior,home,away,kickoff);
+  const estimate=crossLeagueEstimate(prior,home,away,kickoff,{allowHistoricalPrior:true});
   if(!estimate)return null;
   const p=probabilityForecast(home,away,estimate);
   return {
