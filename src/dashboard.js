@@ -56,6 +56,13 @@ function marketResultsHTML(m){
  return Object.entries(m.marketResults||{}).filter(([k,v])=>labels[k]&&typeof v?.correct==='boolean').map(([k,v])=>{const pick=k==='oneXTwo'?['Home','Draw','Away'][v.pick]:k==='btts'?(v.pick?'Yes':'No'):(v.pick?'Over':'Under');return '<p class="market-result '+(v.correct?'market-won':'market-lost')+'">'+labels[k]+' · '+escapeHTML(pick||'Unknown')+' · '+(v.correct?'✓ WON':'✕ LOST')+'</p>'}).join('');
 }
 function predictionResultHTML(m){
+ if(matchStatus(m)==='live'){
+  const state=predictionVerdict(m);
+  if(!m.predictedTeam||state==='conflict')return '<div class="prediction-result"><strong>'+ (state==='not-recorded'?'No recorded pre-match prediction':state==='conflict'?'Prediction under review':'Pre-match prediction unavailable')+'</strong></div>';
+  const p=m.originalProbability;
+  const probability=typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=100?' · '+(p<=1?p*100:p).toFixed(1)+'%':'';
+  return '<div class="prediction-result verdict-pending"><strong>Original prediction: '+escapeHTML(m.predictedTeam)+probability+'</strong><p>Pending final result</p></div>';
+ }
  if(matchStatus(m)!=='finished')return '';
  const state=predictionVerdict(m),labels={won:'✓ Prediction WON',lost:'✕ Prediction LOST',pending:'Awaiting settlement','not-recorded':'No recorded prediction',conflict:'Result under review',unavailable:'Prediction review unavailable'};
  return '<div class="prediction-result verdict-'+state+'"><strong>'+labels[state]+(m.retroactive?' (retroactive)':'')+'</strong>'+(m.predictedTeam?'<p>'+(m.retroactive?'Retrospective pick: ':'Original pick: ')+''+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
