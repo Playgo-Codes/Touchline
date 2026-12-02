@@ -1,0 +1,839 @@
+{
+  "production": "https://touchline.mgyf97n49t.workers.dev",
+  "fetchedAt": "2026-12-02T21:33:15.150Z",
+  "snapshotState": "ready",
+  "upcoming": 321,
+  "verified": 206,
+  "coverage": 0.6417445482866043,
+  "target": 0.99,
+  "required": 318,
+  "gap": 112,
+  "acceptance": {
+    "passed": false
+  },
+  "blockersByReason": {
+    "Saudi experimental forecast awaiting competition-specific validation": 24,
+    "Cross-league Elo shadow awaiting validation": 85,
+    "Competition format or historical evidence insufficient": 6
+  },
+  "blockersByCompetition": {
+    "Saudi Pro League": 24,
+    "CAF Confederation Cup": 9,
+    "CAF Champions League": 8,
+    "FA Cup": 20,
+    "UEFA Champions League": 18,
+    "UEFA Conference League": 18,
+    "UEFA Europa League": 18
+  },
+  "pendingFixtures": [
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Shabab",
+      "away": "Al Ettifaq",
+      "kickoff": "2026-12-03T14:40:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Taawoun",
+      "away": "Abha",
+      "kickoff": "2026-12-03T14:45:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Hilal",
+      "away": "Al Diriyah",
+      "kickoff": "2026-12-03T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Neom SC",
+      "away": "Al Kholood",
+      "kickoff": "2026-12-04T12:40:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Khaleej",
+      "away": "Al Ittihad",
+      "kickoff": "2026-12-04T12:55:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Ahli",
+      "away": "Al Faisaly",
+      "kickoff": "2026-12-04T15:15:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "Durban City",
+      "away": "Azam FC",
+      "kickoff": "2026-12-04T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Nassr",
+      "away": "Al Qadsiah",
+      "kickoff": "2026-12-04T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "MC Alger",
+      "away": "Zamalek",
+      "kickoff": "2026-12-04T19:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Wimborne Town",
+      "away": "Bradford City",
+      "kickoff": "2026-12-04T19:30:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Wycombe Wanderers",
+      "away": "Milton Keynes Dons",
+      "kickoff": "2026-12-04T19:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Fayha",
+      "away": "Al Fateh",
+      "kickoff": "2026-12-05T12:15:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "Orlando Pirates",
+      "away": "RSB Berkane",
+      "kickoff": "2026-12-05T13:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "Red Arrows",
+      "away": "AS Maniema Union",
+      "kickoff": "2026-12-05T13:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "Singida Black Stars",
+      "away": "CR Belouizdad",
+      "kickoff": "2026-12-05T13:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Riyadh",
+      "away": "Al Hazem",
+      "kickoff": "2026-12-05T14:40:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Chesterfield",
+      "away": "Cheltenham Town",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Colchester United",
+      "away": "Mansfield Town",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Exeter City",
+      "away": "Stevenage",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Grimsby Town",
+      "away": "Oldham Athletic",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Competition format or historical evidence insufficient"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Port Vale",
+      "away": "Leyton Orient",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Reading",
+      "away": "Stockport County",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Competition format or historical evidence insufficient"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Rochdale",
+      "away": "Newport County",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Competition format or historical evidence insufficient"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Rotherham United",
+      "away": "Bristol Rovers",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Shrewsbury Town",
+      "away": "Burton Albion",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Wigan Athletic",
+      "away": "Barnsley",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "York City",
+      "away": "Carlisle United",
+      "kickoff": "2026-12-05T15:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "Club Africain",
+      "away": "Young Africans",
+      "kickoff": "2026-12-05T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "CD Primeiro de Agosto",
+      "away": "Raja Casablanca",
+      "kickoff": "2026-12-05T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Dover Athletic",
+      "away": "Leicester City",
+      "kickoff": "2026-12-05T17:15:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "Maghreb As De Fès",
+      "away": "Al Hilal Omdurman",
+      "kickoff": "2026-12-05T19:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "Al Ahli Tripoli",
+      "away": "AS FAR",
+      "kickoff": "2026-12-05T19:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Barrow",
+      "away": "Kidderminster Harriers",
+      "kickoff": "2026-12-05T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Salisbury FC",
+      "away": "Blackpool",
+      "kickoff": "2026-12-06T12:15:00.000Z",
+      "reason": "Competition format or historical evidence insufficient"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "Associação Black Bulls",
+      "away": "USM Alger",
+      "kickoff": "2026-12-06T13:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "AFC Fylde",
+      "away": "Luton Town",
+      "kickoff": "2026-12-06T14:30:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Crewe Alexandra",
+      "away": "Plymouth Argyle",
+      "kickoff": "2026-12-06T15:15:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "Colombe Sportiv Du Dja Et Lobo",
+      "away": "Simba SC",
+      "kickoff": "2026-12-06T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "Horoya",
+      "away": "Pyramids FC",
+      "kickoff": "2026-12-06T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "Wiliete SC",
+      "away": "Petro de Luanda",
+      "kickoff": "2026-12-06T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "ASKO Kara",
+      "away": "Al Ahly",
+      "kickoff": "2026-12-06T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "Réal Bamako",
+      "away": "Club Sportif Sfaxien",
+      "kickoff": "2026-12-06T16:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Plymouth Parkway",
+      "away": "Barnet",
+      "kickoff": "2026-12-06T17:30:00.000Z",
+      "reason": "Competition format or historical evidence insufficient"
+    },
+    {
+      "league": "CAF Champions League",
+      "home": "FC Nouadhibou",
+      "away": "Esperance Sportive de Tunis",
+      "kickoff": "2026-12-06T19:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Abha",
+      "away": "Al Kholood",
+      "kickoff": "2026-12-07T13:40:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "FA Cup",
+      "home": "Guiseley",
+      "away": "Notts County",
+      "kickoff": "2026-12-07T19:30:00.000Z",
+      "reason": "Competition format or historical evidence insufficient"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Viking FK",
+      "away": "Feyenoord Rotterdam",
+      "kickoff": "2026-12-08T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Villarreal",
+      "away": "Sabah FK",
+      "kickoff": "2026-12-08T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "AEK Athens",
+      "away": "Galatasaray",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "AS Roma",
+      "away": "Sporting CP",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Aston Villa",
+      "away": "Paris Saint-Germain",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Barcelona",
+      "away": "Manchester City",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Bayern Munich",
+      "away": "Slavia Prague",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Manchester United",
+      "away": "RB Leipzig",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Napoli",
+      "away": "Club Brugge",
+      "kickoff": "2026-12-08T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Real Betis",
+      "away": "Como",
+      "kickoff": "2026-12-09T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Slovan Bratislava",
+      "away": "Shakhtar Donetsk",
+      "kickoff": "2026-12-09T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Arsenal",
+      "away": "Real Madrid",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Borussia Dortmund",
+      "away": "Internazionale",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "LASK Linz",
+      "away": "Fenerbahce",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Lens",
+      "away": "Bodo/Glimt",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "Liverpool",
+      "away": "FC Porto",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "PSV Eindhoven",
+      "away": "Atlético Madrid",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Champions League",
+      "home": "VfB Stuttgart",
+      "away": "Lille",
+      "kickoff": "2026-12-09T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Abha",
+      "away": "Al Riyadh",
+      "kickoff": "2026-12-10T12:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Faisaly",
+      "away": "Al Khaleej",
+      "kickoff": "2026-12-10T14:45:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Kairat Almaty",
+      "away": "Universitatea Craiova",
+      "kickoff": "2026-12-10T15:30:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Diriyah",
+      "away": "Al Fayha",
+      "kickoff": "2026-12-10T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Anderlecht",
+      "away": "TSG Hoffenheim",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Ararat-Armenia",
+      "away": "NEC Nijmegen",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "AZ Alkmaar",
+      "away": "SK Sturm Graz",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Hapoel Be'er",
+      "away": "Juventus",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Jagiellonia Bialystok",
+      "away": "Crystal Palace",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Marseille",
+      "away": "Celta Vigo",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "NK Celje",
+      "away": "Olympiacos",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Omonia Nicosia",
+      "away": "Celtic",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Stade Rennais",
+      "away": "Dinamo Zagreb",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "F.C. København",
+      "away": "FC Lugano",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Getafe",
+      "away": "Inter D'Escaldes",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Iberia 1999",
+      "away": "Red Star Belgrade",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "KuPS Kuopio",
+      "away": "CSKA Sofia",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Lincoln Red Imps",
+      "away": "FC Midtjylland",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Riga FC",
+      "away": "Atalanta",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "SC Freiburg",
+      "away": "Panathinaikos",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "SK Brann",
+      "away": "Braga",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Trabzonspor",
+      "away": "Jablonec",
+      "kickoff": "2026-12-10T17:45:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "AC Milan",
+      "away": "Sunderland",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "AFC Bournemouth",
+      "away": "Viktoria Plzen",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Bayer Leverkusen",
+      "away": "Besiktas",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Benfica",
+      "away": "OFI Crete",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Lech Poznan",
+      "away": "Ferencvaros",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Levski Sofia",
+      "away": "Lillestrom",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Lyon",
+      "away": "Union St.-Gilloise",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "RB Salzburg",
+      "away": "Sparta Prague",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Europa League",
+      "home": "Real Sociedad",
+      "away": "Torreense",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "AGF",
+      "away": "FC Twente",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Brighton & Hove Albion",
+      "away": "AS Monaco",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Egnatia",
+      "away": "Kauno Zalgiris",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "FC Thun",
+      "away": "KAA Gent",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Hajduk Split",
+      "away": "FC Nordsjælland",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Heart of Midlothian",
+      "away": "Borac Banja Luka",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Mjällby AIF",
+      "away": "Pafos",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "UEFA Conference League",
+      "home": "Sint-Truidense",
+      "away": "Ajax Amsterdam",
+      "kickoff": "2026-12-10T20:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Qadsiah",
+      "away": "Al Fateh",
+      "kickoff": "2026-12-11T11:40:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Kholood",
+      "away": "Al Hilal",
+      "kickoff": "2026-12-11T14:50:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Ittihad",
+      "away": "Al Ahli",
+      "kickoff": "2026-12-11T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Neom SC",
+      "away": "Al Taawoun",
+      "kickoff": "2026-12-12T12:40:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Ettifaq",
+      "away": "Al Hazem",
+      "kickoff": "2026-12-12T14:25:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Nassr",
+      "away": "Al Shabab",
+      "kickoff": "2026-12-12T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "CAF Confederation Cup",
+      "home": "CR Belouizdad",
+      "away": "Red Arrows",
+      "kickoff": "2026-12-12T19:00:00.000Z",
+      "reason": "Cross-league Elo shadow awaiting validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Hazem",
+      "away": "Al Qadsiah",
+      "kickoff": "2026-12-15T14:50:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Ahli",
+      "away": "Al Ettifaq",
+      "kickoff": "2026-12-15T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Fateh",
+      "away": "Al Kholood",
+      "kickoff": "2026-12-16T14:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Shabab",
+      "away": "Neom SC",
+      "kickoff": "2026-12-16T14:45:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    },
+    {
+      "league": "Saudi Pro League",
+      "home": "Al Fayha",
+      "away": "Al Nassr",
+      "kickoff": "2026-12-16T17:30:00.000Z",
+      "reason": "Saudi experimental forecast awaiting competition-specific validation"
+    }
+  ],
+  "notes": [
+    "Verified means the forecast passed internal verification with fresh evidence and a valid probability distribution.",
+    "Coverage cannot be raised by weakening verification; remaining blockers require competition-specific validation or additional evidence collection."
+  ]
+}
