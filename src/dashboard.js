@@ -58,7 +58,7 @@ function marketResultsHTML(m){
 function predictionResultHTML(m){
  if(matchStatus(m)!=='finished')return '';
  const state=predictionVerdict(m),labels={won:'✓ Prediction WON',lost:'✕ Prediction LOST',pending:'Awaiting settlement','not-recorded':'No recorded prediction',conflict:'Result under review',unavailable:'Prediction review unavailable'};
- return '<div class="prediction-result verdict-'+state+'"><strong>'+labels[state]+(m.retroactive?' (retroactive)':'')+'</strong>'+(m.predictedTeam?'<p>Original pick: '+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
+ return '<div class="prediction-result verdict-'+state+'"><strong>'+labels[state]+(m.retroactive?' (retroactive)':'')+'</strong>'+(m.predictedTeam?'<p>'+(m.retroactive?'Retrospective pick: ':'Original pick: ')+''+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
 }
 function predictionSummary(list){
  const finished=list.filter(m=>matchStatus(m)==='finished');if(!finished.length)return '';
@@ -296,9 +296,10 @@ function renderPerformance(){
  const valid=c&&['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
  const settled=valid?c.won+c.lost:0;
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
- const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid&&c.overdue?c.overdue:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
+ const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid?(c.overdue||0):'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
- if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting';
+ const retro=performanceData?.retrospective?.[$('#performancePeriod').value];
+ if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting'+(retro?' · Retrospective: '+(retro.won+retro.lost)+' evaluated, '+retro.won+' won, '+retro.lost+' lost (excluded from live win rate)':'');
 }
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
