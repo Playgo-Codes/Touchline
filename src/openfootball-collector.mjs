@@ -60,7 +60,6 @@ export async function syncOpenFootballImports(env,storage,now=Date.now(),fetcher
   const due=Number(state?.nextAttemptAt)||0;
   if(due>now){
    nextScheduledAt=nextScheduledAt===null?due:Math.min(nextScheduledAt,due);
-   if(['prepared','collecting'].includes(state?.status))break;
    continue;
   }
   selected=candidate;break;
