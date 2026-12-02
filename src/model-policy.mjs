@@ -1,4 +1,4 @@
-export const modelPolicy=Object.freeze({version:'policy-v4',production:'venue-poisson-v1',shadow:Object.freeze(['venue-form-challenger-v1','h2h-shadow-v1','ensemble-shadow-v1','caf-neutral-shadow-v1','cup-cross-league-shadow-v1','dixon-coles-shadow-v1','elo-shadow-v1']),automaticPromotion:false,minimumPaired:1000,minimumRelativeGain:.02,shadowValidation:Object.freeze({minimumOutOfSample:100,minimumSeasons:2,minimumTeams:12,minimumCoverage:.5,maximumCalibrationError:.1})});
+export const modelPolicy=Object.freeze({version:'policy-v4',production:'venue-poisson-v1',shadow:Object.freeze(['venue-form-challenger-v1','h2h-shadow-v1','ensemble-shadow-v1','caf-neutral-shadow-v1','cup-cross-league-shadow-v1','dixon-coles-shadow-v1','elo-shadow-v1','cross-league-elo-v1']),automaticPromotion:false,minimumPaired:1000,minimumRelativeGain:.02,shadowValidation:Object.freeze({minimumOutOfSample:100,minimumSeasons:2,minimumTeams:12,minimumCoverage:.5,maximumCalibrationError:.1})});
 export function promotionReview(candidate){
  const reasons=[];
  if(!modelPolicy.shadow.includes(candidate?.model))reasons.push('Unknown candidate');
