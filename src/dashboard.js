@@ -292,14 +292,18 @@ performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance<
 $('#feature').before(performancePanel);
 let performanceData=null,performanceBusy=false;
 function renderPerformance(){
- const c=performanceData?.[$('#performancePeriod').value];
+ const period=$('#performancePeriod').value;
+ const original=performanceData?.[period];
+ const retro=performanceData?.retrospective?.[period];
+ const keys=['won','lost','pending','overdue','excluded','conflicting'];
+ const validBucket=b=>b&&keys.every(k=>Number.isSafeInteger(b[k]??0)&&(b[k]??0)>=0);
+ const c=validBucket(original)&&(!retro||validBucket(retro))?Object.fromEntries(keys.map(k=>[k,(original[k]??0)+(retro?.[k]??0)])):null;
  const valid=c&&['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
  const settled=valid?c.won+c.lost:0;
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
  const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid?(c.overdue||0):'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
- const retro=performanceData?.retrospective?.[$('#performancePeriod').value];
- if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting'+(retro?' · Retrospective: '+(retro.won+retro.lost)+' evaluated, '+retro.won+' won, '+retro.lost+' lost (excluded from live win rate)':'');
+ if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting · Combined original and retrospective results'+(retro?' · Retrospective: '+(retro.won+retro.lost)+' evaluated, '+retro.won+' won, '+retro.lost+' lost (included in combined totals)':'');
 }
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
