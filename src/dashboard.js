@@ -279,6 +279,32 @@ $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#date').parentElement.insertAdjacentHTML('afterend','<label>Prediction result<select id="predictionFilter"><option value="all">All predictions</option><option value="won">Won</option><option value="lost">Lost</option><option value="pending">Pending</option><option value="not-recorded">Not recorded</option><option value="conflict">Under review</option><option value="unavailable">Unavailable</option></select></label>');
 $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').value;if(predictionFilter!=='all')status='finished';render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
+const performancePanel=document.createElement('section');
+performancePanel.id='overviewPerformance';
+performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance</h2><label>Period <select id="performancePeriod"><option value="monthly">This month</option><option value="today">Today</option></select></label></div><div id="performanceMetrics" class="performance-metrics" aria-live="polite"></div><p id="performanceNote" class="meta">Loading recorded predictions…</p>';
+$('#feature').before(performancePanel);
+let performanceData=null,performanceBusy=false;
+function renderPerformance(){
+ const c=performanceData?.[$('#performancePeriod').value];
+ const valid=c&&['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0);
+ const settled=valid?c.won+c.lost:0;
+ const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
+ const metrics=[['Total predictions',valid?settled+c.pending:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
+ $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
+ if(valid)$('#performanceNote').textContent=c.pending+' pending · '+c.excluded+' excluded · Rates use settled team predictions only · EAT';
+}
+async function refreshPerformance(){
+ if(performanceBusy||performancePanel.hidden||document.hidden)return;
+ performanceBusy=true;
+ try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','monthly'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
+ catch{$('#performanceNote').textContent=performanceData?'Refresh failed · showing last available results':'Prediction performance unavailable';}
+ finally{performanceBusy=false;}
+}
+$('#performancePeriod').onchange=renderPerformance;
+function showPerformance(){performancePanel.hidden=['#fixtures','#agents'].includes(location.hash);if(!performancePanel.hidden)refreshPerformance();}
+window.addEventListener('hashchange',showPerformance);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerformance()});
+renderPerformance();showPerformance();setInterval(refreshPerformance,60000);
 remember();render();refresh();
 setInterval(()=>{if(!document.hidden&&(!$('dialog').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
 
