@@ -293,7 +293,7 @@ function renderPerformance(){
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
  const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid&&c.overdue?c.overdue:'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
- if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting · Rates use settled team predictions only · EAT'+(settled<30?' · Small sample: not reliable evidence of accuracy':'');
+ if(valid)$('#performanceNote').textContent=settled+' settled of '+(settled+c.pending+c.overdue)+' recorded · '+c.excluded+' excluded · '+(c.conflicting||0)+' conflicting';
 }
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
