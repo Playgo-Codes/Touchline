@@ -76,7 +76,7 @@ export class PredictionLedger{
  const firstOfMonth=Date.parse(month+'-01T00:00:00Z');
  const nextMonth=new Date(firstOfMonth);nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
  const windowStart=new Date(Math.min(Date.parse(weekStartStr)-10800000,Date.parse(yesterdayStr)-10800000,firstOfMonth-10800000)).toISOString();
- const end=new Date(nextMonth.getTime()-10800000).toISOString();
+ const end=new Date(Math.max(nextMonth.getTime()-10800000,Date.parse(weekEndStr)+86400000-10800000)).toISOString();
  const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<? AND json_extract(forecast,'$.retroactive') IS NULL",windowStart,end).toArray();
  const empty=()=>({won:0,lost:0,pending:0,overdue:0,excluded:0,conflicting:0});
  const today=empty(),yesterday=empty(),currentWeek=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
@@ -103,7 +103,16 @@ export class PredictionLedger{
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
   allTime[mainState(p,r)]++;
  }
- return {day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
+ const retrospective={today:empty(),yesterday:empty(),currentWeek:empty(),monthly:empty(),allTime:empty()};
+ for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.retroactive')=1").toArray()){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,kd=eat(Date.parse(p.kickoff)),state=mainState(p,r);
+  retrospective.allTime[state]++;
+  if(kd===todayStr)retrospective.today[state]++;
+  if(kd===yesterdayStr)retrospective.yesterday[state]++;
+  if(kd>=weekStartStr&&kd<=weekEndStr)retrospective.currentWeek[state]++;
+  if(kd.startsWith(month+'-'))retrospective.monthly[state]++;
+ }
+ return {retrospective,day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts}))};
  }
  reportPage(q,now=Date.now()){
  const date=q.get('date'),page=Number(q.get('page')||1),limit=Number(q.get('limit')||25);
