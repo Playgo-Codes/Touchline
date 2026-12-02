@@ -57,15 +57,11 @@ test('crossLeagueForecast probabilities are normalized to 1 and stronger team fa
   assert.equal(f.mode,'shadow');
 });
 
-test('crossLeagueForecast shrinks unknown teams to the prior (home advantage only, no fabrication)',()=>{
+test('crossLeagueForecast returns null for unknown teams (no fabrication)',()=>{
+  // Unknown teams with no pool match -> no forecast. This is stricter than the
+  // previous init-rating fallback: completely unknown teams are not given a guess.
   const f=crossLeagueForecast(sample,'Unknown X','Unknown Y','2024-12-31');
-  assert.ok(f,'init-rating fallback produces a prior estimate');
-  assert.equal(f.games[0],0,'no prior games for unknown home');
-  assert.equal(f.games[1],0,'no prior games for unknown away');
-  assert.equal(f.recommendation.qualifies,false,'shadow never qualifies');
-  // Equal ratings + home advantage => home slightly favoured, away below home.
-  assert.ok(f.probs[0]>f.probs[2],'home advantage must favour the home side');
-  assert.ok(f.probs[0]<0.5,'two unknown teams must not produce a qualified favourite');
+  assert.equal(f,null,'unknown teams with no pool match must not produce a forecast');
 });
 
 test('colliding home/away identities are rejected',()=>{
