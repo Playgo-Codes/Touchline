@@ -15,14 +15,15 @@ export async function secondaryFixtures(env,now=Date.now(),fetcher=fetch){
  if(!r.ok){await report('http-error',{httpStatus:r.status});return null;}
  const data=await r.json();if(!Array.isArray(data.matches)){await report('invalid-response');return null;}
  const games=data.matches.filter(m=>Object.hasOwn(leagues,m.competition?.code)&&typeof m.homeTeam?.name==='string'&&typeof m.awayTeam?.name==='string'&&Number.isFinite(Date.parse(m.utcDate))).map(m=>({league:leagues[m.competition.code],home:m.homeTeam.name,away:m.awayTeam.name,kickoff:m.utcDate,status:['TIMED','SCHEDULED'].includes(m.status)?'upcoming':'unknown'}));
- const snapshot={source:'football-data.org',retrievedAt:new Date(now).toISOString(),coverageDate:from,games};
+ const kickoffDates=games.map(m=>String(m.kickoff).slice(0,10)).filter(Boolean).sort();
+ const snapshot={source:'football-data.org',retrievedAt:new Date(now).toISOString(),coverageDate:from,coverageStartDate:kickoffDates[0]||from,coverageEndDate:kickoffDates[kickoffDates.length-1]||from,games};
  await env.LIVE_CACHE.put(key,JSON.stringify(snapshot),{expirationTtl:7200});await report('ready',{matchCount:games.length,receivedCount:data.matches.length});return snapshot;
  }catch(error){await report('request-failed',{errorType:error?.name==='TimeoutError'?'timeout':'request-or-storage-error'});return null;}
 }
 export function annotateFixtures(matches,secondary,now=Date.now()){
  return matches.map(m=>{
  if(m.status!=='upcoming')return m;
- const fixtureCorroboration=!Object.values(leagues).includes(m.league)?{state:'unavailable',reason:'competition-not-covered',independent:false}:secondary?.coverageDate&&String(m.kickoff).slice(0,10)!==secondary.coverageDate?{state:'unavailable',reason:'date-not-covered',independent:false}:corroborateFixture(m,secondary,{now});
+ const fixtureCorroboration=!Object.values(leagues).includes(m.league)?{state:'unavailable',reason:'competition-not-covered',independent:false}:secondary&&secondary.coverageStartDate&&secondary.coverageEndDate&&(String(m.kickoff).slice(0,10)<secondary.coverageStartDate||String(m.kickoff).slice(0,10)>secondary.coverageEndDate)?{state:'unavailable',reason:'date-not-covered',independent:false}:corroborateFixture(m,secondary,{now});
  return fixtureCorroboration.state==='conflict'?{...m,fixtureCorroboration,analysisPending:true,predictionReason:'Fixture sources disagree; forecast withheld',verification:{...m.verification,passed:false}}:{...m,fixtureCorroboration};
  });
 }

@@ -159,6 +159,7 @@ export class SyncCoordinator {
    })]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
+    try{
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
@@ -218,6 +219,7 @@ export class SyncCoordinator {
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
     return ledger;
     });
+    }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger agent crashed',error?.message);}
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
@@ -321,7 +323,7 @@ export default {
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
-   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,finishedAt:v.finishedAt,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,dataSource:v.dataSource??v.lastActivity?.source??null,healthState:v.healthState??(['failed','stale','degraded'].includes(v.state)?'degraded':v.state==='completed'?'healthy':'waiting'),logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,consecutiveFailures:v.consecutiveFailures,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
    if(path==='/performance')return new Response(performancePage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
