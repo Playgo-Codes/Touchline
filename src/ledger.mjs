@@ -58,7 +58,7 @@ export class PredictionLedger{
  const weekStartStr=eat(now-weekOffset*86400000),weekEndStr=eat(now+(6-weekOffset)*86400000);
  const firstOfMonth=Date.parse(month+'-01T00:00:00Z');
  const nextMonth=new Date(firstOfMonth);nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
- const windowStart=new Date(Math.min(Date.parse(weekStartStr)-10800000-86400000,firstOfMonth-10800000)).toISOString();
+ const windowStart=new Date(Math.min(Date.parse(weekStartStr)-10800000,Date.parse(yesterdayStr)-10800000,firstOfMonth-10800000)).toISOString();
  const end=new Date(nextMonth.getTime()-10800000).toISOString();
  const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<?',windowStart,end).toArray();
  const empty=()=>({won:0,lost:0,pending:0,overdue:0,excluded:0,conflicting:0});
@@ -69,15 +69,17 @@ export class PredictionLedger{
  for(const row of rows){
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
   const state=mainState(p,r);
+  const kd=eat(Date.parse(p.kickoff));
+  if(kd.startsWith(month+'-')){
   monthly[state]++;
   if(state==='lost'){if(r.actual===1)lossPatterns.draw++;else lossPatterns.opponentWin++;}
-  const kd=eat(Date.parse(p.kickoff));
-  if(kd===todayStr)today[state]++;
-  if(kd===yesterdayStr)yesterday[state]++;
-  if(kd>=weekStartStr&&kd<=weekEndStr)currentWeek[state]++;
   if(!leagues.has(p.league))leagues.set(p.league,empty());
   leagues.get(p.league)[state]++;
   for(const [k,c] of Object.entries(markets)){const v=r?.markets?.[k];c[marketState(p,k,r,v)]++;}
+  }
+  if(kd===todayStr)today[state]++;
+  if(kd===yesterdayStr)yesterday[state]++;
+  if(kd>=weekStartStr&&kd<=weekEndStr)currentWeek[state]++;
  }
  const allTime=empty();
  for(const row of this.sql.exec('SELECT forecast,result FROM predictions').toArray()){

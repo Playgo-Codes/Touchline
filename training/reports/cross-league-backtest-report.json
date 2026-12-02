@@ -1,0 +1,109 @@
+{
+  "model": "cross-league-elo-v1",
+  "method": "walk-forward, strict chronological, pooled multi-league Elo, no leakage",
+  "dataSources": [
+    "football-data.co.uk"
+  ],
+  "leagues": [
+    "Premier League",
+    "La Liga",
+    "Bundesliga",
+    "Serie A",
+    "Ligue 1"
+  ],
+  "seasons": [
+    2022,
+    2023,
+    2024
+  ],
+  "totalMatches": 5330,
+  "evaluated": 5310,
+  "coverage": 0.996,
+  "overall": {
+    "n": 5310,
+    "correct": 2742,
+    "accuracy": 0.516,
+    "majorityBaseline": 0.437,
+    "brier": 0.6057,
+    "logLoss": 1.0126,
+    "calibrationError": 0.1014,
+    "highConfidence60": {
+      "n": 241,
+      "correct": 184,
+      "winRate": 0.763
+    }
+  },
+  "byLeague": {
+    "Premier League": {
+      "n": 1130,
+      "correct": 610,
+      "accuracy": 0.54,
+      "majorityBaseline": 0.451,
+      "brier": 0.5929,
+      "logLoss": 0.9941,
+      "calibrationError": 0.1348,
+      "highConfidence60": {
+        "n": 72,
+        "correct": 58,
+        "winRate": 0.806
+      }
+    },
+    "La Liga": {
+      "n": 1140,
+      "correct": 599,
+      "accuracy": 0.525,
+      "majorityBaseline": 0.454,
+      "brier": 0.6033,
+      "logLoss": 1.0101,
+      "calibrationError": 0.1367,
+      "highConfidence60": {
+        "n": 47,
+        "correct": 38,
+        "winRate": 0.809
+      }
+    },
+    "Bundesliga": {
+      "n": 911,
+      "correct": 452,
+      "accuracy": 0.496,
+      "majorityBaseline": 0.432,
+      "brier": 0.613,
+      "logLoss": 1.0227,
+      "calibrationError": 0.1069,
+      "highConfidence60": {
+        "n": 37,
+        "correct": 29,
+        "winRate": 0.784
+      }
+    },
+    "Serie A": {
+      "n": 1140,
+      "correct": 579,
+      "accuracy": 0.508,
+      "majorityBaseline": 0.413,
+      "brier": 0.6109,
+      "logLoss": 1.02,
+      "calibrationError": 0.1053,
+      "highConfidence60": {
+        "n": 50,
+        "correct": 35,
+        "winRate": 0.7
+      }
+    },
+    "Ligue 1": {
+      "n": 989,
+      "correct": 502,
+      "accuracy": 0.508,
+      "majorityBaseline": 0.43,
+      "brier": 0.6102,
+      "logLoss": 1.0186,
+      "calibrationError": 0.0636,
+      "highConfidence60": {
+        "n": 35,
+        "correct": 24,
+        "winRate": 0.686
+      }
+    }
+  },
+  "generatedAt": "2026-12-02T15:44:53.791Z"
+}

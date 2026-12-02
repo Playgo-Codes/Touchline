@@ -8,7 +8,7 @@ export function confidenceAudit(rows){
 function binaryHoldout(rows,key){
  const pairs=rows.flatMap(r=>{const p=r.forecast.markets?.[key]?.probability,a=r.result.markets?.[key]?.actual;return Number.isFinite(p)&&p>=0&&p<=1&&typeof a==='boolean'?[{p,a:Number(a),kickoff:Date.parse(r.forecast.kickoff),settled:Date.parse(r.result.settledAt)}]:[]}).sort((a,b)=>a.kickoff-b.kickoff);
  const boundary=pairs[Math.floor(pairs.length*.7)]?.kickoff;
- const train=pairs.filter(x=>x.kickoff<boundary),hold=pairs.filter(x=>x.kickoff>=boundary);
+ const train=pairs.filter(x=>x.kickoff<boundary&&x.settled<boundary),hold=pairs.filter(x=>x.kickoff>=boundary);
  const base={training:train.length,holdout:hold.length,automaticPromotion:false,futureHoldoutValidated:false};
  if(train.length<100||hold.length<50)return {...base,state:'collecting'};
  const adjust=(p,t)=>{const q=Math.max(1e-9,Math.min(1-1e-9,p));return 1/(1+Math.exp(-Math.log(q/(1-q))/t));};

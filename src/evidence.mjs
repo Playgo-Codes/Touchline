@@ -2,7 +2,7 @@ import {teamKey} from './multi-league.mjs';
 export function headToHead(rows,home,away,cutoff){
  const h=teamKey(home),a=teamKey(away),seen=new Set();
  if(h===a)return [];
- return rows.filter(r=>Date.parse(r.date)<cutoff&&r.date<new Date(cutoff).toISOString().slice(0,10)&&((teamKey(r.home)===h&&teamKey(r.away)===a)||(teamKey(r.home)===a&&teamKey(r.away)===h))).sort((x,y)=>y.date.localeCompare(x.date)).filter(r=>{const k=JSON.stringify([r.league,r.date,r.home,r.away]);if(seen.has(k))return false;seen.add(k);return true}).slice(0,5).map(r=>({date:r.date,home:r.home,away:r.away,score:[r.homeGoals,r.awayGoals]}));
+ return rows.filter(r=>Number.isInteger(r.homeGoals)&&Number.isInteger(r.awayGoals)&&r.homeGoals>=0&&r.awayGoals>=0&&Date.parse(r.date)<cutoff&&r.date<new Date(cutoff).toISOString().slice(0,10)&&((teamKey(r.home)===h&&teamKey(r.away)===a)||(teamKey(r.home)===a&&teamKey(r.away)===h))).sort((x,y)=>y.date.localeCompare(x.date)).filter(r=>{const k=JSON.stringify([r.league,r.date,r.home,r.away]);if(seen.has(k))return false;seen.add(k);return true}).slice(0,10).map(r=>({date:r.date,home:r.home,away:r.away,score:[r.homeGoals,r.awayGoals]}));
 }
 export function verifyForecast(m,now=Date.now()){
  const reasons=[];

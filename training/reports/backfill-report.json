@@ -1,0 +1,269 @@
+{
+  "kind": "retroactive-backfill (NO LEAKAGE; separate from live recorded performance)",
+  "production": "https://touchline.mgyf97n49t.workers.dev",
+  "cutoff": "2026-11-30T00:00:00.000Z",
+  "finishedMissingTotal": 168,
+  "poolMatches": 11500,
+  "poolLeagues": [
+    "Premier League",
+    "La Liga",
+    "Bundesliga",
+    "Serie A",
+    "Ligue 1",
+    "Eredivisie",
+    "Primeira Liga",
+    "Turkish Super Lig",
+    "Belgian Pro League",
+    "Scottish Premiership",
+    "EFL Championship"
+  ],
+  "poolSeasons": [
+    2022,
+    2023,
+    2024
+  ],
+  "backfilled": 57,
+  "skippedInsufficientEvidence": 111,
+  "retroactiveOverall": {
+    "n": 57,
+    "correct": 19,
+    "accuracy": 0.333,
+    "brier": 0.6538,
+    "logLoss": 1.0784,
+    "highConfidence60": {
+      "n": 7,
+      "correct": 4,
+      "winRate": 0.571
+    },
+    "highConfidence65": {
+      "n": 2,
+      "correct": 1,
+      "winRate": 0.5
+    }
+  },
+  "retroactiveByLeague": {
+    "EFL Championship": {
+      "n": 10,
+      "correct": 3,
+      "accuracy": 0.3,
+      "brier": 0.6947,
+      "logLoss": 1.1499,
+      "highConfidence60": {
+        "n": 1,
+        "correct": 0,
+        "winRate": 0
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "UEFA Champions League": {
+      "n": 4,
+      "correct": 1,
+      "accuracy": 0.25,
+      "brier": 0.7091,
+      "logLoss": 1.1226,
+      "highConfidence60": {
+        "n": 1,
+        "correct": 0,
+        "winRate": 0
+      },
+      "highConfidence65": {
+        "n": 1,
+        "correct": 0,
+        "winRate": 0
+      }
+    },
+    "UEFA Europa League": {
+      "n": 2,
+      "correct": 1,
+      "accuracy": 0.5,
+      "brier": 0.4941,
+      "logLoss": 0.8524,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Turkish Super Lig": {
+      "n": 1,
+      "correct": 0,
+      "accuracy": 0,
+      "brier": 0.7434,
+      "logLoss": 1.1923,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Serie A": {
+      "n": 8,
+      "correct": 4,
+      "accuracy": 0.5,
+      "brier": 0.5916,
+      "logLoss": 0.9839,
+      "highConfidence60": {
+        "n": 2,
+        "correct": 2,
+        "winRate": 1
+      },
+      "highConfidence65": {
+        "n": 1,
+        "correct": 1,
+        "winRate": 1
+      }
+    },
+    "Premier League": {
+      "n": 7,
+      "correct": 1,
+      "accuracy": 0.143,
+      "brier": 0.702,
+      "logLoss": 1.1439,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "La Liga": {
+      "n": 6,
+      "correct": 2,
+      "accuracy": 0.333,
+      "brier": 0.7359,
+      "logLoss": 1.2111,
+      "highConfidence60": {
+        "n": 1,
+        "correct": 0,
+        "winRate": 0
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Scottish Premiership": {
+      "n": 4,
+      "correct": 1,
+      "accuracy": 0.25,
+      "brier": 0.7051,
+      "logLoss": 1.1447,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Primeira Liga": {
+      "n": 4,
+      "correct": 0,
+      "accuracy": 0,
+      "brier": 0.7034,
+      "logLoss": 1.1446,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Ligue 1": {
+      "n": 5,
+      "correct": 4,
+      "accuracy": 0.8,
+      "brier": 0.4652,
+      "logLoss": 0.8114,
+      "highConfidence60": {
+        "n": 1,
+        "correct": 1,
+        "winRate": 1
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Eredivisie": {
+      "n": 2,
+      "correct": 1,
+      "accuracy": 0.5,
+      "brier": 0.5225,
+      "logLoss": 0.9081,
+      "highConfidence60": {
+        "n": 1,
+        "correct": 1,
+        "winRate": 1
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Bundesliga": {
+      "n": 3,
+      "correct": 1,
+      "accuracy": 0.333,
+      "brier": 0.6801,
+      "logLoss": 1.1186,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    },
+    "Belgian Pro League": {
+      "n": 1,
+      "correct": 0,
+      "accuracy": 0,
+      "brier": 0.6419,
+      "logLoss": 1.0503,
+      "highConfidence60": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      },
+      "highConfidence65": {
+        "n": 0,
+        "correct": 0,
+        "winRate": null
+      }
+    }
+  },
+  "note": "Forecasts generated using only pre-match Elo evidence; the actual score was never read by the forecast function. Retroactive accuracy is reported separately and is NOT mixed into live settled-accuracy denominators (Section 14).",
+  "generatedAt": "2026-12-02T15:57:29.404Z"
+}

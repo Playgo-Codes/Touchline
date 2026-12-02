@@ -1,0 +1,131 @@
+{
+  "model": "cross-league-elo-v1",
+  "method": "walk-forward + temperature scaling (fit on validation, evaluated on untouched test)",
+  "dataSources": [
+    "football-data.co.uk"
+  ],
+  "leagues": [
+    "Premier League",
+    "La Liga",
+    "Bundesliga",
+    "Serie A",
+    "Ligue 1"
+  ],
+  "seasons": [
+    2022,
+    2023,
+    2024
+  ],
+  "totalMatches": 5330,
+  "totalEvaluated": 5310,
+  "split": {
+    "validation": {
+      "start": 3716,
+      "count": 797
+    },
+    "test": {
+      "start": 4513,
+      "count": 797
+    }
+  },
+  "fittedTemperature": 0.7,
+  "testRaw": {
+    "n": 797,
+    "correct": 426,
+    "accuracy": 0.535,
+    "brier": 0.5948,
+    "logLoss": 0.9974,
+    "calibrationError": 0.0883
+  },
+  "testCalibrated": {
+    "n": 797,
+    "correct": 426,
+    "accuracy": 0.535,
+    "brier": 0.5903,
+    "logLoss": 0.9912,
+    "calibrationError": 0.0351
+  },
+  "thresholdSweepCalibrated": [
+    {
+      "threshold": 0.5,
+      "eligible": 475,
+      "settled": 475,
+      "won": 279,
+      "winRate": 0.587,
+      "coverage": 0.596
+    },
+    {
+      "threshold": 0.55,
+      "eligible": 316,
+      "settled": 316,
+      "won": 200,
+      "winRate": 0.633,
+      "coverage": 0.396
+    },
+    {
+      "threshold": 0.6,
+      "eligible": 223,
+      "settled": 223,
+      "won": 155,
+      "winRate": 0.695,
+      "coverage": 0.28
+    },
+    {
+      "threshold": 0.65,
+      "eligible": 148,
+      "settled": 148,
+      "won": 111,
+      "winRate": 0.75,
+      "coverage": 0.186
+    },
+    {
+      "threshold": 0.7,
+      "eligible": 80,
+      "settled": 80,
+      "won": 59,
+      "winRate": 0.738,
+      "coverage": 0.1
+    },
+    {
+      "threshold": 0.75,
+      "eligible": 36,
+      "settled": 36,
+      "won": 29,
+      "winRate": 0.806,
+      "coverage": 0.045
+    },
+    {
+      "threshold": 0.8,
+      "eligible": 8,
+      "settled": 8,
+      "won": 7,
+      "winRate": 0.875,
+      "coverage": 0.01
+    },
+    {
+      "threshold": 0.85,
+      "eligible": 3,
+      "settled": 3,
+      "won": 3,
+      "winRate": 1,
+      "coverage": 0.004
+    },
+    {
+      "threshold": 0.9,
+      "eligible": 1,
+      "settled": 1,
+      "won": 1,
+      "winRate": 1,
+      "coverage": 0.001
+    },
+    {
+      "threshold": 0.95,
+      "eligible": 0,
+      "settled": 0,
+      "won": 0,
+      "winRate": null,
+      "coverage": 0
+    }
+  ],
+  "generatedAt": "2026-12-02T15:50:33.912Z"
+}
