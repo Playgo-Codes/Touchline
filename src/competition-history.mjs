@@ -239,7 +239,9 @@ export async function syncExpandedHistory(env,now=Date.now(),fetcher=fetch){
  }
 
  try{
-  const data=await fetchCompetitionHistory(league,dateCode(dates[0]),dateCode(dates[dates.length-1]),{now,fetcher});
+  const batches=await mapConcurrent(dates,maxConcurrentRequests,date=>fetchCompetitionHistory(league,dateCode(date),dateCode(date),{now,fetcher}));
+  const dateResults=batches.flatMap(batch=>batch.dateResults),matchesFetched=batches.flatMap(batch=>batch.matches);
+  const data={league,source:'ESPN',sources:batches.flatMap(batch=>batch.sources),retrievedAt:checkedAt,matches:matchesFetched,dateResults,calendars:Object.assign({},...batches.map(batch=>batch.calendars)),requestAttempts:batches.reduce((sum,batch)=>sum+batch.requestAttempts,0),responseBytes:batches.reduce((sum,batch)=>sum+batch.responseBytes,0),state:batches.some(batch=>batch.state==='partial')?'partial':matchesFetched.length?'collected':'empty',modelEnabled:false};
   for(const [season,calendar] of Object.entries(data.calendars))calendars[season]=calendar;
   for(const result of data.dateResults){
    const prior=coverage[result.date];
