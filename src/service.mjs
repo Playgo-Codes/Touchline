@@ -21,6 +21,9 @@ import {syncOpenFootballImports} from './openfootball-collector.mjs';
 import {PredictionLedger,snapshot as ledgerSnapshot} from './ledger.mjs';
 import {forecastHistoryRevision} from './history-revision.mjs';
 import {modelPolicy} from './model-policy.mjs';
+import {failureAudit} from './failure-audit.mjs';
+import {forecastPolicy,forecastStatus} from './forecast-policy.mjs';
+import {calibrationReview} from './calibration.mjs';
 import {AgentRegistry} from './agents.mjs';
 import {liveFeed,feedLeagues} from './live.mjs';
 import {healthSummary} from './health.mjs';
@@ -109,6 +112,10 @@ export class SyncCoordinator {
   if(path==='/history-import-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('openfootball-import-health')||{state:'waiting',jobs:{}});
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
+  if(path==='/failure-audit'&&request.method==='GET'){
+   const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 2000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));
+   return Response.json(failureAudit(rows));
+  }
   if(path==='/performance-summary'&&request.method==='GET'){
    return Response.json(this.ledger.performanceSummary(Date.now()));
   }
@@ -125,7 +132,7 @@ export class SyncCoordinator {
    const row=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE id=?',JSON.stringify([league,event])).toArray()[0];
    if(!row)return Response.json({state:'not-recorded'});
    const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
-   return Response.json({state:r?.secondary?.state==='conflict'?'conflict':r?'settled':'pending',forecast:{home:p.home,away:p.away,kickoff:p.kickoff,recordedAt:p.recordedAt,probs:p.probs,team:p.recommendation?.team||null},result:r?{score:r.score,actual:r.actual,correct:r.correct,verification:r.verification,secondaryState:r.secondary?.state||null}:null});
+   return Response.json({state:r?.secondary?.state==='conflict'?'conflict':r?'settled':'pending',forecast:{home:p.home,away:p.away,kickoff:p.kickoff,recordedAt:p.recordedAt,probs:p.probs,team:p.recommendation?.team||null,league:p.league||null,model:p.model||null,games:p.games||null,forecastStatus:p.forecastStatus||null,retroactive:p.retroactive===true,recommendation:p.recommendation||null},result:r?{score:r.score,actual:r.actual,correct:r.correct,verification:r.verification,secondaryState:r.secondary?.state||null}:null});
   }
   if(path==='/analytics'&&request.method==='GET')return Response.json(this.ledger.analytics());
   if(path==='/xlsx'||path==='/pdf'){const report=this.ledger.report();return new Response(path==='/xlsx'?ledgerXLSX(report.rows):ledgerPDF(report),{headers:{'Content-Type':path==='/xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf','Content-Disposition':'attachment; filename=touchline-predictions.'+path.slice(1),'Cache-Control':'no-store'}});}
@@ -166,6 +173,18 @@ export class SyncCoordinator {
     if(failures.length)return {state:'degraded',processedCount,failureReason:failures.join('; ')};
     if(values.some(result=>result.status==='fulfilled'&&result.value?.state==='completed'))return {state:'completed',processedCount};
     return {state:'skipped',processedCount,skipReason:'Learning and model evaluation are not due'};
+   }),this.agents.run('calibration',async()=>{
+    // Recompute the settled-forecast calibration review and cache it.
+    const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));
+    const report=calibrationReview(rows.filter(r=>r.forecast?.probs&&r.result?.actual!=null));
+    await this.agents.storage.put('calibration-review-v2',{...report,checkedAt:new Date().toISOString(),processedCount:rows.length});
+    return {state:'completed',processedCount:rows.length};
+   }),this.agents.run('audit',async()=>{
+    // Continuous failure audit over settled predictions.
+    const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 2000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));
+    const report=failureAudit(rows);
+    await this.agents.storage.put('failure-audit-v2',{...report,storedAt:new Date().toISOString()});
+    return {state:'completed',processedCount:report.totals.settled};
    })]);
    let ledger={state:'waiting'};
    if(!this.ledgerBusy){
@@ -330,6 +349,7 @@ export default {
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/prediction-failure-audit'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/failure-audit');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/admin')return new Response(adminPage.replace('</body>',adminHistoryProgressScript+'</body>'),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-coverage-diagnostics'){
     const snapshot=readSnapshot(await env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null));
