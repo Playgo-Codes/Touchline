@@ -33,6 +33,20 @@ async function published(url,parse){
  if(!response.ok)throw Error('HTTP '+response.status);
  return parse(await response.text());
 }
+async function buildCrossLeaguePool(env,now=Date.now()){
+ const year=new Date(now).getUTCFullYear()-(new Date(now).getUTCMonth()<6?1:0);
+ const leagues=['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship','Saudi Pro League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup'];
+ const out=[];
+ for(const league of leagues){
+  for(const y of [year,year-1,year-2]){
+   const h=await env?.LIVE_CACHE?.get('history:'+league+':'+y,'json').catch(()=>null);
+   if(h&&Array.isArray(h.matches))out.push(...h.matches);
+  }
+  const ex=await env?.LIVE_CACHE?.get('expanded-history:'+league,'json').catch(()=>null);
+  if(ex&&Array.isArray(ex.matches))out.push(...ex.matches);
+ }
+ return out;
+}
 function safeEqual(a,b){return _authSafeEqual(a,b)}
 function authorised(request,env){return _authAuthorised(request,env)}
 async function schedule(request,env){
@@ -53,7 +67,7 @@ async function schedule(request,env){
   if(match.status!=='finished')return match;
   const r=reviews?.[JSON.stringify([match.league,String(match.providerId)])];
   const same=r&&r.home===match.home&&r.away===match.away&&r.kickoff===match.kickoff;
-  return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
+  return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,retroactive:same&&r.retroactive===true,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
  });
  const {games:feedGames,...publicFeed}=feed;
  return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
@@ -101,7 +115,7 @@ export class SyncCoordinator {
    const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
    return Response.json(Object.fromEntries(rows.map(row=>{
     const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,team=p.recommendation?.team||null;
-    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,score:r?.score,markets:r?.markets||null,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
+    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,score:r?.score,markets:r?.markets||null,retroactive:p.retroactive===true,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
    })));
   }
   if(path==='/match-review'&&request.method==='GET'){
@@ -161,6 +175,17 @@ export class SyncCoordinator {
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
      reconcileCAF(this.pushSQL,live.games||[]);
+     let retroactive=0;
+     if(!this._retroactiveBusy&&(!this._retroactiveAt||Date.now()-this._retroactiveAt>600000)){
+      this._retroactiveBusy=true;
+      try{
+       const finished=(live.games||[]).filter(g=>g.status==='finished'&&g.providerId&&!g.stale&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0));
+       if(finished.length){const pool=await buildCrossLeaguePool(env);retroactive=this.ledger.recordRetroactive(finished,pool);}
+       this._retroactiveAt=Date.now();
+       if(retroactive)console.log('Retroactive backfill recorded',retroactive);
+      }catch(error){console.warn('Retroactive backfill failed',String(error?.message||error).slice(0,160));}
+      finally{this._retroactiveBusy=false;}
+     }
      let inserted=0,snapshotPublished=false,forecastCount=0,qualifiedCount=0;
      let recordingDiagnostics=await this.agents.storage.get('recording-diagnostics')||null;
      const checkpoint=await this.agents.storage.get('ledger-checkpoint-v2');
@@ -208,7 +233,7 @@ export class SyncCoordinator {
      }
      const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
-     ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,recovery,secondary};
+     ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,retroactive,recovery,secondary};
     try{ledger.dailyReport=await captureDailyReport(this.agents.storage,this.ledger);}catch(error){ledger.dailyReport={state:'failed',error:String(error?.message||error).slice(0,200)};}
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}

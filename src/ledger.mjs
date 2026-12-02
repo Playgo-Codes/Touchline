@@ -2,6 +2,7 @@ import {holdoutPolicy,holdoutReport} from './holdout.mjs';
 import {corroborateResult} from './secondary-verification.mjs';
 import {validShadow} from './model-comparison.mjs';
 import {summarize} from './ledger-analytics.mjs';
+import {attachRetroactiveForecast} from './retroactive-backfill.mjs';
 export const marketEligibilityThresholds=Object.freeze({oneXTwo:0.5,btts:0.6,over25:0.6,minimumVenueSamples:4});
 function qualifiedMarket(forecast,key){
  const market=forecast.markets?.[key];
@@ -40,6 +41,22 @@ export class PredictionLedger{
  reconcile(matches,now=Date.now()){let settled=0;for(const m of matches){if(m.stale||!m.providerId)continue;const id=JSON.stringify([m.league,String(m.providerId)]);const row=this.sql.exec('SELECT forecast FROM predictions WHERE id=? AND result IS NULL',id).toArray()[0];if(!row)continue;const p=JSON.parse(row.forecast);if(p.home!==m.home||p.away!==m.away)continue;if(['cancelled','postponed','suspended'].includes(m.status)||m.kickoff!==p.kickoff){const state=['cancelled','postponed','suspended'].includes(m.status)?m.status:m.kickoff!==p.kickoff?'rescheduled':m.status;this.noteRecovery(id,now,state);continue;}const r=settle(p,m,now);if(r)settled+=this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result IS NULL',JSON.stringify(r),id).rowsWritten;}return settled;}
  recoveryCandidates(now){return this.sql.exec(`SELECT p.forecast FROM predictions p LEFT JOIN recovery r ON p.id=r.id WHERE p.result IS NULL AND p.kickoff<=? AND (r.state IS NULL OR r.state NOT IN ('cancelled','rescheduled')) AND (r.checked IS NULL OR r.checked<=?) ORDER BY COALESCE(r.checked,0),p.kickoff LIMIT 2`,new Date(now-10800000).toISOString(),now-3600000).toArray().map(r=>JSON.parse(r.forecast));}
  noteRecovery(id,now,state){this.sql.exec('INSERT INTO recovery(id,checked,state) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,state=excluded.state',id,now,state);}
+ recordRetroactive(matches,pool,now=Date.now()){
+  let recorded=0;
+  for(const m of matches){
+   if(!m||m.status!=='finished'||m.stale||!m.providerId||!Array.isArray(m.score)||m.score.length!==2||!m.score.every(n=>Number.isInteger(n)&&n>=0))continue;
+   const id=JSON.stringify([m.league,String(m.providerId)]);
+   if(this.sql.exec('SELECT 1 FROM predictions WHERE id=?',id).toArray().length)continue;
+   const f=attachRetroactiveForecast(m,pool,now);
+   if(!f||Math.min(f.games?.[0]||0,f.games?.[1]||0)<2)continue;
+   const forecast={id,league:m.league,providerId:String(m.providerId),home:m.home,away:m.away,kickoff:m.kickoff,recordedAt:new Date(now).toISOString(),retroactive:true,model:f.model,probs:f.probs,recommendation:{team:f.recommendation.team,winProbability:f.recommendation.winProbability,qualifies:false,drawMostLikely:f.recommendation.drawMostLikely},games:f.games,historyDate:f.evidenceCutoff,evidenceScore:null,teamStrength:null,markets:null,recordingScope:'retroactive-backfill'};
+   const [h,a]=m.score,actual=h>a?0:h===a?1:2;
+   const result={score:m.score,source:m.provider||'unspecified',verification:'single-source-retroactive',actual,settledAt:new Date(now).toISOString(),correct:forecast.recommendation.team===(actual===0?m.home:actual===2?m.away:null)&&actual!==1,brier:forecast.probs.reduce((sum,v,i)=>sum+(v-Number(i===actual))**2,0),logLoss:-Math.log(Math.max(1e-15,forecast.probs[actual])),retroactive:true};
+   this.sql.exec('INSERT OR IGNORE INTO predictions (id,kickoff,forecast,result) VALUES (?,?,?,?)',id,m.kickoff,JSON.stringify(forecast),JSON.stringify(result));
+   recorded++;
+  }
+  return recorded;
+ }
  async corroborate(env,now=Date.now()){
  const rows=this.sql.exec("SELECT id,forecast,result FROM predictions WHERE result IS NOT NULL AND COALESCE(json_extract(result,'$.secondary.checkedAt'),0)<=? AND COALESCE(json_extract(result,'$.secondary.state'),'')!='corroborated' ORDER BY COALESCE(json_extract(result,'$.secondary.checkedAt'),0),kickoff LIMIT 5",now-3600000).toArray();
  const histories=new Map(),counts={checked:0,corroborated:0,conflict:0,unavailable:0};
@@ -50,7 +67,7 @@ export class PredictionLedger{
  }return counts;
  }
  holdout(){const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.holdoutId')=? ORDER BY kickoff ASC",holdoutPolicy.id).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:r.result?JSON.parse(r.result):null}));return holdoutReport(rows);}
- analytics(){const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests',...summarize(rows)};}
+ analytics(){const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE result IS NOT NULL AND json_extract(forecast,'$.retroactive') IS NULL ORDER BY kickoff DESC LIMIT 1000").toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));return {scope:'Latest 1000 settled recorded forecasts, not backtests; retroactive backfills excluded',...summarize(rows)};}
  performanceSummary(now=Date.now()){
  const eat=ts=>new Date(ts+10800000).toISOString().slice(0,10);
  const todayStr=eat(now),yesterdayStr=eat(now-86400000),month=todayStr.slice(0,7);
@@ -60,7 +77,7 @@ export class PredictionLedger{
  const nextMonth=new Date(firstOfMonth);nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
  const windowStart=new Date(Math.min(Date.parse(weekStartStr)-10800000,Date.parse(yesterdayStr)-10800000,firstOfMonth-10800000)).toISOString();
  const end=new Date(nextMonth.getTime()-10800000).toISOString();
- const rows=this.sql.exec('SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<?',windowStart,end).toArray();
+ const rows=this.sql.exec("SELECT forecast,result FROM predictions WHERE kickoff>=? AND kickoff<? AND json_extract(forecast,'$.retroactive') IS NULL",windowStart,end).toArray();
  const empty=()=>({won:0,lost:0,pending:0,overdue:0,excluded:0,conflicting:0});
  const today=empty(),yesterday=empty(),currentWeek=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
  const overdueThreshold=ko=>Number.isFinite(ko)&&ko+10800000<=now;
@@ -82,7 +99,7 @@ export class PredictionLedger{
   if(kd>=weekStartStr&&kd<=weekEndStr)currentWeek[state]++;
  }
  const allTime=empty();
- for(const row of this.sql.exec('SELECT forecast,result FROM predictions').toArray()){
+ for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.retroactive') IS NULL").toArray()){
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
   allTime[mainState(p,r)]++;
  }

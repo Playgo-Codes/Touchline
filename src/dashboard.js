@@ -58,7 +58,7 @@ function marketResultsHTML(m){
 function predictionResultHTML(m){
  if(matchStatus(m)!=='finished')return '';
  const state=predictionVerdict(m),labels={won:'✓ Prediction WON',lost:'✕ Prediction LOST',pending:'Awaiting settlement','not-recorded':'No recorded prediction',conflict:'Result under review',unavailable:'Prediction review unavailable'};
- return '<div class="prediction-result verdict-'+state+'"><strong>'+labels[state]+'</strong>'+(m.predictedTeam?'<p>Original pick: '+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
+ return '<div class="prediction-result verdict-'+state+'"><strong>'+labels[state]+(m.retroactive?' (retroactive)':'')+'</strong>'+(m.predictedTeam?'<p>Original pick: '+escapeHTML(m.predictedTeam)+'</p>':'')+'</div>';
 }
 function predictionSummary(list){
  const finished=list.filter(m=>matchStatus(m)==='finished');if(!finished.length)return '';
