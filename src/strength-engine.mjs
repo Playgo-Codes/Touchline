@@ -40,6 +40,10 @@ export const STRENGTH_DEFAULTS=Object.freeze({
  h2hWeight:0.10,            // Maximum multiplicative head-to-head nudge.
  h2hMinimumMeetings:3,      // Fewer meetings -> head-to-head ignored.
  rhoClamp:0.15,             // Dixon-Coles rho bounds (+/-).
+ drawInflation:1.0,         // Draw recalibration factor: fitted on the tuning window by log loss;
+                            // the best factor was exactly 1.0 (draw probabilities already calibrated:
+                            // predicted 25.7% vs observed 26.2%), so no adjustment ships. Kept as a
+                            // parameter for future re-validation (training/draw-calibration-analysis.mjs).
  goalClampMin:0.15,goalClampMax:4.0,
  leagueGoalsMin:0.3,leagueGoalsMax:4.5
 });

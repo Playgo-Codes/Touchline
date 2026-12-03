@@ -18,6 +18,29 @@
 import {StrengthBook,marketForecastFromGoals,STRENGTH_DEFAULTS} from './strength-engine.mjs';
 import {teamKey} from './multi-league.mjs';
 
+/**
+ * Draw recalibration: independent Poisson scoring systematically understates
+ * the probability of a draw for evenly-matched fixtures. A bounded
+ * multiplicative inflation is applied to the draw probability, scaled by how
+ * close the two team probabilities are (full effect for even matches, none
+ * for lopsided ones), then the remaining probability mass is redistributed
+ * proportionally so the probabilities still sum to exactly 1.
+ * @param {number[]} probs [home,draw,away] summing to 1
+ * @param {number} factor inflation applied at full closeness (1 = unchanged)
+ */
+export function recalibrateDraw(probs,factor=1){
+ const valid=Array.isArray(probs)&&probs.length===3&&probs.every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&Math.abs(probs.reduce((a,b)=>a+b,0)-1)<1e-9;
+ if(!valid||!(Number.isFinite(factor)&&factor>0)||factor===1)return probs;
+ const [home,draw,away]=probs;
+ const closeness=1-Math.min(1,Math.abs(home-away));
+ const applied=1+(factor-1)*closeness;
+ const inflated=draw*applied;
+ if(!Number.isFinite(inflated)||inflated<=0||inflated>=1)return probs;
+ const rest=1-inflated,restOriginal=home+away;
+ const out=restOriginal>0?[rest*home/restOriginal,inflated,rest*away/restOriginal]:[rest/2,inflated,rest/2];
+ return Array.isArray(out)&&out.every(v=>Number.isFinite(v))&&Math.abs(out.reduce((a,b)=>a+b,0)-1)<1e-9?out:probs;
+}
+
 // Tuned by chronological validation on 2021-2025 football-data.co.uk results
 // (see training/reports/ensemble-backtest-report.json, weights provenance).
 export const ENSEMBLE_WEIGHTS=Object.freeze({
@@ -121,7 +144,7 @@ function componentForecast(homeGoals,awayGoals,rho,cfg){
 export function ensembleForecast(input){
  const {history,home,away,cutoff,mode='league',champion=null,weights=null,book=null,competition=null}=input||{};
  const cfg={...STRENGTH_DEFAULTS,...(input.options||{})};
- if(mode==='pool'&&competition){
+ if(mode==='pool'&&competition&&input.options?.poolHomeAdvantageFactor===undefined){
   const factor=POOL_HOME_ADVANTAGE[competition];
   if(Number.isFinite(factor))cfg.poolHomeAdvantageFactor=factor;
  }
@@ -172,6 +195,9 @@ export function ensembleForecast(input){
  const blendedHome=homeGoals,blendedAway=awayGoals;
  const forecast=componentForecast(homeGoals,awayGoals,state.rho,cfg);
  if(!forecast)return null;
+ // Draw recalibration with the configured factor (bounded, closeness-scaled).
+ const probs=recalibrateDraw(forecast.probs,cfg.drawInflation);
+ const drawAdjustment=cfg.drawInflation!==1?{factor:cfg.drawInflation,closeness:Math.round((1-Math.min(1,Math.abs(probs[0]-probs[2])))*10000)/10000,scope:'Bounded multiplicative draw-probability correction; probabilities renormalised to exactly 1'}:null;
  // Component goal rates pre-nudge, for tuning and diagnostics.
  const componentRates={
   strength:strength?[strength.homeGoals,strength.awayGoals]:null,
@@ -194,10 +220,11 @@ export function ensembleForecast(input){
   :[elo.homeGames,elo.awayGames];
  return {
   model:ENSEMBLE_VERSION,mode,
-  probs:forecast.probs,
+  probs,
   homeGoals:forecast.homeGoals,awayGoals:forecast.awayGoals,
   btts:forecast.btts,over15:forecast.over15,over25:forecast.over25,over35:forecast.over35,
   exactScore:forecast.exactScore,rho:forecast.rho,
+  drawAdjustment,
   games,leagueMatches:state.matches,
   elo:elo.elo,
   h2hSample:h2hHome.sample,
