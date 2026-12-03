@@ -116,7 +116,7 @@ function renderTopPicks(){
  const panel=$('#topPicks');if(!panel)return;
  const picks=topWinPicks(data.matches);
  panel.hidden=false;
- panel.innerHTML='<div class="sectionhead"><h2>Today’s top 10 team win probabilities</h2><span class="meta">'+escapeHTML(day(Date.now()))+' · EAT</span></div>'+(picks.length?'<div class="picks-list">'+topPicksHTML(picks)+'</div>':'<p class="match-note">'+(syncing?'Checking today’s forecasts…':'No eligible pre-match predictions for today.')+'</p>');
+ panel.innerHTML='<div class="sectionhead"><h2>Today’s top 10 team win probabilities</h2><span class="meta">'+escapeHTML(day(Date.now()))+' · EAT · '+pct(dailyPickMinimum)+' minimum</span></div>'+(picks.length?'<div class="picks-list">'+topPicksHTML(picks)+'</div>':'<p class="match-note">'+(syncing?'Checking today’s forecasts…':'No team meets today’s '+pct(dailyPickMinimum)+' win probability minimum.')+'</p>');
 }
 function updateHeroCountdown(){const el=document.querySelector('[data-hero-countdown]');if(!el)return;const m=pickHeroMatch();if(!m)return;const c=countdownText(m);el.textContent=c.label;el.className='hero-countdown '+c.cls}
 function heroSkeleton(){return '<span class="skeleton-line" style="display:inline-block;height:14px;width:120px;border-radius:999px"></span><div class="hero-teams"><span class="skeleton-line" style="height:36px;width:30%"></span><span class="skeleton-line" style="height:48px;width:130px"></span><span class="skeleton-line" style="height:36px;width:30%"></span></div><div class="skeleton-line" style="height:9px;width:100%"></div>'}

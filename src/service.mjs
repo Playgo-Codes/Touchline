@@ -1,4 +1,4 @@
-import {topWinPicks} from './dashboard-reasons.mjs';
+import {topWinPicks,dailyPickMinimum} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
 import {readTeamRank,monitorTeamRank,readCompetitionRanks,monitorCompetitionStrength} from './rank-feed.mjs';
 import {verifyNewsUser} from './news-auth.mjs';
@@ -543,7 +543,7 @@ export default {
     if(!response.ok)return response;
     const data=await response.json(),now=Date.now();
     const topTen=topWinPicks(data.matches,now).map(({match,team,probability,recorded})=>({league:match.league,providerId:match.providerId,home:match.home,away:match.away,kickoff:match.kickoff,status:match.status,team,probability,recorded}));
-    return Response.json({matches:rankPredictions(data.matches),topTen,topFive:topTen.slice(0,5),timezone:'Africa/Dar_es_Salaam',generatedAt:new Date(now).toISOString()},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({matches:rankPredictions(data.matches),topTen,topFive:topTen.slice(0,5),minimumWinProbability:dailyPickMinimum,timezone:'Africa/Dar_es_Salaam',generatedAt:new Date(now).toISOString()},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
