@@ -139,3 +139,51 @@ main{flex:1 0 auto;width:100%}
 .card.is-live .team-score{font-weight:800}
 
 .recommended-heading{font-size:14px;margin:18px 0 8px;color:#9fd8c6;letter-spacing:.04em;text-transform:uppercase}
+
+/* Consistent dashboard alignment: shared grid, typography and controls. */
+.top,main{width:100%;max-width:1280px;margin-inline:auto;padding-inline:clamp(12px,3vw,28px)}
+.sectionhead{align-items:center;gap:12px;flex-wrap:wrap}
+.sectionhead label{margin:0;min-width:120px}
+.performance-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:stretch}
+.performance-metric{appearance:none;font:inherit;text-align:left;align-items:flex-start;justify-content:space-between;min-width:0;min-height:96px;background:#fff;padding:12px;gap:8px;border-radius:8px}
+.performance-metric small{font:600 12px/1.4 Arial,sans-serif;letter-spacing:0;min-height:34px}
+.performance-metric strong{font-size:26px;line-height:1.15;white-space:nowrap}
+button.performance-metric{cursor:pointer}
+#recommendedMetrics .performance-metric{min-height:76px}
+#recommendedMetrics .performance-metric small{min-height:0}
+.recommended-heading{color:#526b60;font-size:12px;letter-spacing:.03em}
+.filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;gap:10px}
+.filters label{min-width:0;min-inline-size:0;margin:0;display:grid;gap:6px}
+.filters input,.filters select{width:100%;height:44px;min-width:0}
+.filters .shortcuts,.filters .statuses{grid-column:1/-1;flex-wrap:wrap;overflow:visible}
+#cards{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:12px}
+#cards .card.compact-match{max-width:none;min-width:0;width:100%;display:grid;grid-template-rows:28px 1fr 20px 34px;gap:8px;padding:12px;min-height:184px;border-radius:8px;border-left-width:3px;animation:none;transform:none}
+#cards .compact-match:not(.won):not(.lost):not(.is-live){border-left-color:#dce1e5}
+#cards .compact-match:hover{transform:none;box-shadow:0 2px 8px #142b2512}
+.compact-match .match-card-top{flex-wrap:nowrap;gap:6px;min-width:0}
+.compact-match .comp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:11px}
+.compact-match .status{font-size:10px;padding:4px 6px;white-space:nowrap}
+#cards .compact-match .teams{display:grid;grid-template-rows:repeat(2,minmax(32px,1fr));gap:5px;padding:0}
+#cards .compact-match .team{padding:0;gap:7px;font-size:14px;line-height:1.25;min-height:32px}
+.compact-match .team-name{overflow-wrap:anywhere}
+.compact-match .club-crest{width:22px;height:24px}
+#cards .compact-match .team-score{min-width:32px;padding:3px 6px;text-align:center;font-size:19px}
+#cards .compact-match .match-card-time{margin:0;font-size:11px;line-height:20px;white-space:nowrap}
+.match-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #e2e7e4;padding-top:8px;font-size:12px;color:#52616c;min-width:0}
+.match-card-footer strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match-card-footer span{font-size:20px;line-height:1}
+.match-card-footer.verdict-won{color:#167344}
+.match-card-footer.verdict-lost{color:#b42318}
+#cards [data-history-page]{min-height:40px;min-width:40px;border:1px solid #dce1e5;border-radius:6px;background:#fff;color:#17352b;font:600 13px Arial;cursor:pointer;padding:6px 10px}
+#cards [data-history-page]:disabled{opacity:.45;cursor:default}
+#cards [data-history-page][aria-current=page]{background:#174c39;color:#fff}
+#agents{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}
+.agent{height:100%;min-width:0}
+.agent-body{overflow-wrap:anywhere}
+#detail .prediction-result{padding:12px;margin:12px 0;border:1px solid #dce1e5;border-radius:6px}
+#detail .market-result{padding:6px 0;font-size:13px}
+@media(min-width:1100px){.performance-metrics{grid-template-columns:repeat(8,minmax(0,1fr))}#recommendedMetrics{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+@media(max-width:1000px){#cards,#agents{grid-template-columns:repeat(3,minmax(0,1fr))}.filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){#cards,#agents{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{grid-column:1/-1}.performance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.performance-metric:first-child{grid-column:auto}}
+@media(max-width:480px){#cards{grid-template-columns:1fr}#cards .compact-match{min-height:174px}.performance-metric strong{font-size:24px}.performance-metric small{min-height:0}.performance-metric{min-height:82px}.filters button{padding:8px 10px}}
+@media(max-width:360px){#agents{grid-template-columns:1fr}}
