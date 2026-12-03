@@ -201,7 +201,7 @@ function renderLeagueProfile(name){
 }
 const playerRankCache=new Map();
 function playerRankSection(league,id){
- const c=playerRankCache.get(league);
+ league='All competitions';const c=playerRankCache.get(league);
  if(!c||c.expires<Date.now()){playerRankCache.set(league,{loading:true,expires:Date.now()+30000});fetch('/player-rank?league='+encodeURIComponent(league),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>playerRankCache.set(league,{groups:p.groups,expires:Date.now()+300000})).catch(()=>playerRankCache.set(league,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash.startsWith('#player/'))render()});return '<p class="meta">Loading Touchline Rank…</p>';}
  const rows=(c.groups||[]).flat().filter(p=>String(p.id)===String(id));
  return '<p class="meta"><a href="#rank/players">Touchline Rank</a> · '+(c.loading?'Loading':c.error?'Unavailable':rows.length?rows.map(p=>escapeHTML(p.season+' '+p.position+' #'+p.rank+' (experimental)')).join(' · '):'Not ranked')+'</p>';
@@ -235,7 +235,7 @@ function renderNews(route){
  for(const a of visibleArticles){const article=document.createElement('article');article.className='report news-story';const heading=document.createElement('h3');heading.textContent=a.title;const summary=document.createElement('p');summary.textContent=a.summary;const meta=document.createElement('p');meta.className='meta';meta.textContent='News credit: '+a.sourceName+' · '+new Date(a.publishedAt).toLocaleString('en-GB',{timeZone:'Africa/Dar_es_Salaam'})+' EAT';const link=document.createElement('a');try{const url=new URL(a.sourceUrl);if(url.protocol==='https:'){link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Read original source';}}catch{}const detail=document.createElement('a');detail.href='#news/'+(rumors?'rumors/':'')+encodeURIComponent(a.id);detail.textContent=selectedId?'Article permalink':'Open article';const share=document.createElement('button');share.type='button';share.textContent='Share';share.addEventListener('click',async()=>{const url=new URL(detail.href,location.href).href;try{if(navigator.share)await navigator.share({title:a.title,url});else{await navigator.clipboard.writeText(url);share.textContent='Copied';}}catch{share.textContent='Share unavailable';}});const actions=document.createElement('div');actions.className='news-actions';actions.append(detail,link,share);const engagement=document.createElement('div');engagement.className='news-actions';const counts=document.createElement('span');counts.className='meta';counts.textContent='Loading engagement…';const account=document.createElement('button');account.type='button';account.textContent='Sign in to participate';account.addEventListener('click',async()=>{account.disabled=true;try{const response=await fetch('/news-account-config',{signal:AbortSignal.timeout(5000)});if(!response.ok)throw Error();const config=await response.json();counts.textContent=config.enabled?'Account sign-in interface is not yet available.':'Accounts are not enabled yet.';}catch{counts.textContent='Account service unavailable.';}finally{account.disabled=false;}});engagement.append(counts,account);engagementBatch.then(result=>{const p=result.articles.find(row=>row.id===a.id);if(!Number.isSafeInteger(p.likes)||!Number.isSafeInteger(p.comments))throw Error();counts.textContent=p.likes+' likes · '+p.comments+' comments';}).catch(()=>{counts.textContent='Engagement unavailable';});if(rumors){const warning=document.createElement('p');warning.className='meta';warning.textContent='Unconfirmed report';article.append(warning);}article.append(heading,summary,meta,actions,engagement);feed.append(article);}
 
 }
-let rankLeague='Premier League';
+let rankLeague='Premier League',playerRankLeague='All competitions';
 let rankRequest=0;
 function renderRank(){
  const token=++rankRequest;
@@ -249,15 +249,15 @@ function renderRank(){
  const host=$('#rankContent');
  if(tab==='competitions'){host.textContent='Verified '+tab+' ranking evidence is not available yet.';return;}
  const select=document.createElement('select');select.setAttribute('aria-label','Competition');
- const leagues=[...new Set(['Premier League',...data.matches.map(m=>m.league).filter(Boolean),rankLeague])].sort();
+ const leagues=[...new Set(['Premier League',...data.matches.map(m=>m.league).filter(Boolean),rankLeague])].sort();if(tab==='players')leagues.unshift('All competitions');
  for(const league of leagues){const option=document.createElement('option');option.value=league;option.textContent=league;select.append(option);}
- select.value=rankLeague;select.onchange=()=>{rankLeague=select.value;renderRank();};
+ select.value=tab==='players'?playerRankLeague:rankLeague;select.onchange=()=>{if(tab==='players')playerRankLeague=select.value;else rankLeague=select.value;renderRank();};
  const note=document.createElement('p');note.className='meta';note.textContent='Loading verified ranking evidence…';
  const table=document.createElement('div');table.style.overflowX='auto';host.append(select,note,table);
- fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(p=>{
+ fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(tab==='players'?playerRankLeague:rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(p=>{
  if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
  if(tab==='players'){
- note.textContent='Experimental position-specific scores · Minimum '+p.minMinutes+' minutes · Comparable seasons only.';
+ note.textContent='Experimental position-specific scores · Minimum '+p.minMinutes+' minutes · Comparable seasons only. Coverage: '+p.coveredCompetitions+'/'+p.requestedCompetitions+' competitions.';
  const groups=p.groups||[];if(!groups.length){table.textContent='No eligible player evidence available.';return;}
  const position=document.createElement('select');position.setAttribute('aria-label','Player position');for(const code of ['All','GK','DF','MF','FW']){const option=document.createElement('option');option.value=code;option.textContent=code;position.append(option);}host.insertBefore(position,note);
  const draw=()=>{table.innerHTML=groups.filter(g=>position.value==='All'||g[0]?.position===position.value).map(g=>'<h3>'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3><table><thead><tr><th>Rank</th><th>Player</th><th>Minutes</th><th>Score</th></tr></thead><tbody>'+g.map(t=>'<tr><td>#'+Number(t.rank)+'</td><td>'+escapeHTML(t.name)+'</td><td>'+Number(t.minutes)+'</td><td>'+Number(t.score).toFixed(2)+'</td></tr>').join('')+'</tbody></table>').join('');};position.onchange=draw;draw();return;
