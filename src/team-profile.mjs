@@ -1,4 +1,3 @@
-import {clubHonours,competitionChampions} from './honours.mjs';
 import {uefaHonours,clubHonours} from './club-honours.mjs';
 import {feedLeagues} from './live.mjs';
 export async function teamProfile(request,env){
@@ -14,7 +13,7 @@ export async function teamProfile(request,env){
  const athletes=Array.isArray(roster?.athletes)?roster.athletes.flatMap(x=>Array.isArray(x.items)?x.items:[x]):[];
  const players=athletes.filter(x=>x?.displayName||x?.fullName).map(x=>({id:String(x.id||''),name:x.displayName||x.fullName,position:x.position?.displayName||x.position?.name||null,number:x.jersey??null,age:Number.isInteger(x.age)?x.age:null,statistics:Object.fromEntries((Array.isArray(x.statistics)?x.statistics:[]).flatMap(g=>Array.isArray(g.stats)?g.stats:[g]).filter(v=>typeof v?.name==='string'&&Number.isFinite(v.value)).map(v=>[v.name,v.value]))}));
  const coach=roster?.coach||t.coach;
- const result={honours:clubHonours(id),founded:Number.isInteger(t.founded)&&t.founded>=1800&&t.founded<=new Date().getUTCFullYear()?t.founded:null,id,league,name:t.displayName||t.name,color:/^[0-9a-f]{6}$/i.test(t.color||'')?'#'+t.color:null,alternateColor:/^[0-9a-f]{6}$/i.test(t.alternateColor||'')?'#'+t.alternateColor:null,founded:Number.isInteger(t.founded)&&t.founded>=1800&&t.founded<=new Date().getUTCFullYear()?t.founded:null,stadium:t.venue?.fullName||t.venue?.name||null,manager:(Array.isArray(coach)?coach[0]:coach)?.displayName||(Array.isArray(coach)?coach[0]:coach)?.fullName||null,players,honours:clubHonours(t.displayName||t.name),record:(t.record?.items||[]).filter(x=>typeof x.summary==='string').map(x=>({label:x.description||x.type||'Record',summary:x.summary})),source:'ESPN',retrievedAt:new Date().toISOString()};
+ const result={id,league,name:t.displayName||t.name,color:/^[0-9a-f]{6}$/i.test(t.color||'')?'#'+t.color:null,alternateColor:/^[0-9a-f]{6}$/i.test(t.alternateColor||'')?'#'+t.alternateColor:null,founded:Number.isInteger(t.founded)&&t.founded>=1800&&t.founded<=new Date().getUTCFullYear()?t.founded:null,stadium:t.venue?.fullName||t.venue?.name||null,manager:(Array.isArray(coach)?coach[0]:coach)?.displayName||(Array.isArray(coach)?coach[0]:coach)?.fullName||null,players,honours:clubHonours(t.displayName||t.name),record:(t.record?.items||[]).filter(x=>typeof x.summary==='string').map(x=>({label:x.description||x.type||'Record',summary:x.summary})),source:'ESPN',retrievedAt:new Date().toISOString()};
  if(roster)await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:3600}).catch(()=>{});
  return Response.json(result);
 }
