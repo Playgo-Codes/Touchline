@@ -31,12 +31,13 @@ function chosenDate(){return shortcut==='today'?dateKey(Date.now()):shortcut==='
 const baseline=new Map(); // match key -> probabilities as last shown or analysed
 const changes=new Map();  // match key -> {before, after} from the latest analysis
 let notice='', syncing=false, nextRefresh=Date.now()+60000;
+let scheduleState=data.matches.length?'ready':'loading';
 const scoreChanges=new Set();
-function acceptSchedule(next){scoreChanges.clear();const old=new Map(data.matches.map(m=>[keyOf(m),m]));for(const m of next.matches){const prior=old.get(keyOf(m));if(prior?.score&&m.score&&prior.score.join(':')!==m.score.join(':'))scoreChanges.add(keyOf(m));}data=next;remember();}
+function acceptSchedule(next){scoreChanges.clear();const old=new Map(data.matches.map(m=>[keyOf(m),m]));for(const m of next.matches){const prior=old.get(keyOf(m));if(prior?.score&&m.score&&prior.score.join(':')!==m.score.join(':'))scoreChanges.add(keyOf(m));}data=next;scheduleState='ready';remember();}
 function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.confidence}}
 function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))baseline.set(keyOf(m),snap(m))}
 function valid(next){
- if(!next||!Array.isArray(next.matches)||!next.evaluation)return false;
+ if(!next||!Array.isArray(next.matches))return false;
  next.matches=next.matches.filter(m=>m&&typeof m.home==='string'&&typeof m.away==='string'&&Number.isFinite(Date.parse(m.kickoff))).map(m=>{
  const forecast=typeof m.ai==='boolean'&&Array.isArray(m.goals)&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.probs.some(p=>p>0)&&Array.isArray(m.outcomes)&&m.outcomes.length>=13;
  return forecast?m:{...m,analysisPending:true,verification:{passed:false}};
@@ -128,6 +129,10 @@ function fixtureList(page){
  const more=status==='finished'?'<div class="match-note" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span>Showing '+(all.length?offset+1:0)+'–'+(offset+list.length)+' of '+all.length+' finished matches · Page '+historyPage+' of '+pages+'</span><div role="navigation" aria-label="Finished match pages" style="display:flex;flex-wrap:wrap;gap:6px">'+pageButton(1,'First',historyPage===1)+pageButton(historyPage-1,'Previous',historyPage===1)+numbers+pageButton(historyPage+1,'Next',historyPage===pages)+pageButton(pages,'Last',historyPage===pages)+'</div></div>':'';
 
 
+ if(!list.length&&scheduleState!=='ready'){
+ const message=scheduleState==='loading'?'Loading fixtures…':'Fixture data is temporarily unavailable. Retrying automatically.';
+ return '<p class="empty" role="status">'+message+'</p>';
+ }
  if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.')+'</p>';
  if(page==='overview')return predictionSummary(all)+list.map(card).join('')+more;
  const groups=[];
@@ -343,6 +348,7 @@ function aiText(m){
  if(m.model==='venue-poisson-v1')return 'Venue-specific Poisson model using historical league scoring and recent form. Player availability is not included.';
  const ev=data.evaluation;
  if(!m.ai)return 'The baseline model is used here: the average of each side\'s scoring rate and the opponent\'s conceding rate. The learned candidate is experimental and is not selected for production.';
+ if(![ev?.tested,ev?.model?.correct,ev?.baseline?.correct,ev?.model?.logLoss,ev?.baseline?.logLoss].every(Number.isFinite))return 'The learned model is used here. Evaluation statistics are unavailable.';
  return 'The learned model is used here. On '+ev.tested+' matches from a later season it picked '+ev.model.correct+' results correctly, against '+ev.baseline.correct+' for the baseline. Log loss was '+ev.model.logLoss.toFixed(3)+' against '+ev.baseline.logLoss.toFixed(3)+'. That is a small edge, so treat it as one input rather than a verdict.';
 }
 function gapText(m){
@@ -465,7 +471,7 @@ async function analyse(key){
  }
  openDetail(key);
 }
-function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
+function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+(Number.isFinite(Date.parse(data.feed.checkedAt))?' · '+time(data.feed.checkedAt):''):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
  activeMatchKey=null;
  const key=roles[i][3],r=telemetry?.[key];
@@ -487,12 +493,12 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-team-profile],[
  if(ag)agentDetail(Number(ag.dataset.agent));
 });
 async function refresh(){
- if(syncing)return;syncing=true;nextRefresh=Date.now()+60000;render();
+ if(syncing)return;syncing=true;if(!data.matches.length)scheduleState='loading';nextRefresh=Date.now()+60000;render();
  try{const response=await fetch('/schedule',{signal:AbortSignal.timeout(30000)});if(!response.ok)throw Error('Schedule unavailable');
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch(error){console.error('Touchline schedule refresh failed',error);data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch(error){scheduleState='unavailable';console.error('Touchline schedule refresh failed',error);data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';render()});
