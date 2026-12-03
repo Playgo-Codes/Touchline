@@ -197,7 +197,8 @@ function countdown(kickoff){
 function cardClasses(m){const k=matchStatus(m),cls=['card'];if(scoreChanges.has(keyOf(m)))cls.push('score-changed');if(k==='live')cls.push('is-live');if(k==='finished'&&predictionVerdict(m)==='won')cls.push('won');if(k==='finished'&&predictionVerdict(m)==='lost')cls.push('lost');if(k==='upcoming'&&(m.analysisPending||m.predictionReason))cls.push('is-pending');return cls.join(' ')}
 function evidenceGrade(m){const g=m.confidenceGrade?.grade;return g==='stronger-evidence'?'<span class="evidence-grade grade-strong">stronger evidence</span>':g==='moderate-evidence'?'<span class="evidence-grade grade-moderate">moderate evidence</span>':g==='limited-evidence'?'<span class="evidence-grade grade-limited">limited evidence</span>':''}
 function pendingLabel(m){
- if(!m.analysisPending&&!m.predictionReason)return 'View prediction';
+ const prediction=fixtureWinLabel(m);
+ if(prediction)return prediction;
  const reason=String(m.predictionReason||'').trim();
  if(!reason)return 'Awaiting analysis';
  // Keep the footer on one line; the full reason stays in the title attribute.
@@ -206,7 +207,7 @@ function pendingLabel(m){
 function card(m,_i){
  const state=matchStatus(m),verdict=predictionVerdict(m),finished=state==='finished';
  const labels={won:'WON',lost:'LOST',pending:'Pending','not-recorded':'Not recorded',conflict:'Under review',unavailable:'Unavailable'};
- const result=finished?(labels[verdict]||'Unavailable'):state==='upcoming'?pendingLabel(m):state==='live'?(m.predictedTeam?'Pick: '+m.predictedTeam:'Prediction pending'):'View details';
+ const result=finished?(labels[verdict]||'Unavailable'):state==='upcoming'?pendingLabel(m):state==='live'?(m.predictedTeam?('Pre-match · '+m.predictedTeam+(Number.isFinite(m.originalProbability)&&m.originalProbability>=0&&m.originalProbability<=1?' · '+pickPct(m.originalProbability)+' win chance':'')):'Prediction pending'):'View details';
  const fullReason=state==='upcoming'&&(m.analysisPending||m.predictionReason)?String(m.predictionReason||'Awaiting background analysis'):'';
  const cd=state==='upcoming'?countdown(m.kickoff):null;
  const cdPill=cd?(Date.parse(m.kickoff)-Date.now()<3600000?'<span class="countdown-pill urgent">'+escapeHTML(cd)+'</span>':'<span class="countdown-pill">'+escapeHTML(cd)+'</span>'):'';
