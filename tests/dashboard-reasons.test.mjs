@@ -101,3 +101,10 @@ test('daily picks roll over at midnight EAT and retain only original forecasts f
  assert.equal(picks.length,10);assert.equal(picks[0].team,'A');assert.equal(picks[0].probability,.9);
  assert.ok(picks.slice(1).every(p=>matches.includes(p.match)));
 });
+
+test('probabilities survive missing optional display fields and baseline reasons stay visible as estimates',async()=>{
+ const {validWinProbabilities,fixtureWinLabel}=await import('../src/dashboard-reasons.mjs');
+ const m={home:'Monterrey',away:'Guadalajara',probs:[.46,.27,.27],model:'baseline-prior-v1',predictionReason:'Insufficient pooled evidence'};
+ assert.ok(validWinProbabilities(m.probs));assert.equal(fixtureWinLabel(m),'Home-advantage baseline · Monterrey · 46% win chance');
+ assert.equal(fixtureWinLabel({...m,recordedWinForecast:{probs:[.2,.3,.5]}}),'Recorded · Guadalajara · 50% win chance');
+});
