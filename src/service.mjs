@@ -54,11 +54,11 @@ function safeEqual(a,b){return _authSafeEqual(a,b)}
 function authorised(request,env){return _authAuthorised(request,env)}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
- const [raw,feed]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env)]);
+ const [raw,feed,fixtures]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env),fixtureFeed(env).catch(()=>({games:[]}))]);
  const snapshot=readSnapshot(raw);
  const now=Date.now();
  // Public schedule is a rolling window; the immutable ledger retains older results.
- const matches=reconcileFixtures(snapshot.matches,{games:[]},feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
+ const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
  const finished=matches.filter(m=>['finished','live'].includes(m.status)&&m.providerId);
  let reviews=null;
  if(finished.length)try{
@@ -246,6 +246,7 @@ export class SyncCoordinator {
       await this.agents.storage.put('recording-diagnostics',recordingDiagnostics);
       if(recordingDiagnostics.missing>0)throw Error('Eligible forecasts missing from ledger');
       recordCAF(this.pushSQL,forecasts);
+      if(forecasts.length===0&&cachedSnapshot.matches.length>0)throw Error('Refusing to replace nonempty forecast snapshot with empty refresh');
       await publishSnapshot(env,forecasts);
       await this.agents.storage.put('forecast-history-revision-v1',historyRevision);
       snapshotPublished=true;
