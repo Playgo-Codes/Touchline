@@ -1,3 +1,4 @@
+import {saveRankHistory} from './rank-history.mjs';
 import {competitionMetrics} from './competition-rank.mjs';
 import {feedLeagues} from './live.mjs';
 import {rankTeams} from './team-rank.mjs';
@@ -21,7 +22,7 @@ export async function monitorTeamRank(env,storage,now=Date.now()){
  const response=await readTeamRank(new Request('https://internal/team-rank?league='+encodeURIComponent(league)),env,now);
  const result=await response.json();
  const receipt={slot,league,state:!response.ok?'failed':result.teams.some(t=>t.rank!==null)?'completed':'insufficient evidence',ranked:response.ok?result.teams.filter(t=>t.rank!==null).length:null,checkedAt:new Date(now).toISOString()};
- if(response.ok){await storage.put('rank-snapshot:'+league,result);await storage.put('competition-rank:'+league,{...competitionMetrics(result),checkedAt:receipt.checkedAt});}
+ if(response.ok){const history=await saveRankHistory(storage,'team:'+league,result.method,result.teams,now);await storage.put('rank-movement:'+league,history);await storage.put('rank-snapshot:'+league,result);await storage.put('competition-rank:'+league,{...competitionMetrics(result),checkedAt:receipt.checkedAt});}
 
  await storage.put('rank-monitor',receipt);return receipt;
 }
