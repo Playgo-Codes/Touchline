@@ -199,3 +199,13 @@ button.performance-metric{cursor:pointer}
 .hero h2 .crest-slot{width:.95em!important;height:.95em!important;margin-right:.3em;vertical-align:middle}
 .hero h2{line-height:1.25}
 @media(max-width:600px){.match-centre-score .crest-slot{width:44px!important;height:44px!important}.match-centre-score>div{gap:8px}.match-centre-score b{font-size:13px}}
+
+/* Keep the document fixed to the viewport horizontally. */
+html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
+body{width:100%;margin-inline:0}
+main,header,footer,#teamProfile,#fixturesPanel,#agentsPanel,#overviewPerformance,#feature{min-width:0;max-width:100%;box-sizing:border-box}
+main img,dialog img{max-width:100%}
+#teamProfile .report,#teamProfile .performance-metric{min-width:0;overflow-wrap:anywhere}
+#teamProfile table{width:100%;table-layout:fixed;overflow-wrap:anywhere}
+dialog{max-width:calc(100% - 24px);box-sizing:border-box;overflow-x:hidden}
+@media(max-width:600px){.hero h2{overflow-wrap:anywhere}.match-centre-score{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}}
