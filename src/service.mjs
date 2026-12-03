@@ -1,4 +1,4 @@
-import {readTeamRank} from './rank-feed.mjs';
+import {readTeamRank,monitorTeamRank} from './rank-feed.mjs';
 import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
@@ -296,6 +296,7 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
+   try{await monitorTeamRank(env,this.agents.storage);}catch{console.warn('Team rank monitoring unavailable');}
    let news={state:'skipped'};
    try{
     if(env.NEWS_DISABLED!=='true'){
