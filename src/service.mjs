@@ -1,4 +1,5 @@
-import {readNews} from './news.mjs';
+import {matchNews} from './match-news.mjs';
+import {publishNews,readNews} from './news.mjs';
 import {teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
@@ -276,6 +277,9 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
+   let news={state:'skipped'};
+   try{if(env.NEWS_DISABLED!=='true'){const feed=await this.agents.storage.get('scoreboard-v1');const age=Date.now()-Date.parse(feed?.checkedAt||'');if(age>=0&&age<120000){const candidates=await matchNews(feed.games);news={state:'completed',...await publishNews(env,candidates)};}}}catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
+   try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}
    const durationMs=Date.now()-started;
    console.log('Agent cycle metrics',JSON.stringify({durationMs,ledger:ledger.state,push:push.state,expanded:expanded.state}));
    return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push,expanded,durationMs});
