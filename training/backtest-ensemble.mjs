@@ -335,7 +335,18 @@ for(const r of test){
  }
 }
 const rejectionDiagnostics=Object.entries(rejectionAudit).map(([reason,v])=>({reason,...v,lost:v.count-v.won,accuracy:v.won/v.count,coverage:v.count/test.length})).sort((a,b)=>b.count-a.count);
+// Recompute eligibility at each threshold, rather than filtering already
+// accepted recommendations. This exploratory sweep uses tuning data only.
+const coverageExperiments=[];
+for(const threshold of [0.50,0.55,0.60,0.62,0.64,0.66,0.68,0.70,0.75]){
+ const table={...finalThresholdTable,global:threshold};
+ const accepted=tune.flatMap(r=>{const rec=recommendFor(r,table);return rec?.recommendedPick?[{r,rec}]:[];});
+ const won=accepted.filter(({r,rec})=>r.actual!==1&&rec.team===(r.actual===0?r.home:r.away)).length;
+ const n=accepted.length;
+ coverageExperiments.push({threshold,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:tune.length?n/tune.length:null,confidence95:wilson(won,n),meetsTargets:n>0&&won/n>=0.75&&n/tune.length>=0.20});
+}
 const report={
+ coverageExperiments:{scope:'Exploratory tuning window only; fresh holdout required before promotion',rows:coverageExperiments},
  rejectionDiagnostics,
  model:'ensemble-v2 + recommendation-v2',
  method:'Walk-forward chronological; strictly prior evidence only; temperature, draw recalibration and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)',
@@ -384,6 +395,7 @@ console.log(JSON.stringify({
  tunedWeights,
  globalTemperature,
  recommended:{settled:recommendedReport.settled,accuracy:recommendedReport.accuracy,coverage:recommendedReport.coverage,confidence95:recommendedReport.confidence95},
+ coverageExperiments:report.coverageExperiments,
  thresholdSweep:report.thresholdSweep,
  rejectionDiagnostics:rejectionDiagnostics.slice(0,30)
 },null,2));
