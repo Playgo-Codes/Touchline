@@ -6,3 +6,6 @@ export function clubHonours(name){
  const n=normalize(name),row=uefaHonours.find(x=>normalize(x.club)===(aliases[n]||n));
  return row?[{competition:'European Cup / UEFA Champions League',titles:row.titles,source:honoursSource,asOf:'2026-05-30'}]:[];
 }
+
+const recentWinners=['Liverpool','Bayern Munich','Chelsea','Real Madrid','Manchester City','Real Madrid','Paris Saint-Germain','Paris Saint-Germain'];
+export const uefaSeasonChampions=recentWinners.map((team,i)=>({competition:'UEFA Champions League',season:String(2018+i)+'/'+String(19+i),team,source:'https://www.uefa.com/uefachampionsleague/news/0275-15407684c988-5b733e851bf5-1000/'})).reverse();
