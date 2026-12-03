@@ -793,7 +793,7 @@ function renderPerformance(){
  const recommended=performanceData?.recommendedPicks?.genuine?.[period];
  const recommendedBlock=document.getElementById('recommendedMetrics');
  if(recommendedBlock){
-  if(recommended&&Number.isSafeInteger(recommended.settled)&&recommended.settled>=0){
+  if(recommended&&Number.isSafeInteger(recommended.settled)&&recommended.settled>=0&&(recommended.settled>0||recommended.pending>0)){
    const rSettled=recommended.settled,rWon=recommended.won||0;
    const coverage=performanceData?.recommendedPicks?.coverage;
    const progress=performanceData?.recommendedPicks?.progressTowardTarget;
@@ -803,9 +803,30 @@ function renderPerformance(){
    const caption=document.getElementById('recommendedNote');
    if(caption)caption.textContent='Genuine pre-match recommended picks · combined totals above include retrospective backfills and all strongest-outcome picks';
   }else{
-   recommendedBlock.innerHTML='<div class="performance-metric"><small>Recommended picks</small><strong>Collecting</strong></div>';
-   const caption=document.getElementById('recommendedNote');
-   if(caption)caption.textContent='Recommended picks begin accumulating once the calibrated recommendation engine records forecasts';
+   // Fallback: show top upcoming verified picks from the current schedule so the
+   // section is never stuck on "Collecting" when fixtures exist.
+   const upcomingPicks=verifiedPicks();
+   const totalUpcoming=data.matches.filter(m=>matchStatus(m)==='upcoming').length;
+   const qualified=upcomingPicks.filter(m=>m.recommendation?.qualifies).length;
+   if(upcomingPicks.length){
+    const topPick=upcomingPicks[0];
+    const topProb=topPick.recommendation?.winProbability??0;
+    const rMetrics=[
+     ['Upcoming picks',upcomingPicks.length,''],
+     ['Qualified picks',qualified,'won'],
+     ['Top pick',shortName(topPick.recommendation?.team||''),''],
+     ['Top probability',pickPct(topProb),'won'],
+     ['Pending settlement',totalUpcoming-upcomingPicks.length,''],
+     ['Calibrated data','Accumulating','']
+    ];
+    recommendedBlock.innerHTML=rMetrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
+    const caption=document.getElementById('recommendedNote');
+    if(caption)caption.textContent='Showing live upcoming picks from the current schedule · calibrated settlement data accumulates as matches complete';
+   }else{
+    recommendedBlock.innerHTML='<div class="performance-metric"><small>Upcoming picks</small><strong>0</strong></div><div class="performance-metric"><small>Qualified</small><strong>0</strong></div><div class="performance-metric"><small>Calibrated</small><strong>Accumulating</strong></div>';
+    const caption=document.getElementById('recommendedNote');
+    if(caption)caption.textContent='No verified upcoming picks · calibrated settlement data accumulates as matches complete';
+   }
   }
  }
 

@@ -498,12 +498,13 @@ body>header .top{max-width:1280px;margin-inline:auto}
 
 /* Status "More" dropdown */
 .status-more{position:relative;display:inline-block}
-.status-more summary{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:7px;border:1px solid #d2d9ce;background:white;font:600 13px Arial;cursor:pointer;list-style:none}
+.status-more summary{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:7px;border:1px solid rgba(255,255,255,0.08);background:#161E2E;color:#E2E8F0;font:600 13px Arial;cursor:pointer;list-style:none;transition:background .15s,border-color .15s}
+.status-more summary:hover{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.16)}
 .status-more summary::-webkit-details-marker{display:none}
-.status-more[open] summary{border-color:#18834e;background:#edf5dc}
-.status-more-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:10;display:flex;flex-direction:column;gap:2px;padding:6px;background:white;border:1px solid #dce1e5;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.12);min-width:140px}
-.status-more-menu button{text-align:left;min-height:36px;padding:6px 12px;border:0;border-radius:6px;background:transparent;font:600 13px Arial;cursor:pointer;white-space:nowrap}
-.status-more-menu button:hover{background:#f1f5f3}
+.status-more[open] summary{border-color:#18834e;background:rgba(24,131,78,0.15);color:#86efac}
+.status-more-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:10;display:flex;flex-direction:column;gap:2px;padding:6px;background:#161E2E;border:1px solid rgba(255,255,255,0.12);border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.3);min-width:140px}
+.status-more-menu button{text-align:left;min-height:36px;padding:6px 12px;border:0;border-radius:6px;background:transparent;color:#E2E8F0;font:600 13px Arial;cursor:pointer;white-space:nowrap}
+.status-more-menu button:hover{background:rgba(255,255,255,0.08)}
 
 @media(max-width:560px){.filter-summary{gap:4px;padding:8px}.summary-chip{font-size:11px;padding:4px 8px}.countdown-pill{font-size:10px;padding:2px 6px}.status-more-menu{min-width:120px}}
 @media(prefers-reduced-motion:reduce){.chip-live i,.countdown-pill.urgent{animation:none}}

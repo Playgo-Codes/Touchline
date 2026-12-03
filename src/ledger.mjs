@@ -106,10 +106,18 @@ export class PredictionLedger{
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
   allTime[mainState(p,r)]++;
  }
- const retrospective={today:empty(),yesterday:empty(),currentWeek:empty(),monthly:empty(),allTime:empty()};
+ // Season scope: current 2026/27 season (Aug 1 onward using the season formula).
+ const seasonD=new Date(now+10800000),seasonYear=seasonD.getUTCFullYear()-(seasonD.getUTCMonth()<6?1:0),seasonStart=Date.UTC(seasonYear,6,1);
+ const season=empty();
+ for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE kickoff>=? AND json_extract(forecast,'$.retroactive') IS NULL",new Date(seasonStart).toISOString()).toArray()){
+  const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
+  season[mainState(p,r)]++;
+ }
+ const retrospective={today:empty(),yesterday:empty(),currentWeek:empty(),monthly:empty(),season:empty(),allTime:empty()};
  for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE json_extract(forecast,'$.retroactive')=1").toArray()){
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,kd=eat(Date.parse(p.kickoff)),state=mainState(p,r);
   retrospective.allTime[state]++;
+  if(Date.parse(p.kickoff)>=seasonStart)retrospective.season[state]++;
   if(kd===todayStr)retrospective.today[state]++;
   if(kd===yesterdayStr)retrospective.yesterday[state]++;
   if(kd>=weekStartStr&&kd<=weekEndStr)retrospective.currentWeek[state]++;
@@ -150,7 +158,7 @@ export class PredictionLedger{
   recommendedRetro[recommendedState(p,r)]++;
  }
  const recommendedRate=(b)=>{const settled=b.won+b.lost;return settled?{settled,won:b.won,lost:b.lost,winRate:Math.round(b.won/settled*10000)/10000}:null;};
- return {retrospective,day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts})),
+ return {retrospective,day:todayStr,month,timezone:'Africa/Dar_es_Salaam',today,yesterday,currentWeek,monthly,season,allTime,markets,lossPatterns,leagues:[...leagues].map(([league,counts])=>({league,...counts})),
   recommendedPicks:{
    scope:'Genuine pre-match recommended picks only (calibrated threshold, agreement, evidence and risk gates); retrospective backfills and legacy records are separated',
    genuine:{today:recommendedRate(recommended.today),yesterday:recommendedRate(recommended.yesterday),currentWeek:recommendedRate(recommended.currentWeek),monthly:recommendedRate(recommended.monthly),allTime:recommendedRate(recommended.allTime)},
