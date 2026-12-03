@@ -1,4 +1,4 @@
-import {teamProfile} from './team-profile.mjs';
+import {teamProfile,leagueProfile} from './team-profile.mjs';
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
@@ -347,6 +347,7 @@ export default {
     const r=await stub.fetch('https://internal/match-review?'+new URLSearchParams({league,event}));
     return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
+   if(path==='/league-profile'&&request.method==='GET')return leagueProfile(request,env);
    if(path==='/team-profile'&&request.method==='GET')return teamProfile(request,env);
    if(path==='/match-intelligence'){
     const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
