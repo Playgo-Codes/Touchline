@@ -4,7 +4,7 @@ import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpa
 import {feedLeagues} from '../src/live.mjs';
 import {scheduleCacheKey} from '../src/schedule-cache.mjs';
 
-const leagueFor=now=>expandedHistory[Math.floor(Math.floor(now/300000)/4)%expandedHistory.length];
+const leagueFor=now=>expandedHistory[Math.floor(Math.floor(now/300000)/2)%expandedHistory.length];
 
 test('competition history preserves unknown venue evidence',()=>{
  const rows=parseCompetitionHistory({events:[{id:'1',date:'2026-11-29T00:00:00Z',season:{year:2026,slug:'league-phase'},competitions:[{status:{type:{name:'STATUS_FINAL',state:'post',completed:true}},competitors:[{homeAway:'home',team:{id:'10',displayName:'Home'},score:'1'},{homeAway:'away',team:{id:'20',displayName:'Away'},score:'0'}]}]}]},'UEFA Champions League',Date.parse('2026-12-01T00:00:00Z'));

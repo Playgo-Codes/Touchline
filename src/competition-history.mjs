@@ -21,12 +21,13 @@ const seasonStartYear=value=>{const [year,month]=value.split('-').map(Number);re
 
 export function nextLeagueSlot(league,now,priorities=null){
  let slot=Math.floor(now/slotDuration)+1;
- // Background slots (slot%4===3, or every slot when no priorities) rotate through
- // every league: the index advances once per four slots so each competition is
- // guaranteed a visit even while cup fixtures hold the priority slots.
+ // Background slots (odd quarter-slots, or every slot when no priorities) rotate
+ // through every league: the index advances once per two background slots so
+ // each competition is guaranteed a visit even while cup fixtures hold the
+ // priority slots.
  const searchLimit=expandedHistory.length*4+4*(priorities?priorities.length:1)+8;
  for(let offset=0;offset<searchLimit;offset++,slot++){
-  const background=expandedHistory[Math.floor(slot/4)%expandedHistory.length],selected=priorities&&priorities.length&&slot%4!==3?priorities[slot%priorities.length]:background;
+  const background=expandedHistory[Math.floor(slot/2)%expandedHistory.length],selected=priorities&&priorities.length&&(slot%4===0||slot%4===2)?priorities[slot%priorities.length]:background;
   if(selected===league)return new Date(slot*slotDuration).toISOString();
  }
  return new Date(slot*slotDuration).toISOString();
@@ -70,7 +71,9 @@ async function collectionPriority(env,slot,now){
   deadlines.set(match.league,Math.min(deadlines.get(match.league)||Infinity,deadline));
  }
  const priorities=[...counts.keys()].sort((a,b)=>deadlines.get(a)-deadlines.get(b)||(counts.get(b)-counts.get(a))||a.localeCompare(b));
- const background=expandedHistory[Math.floor(slot/4)%expandedHistory.length],priorityTurn=priorities.length>0&&slot%4!==3;
+ // Cups with pending evidence keep the even quarter-slots; the odd quarter-slots
+ // rotate through every league so domestic backfills cannot be starved.
+ const background=expandedHistory[Math.floor(slot/2)%expandedHistory.length],priorityTurn=priorities.length>0&&(slot%4===0||slot%4===2);
  const league=priorityTurn?priorities[slot%priorities.length]:background;
  const pendingFixtures=counts.get(league)||0;
  const budget=league==='Africa Cup of Nations'?1:pendingFixtures>=10?3:pendingFixtures>0?2:1;
