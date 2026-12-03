@@ -1,0 +1,25 @@
+name: Ensemble revalidation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ensemble-revalidation.yml'
+      - 'training/backtest-ensemble.mjs'
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node training/backtest-ensemble.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ensemble-revalidation-report
+          path: training/reports/ensemble-backtest-report.json
+          if-no-files-found: error
