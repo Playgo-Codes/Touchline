@@ -18,3 +18,14 @@ export async function publishSnapshot(env,matches,now=Date.now()){
  await env.LIVE_CACHE.put(scheduleCacheKey,JSON.stringify(snapshot),{expirationTtl:86400});
  return snapshot;
 }
+export async function publicSnapshot(raw,env){
+ let snapshot=readSnapshot(raw);
+ if(snapshot.state==='waiting'&&env.SYNC_COORDINATOR){
+  try{
+   const coordinator=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+   const response=await coordinator.fetch('https://internal/published-forecast');
+   if(response.ok)snapshot=readSnapshot(await response.json());
+  }catch(error){console.warn('Published forecast unavailable',error?.message);}
+ }
+ return snapshot;
+}

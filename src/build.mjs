@@ -1,4 +1,5 @@
 import {readFileSync,readdirSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
+import {feedLeagues} from './live.mjs';
 import {build} from 'esbuild';
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
@@ -14,7 +15,7 @@ const reasons=read('dashboard-reasons.mjs').replace(/^export (?=(?:async )?(?:fu
 const page=read('page.html')
   .replace('<!--HERO-->',()=>hero)
   .replace('/*STYLE*/',()=>read('style.css'))
-  .replace('/*APP*/',()=>'const crestImages='+JSON.stringify(crests)+';\n'+reasons+'\n'+read('dashboard.js'));
+  .replace('/*APP*/',()=>'const rankingLeagues='+JSON.stringify(feedLeagues.map(([name])=>name))+';\nconst crestImages='+JSON.stringify(crests)+';\n'+reasons+'\n'+read('dashboard.js'));
 
 writeFileSync(new URL('generated.mjs',import.meta.url),[
   'export const page='+JSON.stringify(page)+';',

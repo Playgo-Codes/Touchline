@@ -40,3 +40,22 @@ export function rankEvidenceGap(p,{windowLabel='trailing 365 days',monitorLabel=
  const headline=state==='no-evidence'?'No verified ranking evidence yet':state==='insufficient'?'Not enough verified matches to rank teams':null;
  return {state,headline,lines};
 }
+
+export function topWinPicks(matches,now=Date.now()){
+ const candidates=[];
+ for(const match of matches){
+  const kickoff=Date.parse(match.kickoff);
+  if(match.status!=='upcoming'||match.stale||match.fixtureCorroboration?.state==='conflict'||!(kickoff>now&&kickoff<=now+14*86400000))continue;
+  const current=match.verification?.passed===true&&!match.analysisPending&&!match.predictionReason;
+  const probs=current?match.probs:match.recordedWinForecast?.probs;
+  if(!Array.isArray(probs)||probs.length!==3||!probs.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||Math.abs(probs.reduce((a,b)=>a+b,0)-1)>1e-6)continue;
+  const home=probs[0]>=probs[2];
+  candidates.push({match,team:home?match.home:match.away,probability:probs[home?0:2],recorded:!current});
+ }
+ const seen=new Set();
+ return candidates.sort((a,b)=>b.probability-a.probability||Date.parse(a.match.kickoff)-Date.parse(b.match.kickoff)).filter(({match})=>{
+  const key=JSON.stringify([match.league,match.home,match.away,match.kickoff]);
+  if(seen.has(key))return false;
+  seen.add(key);return true;
+ }).slice(0,5);
+}

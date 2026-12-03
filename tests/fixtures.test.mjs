@@ -4,7 +4,7 @@ import {fixtureURL,syncFixtures,fixtureFeed,reconcileFixtures} from '../src/fixt
 test('fixture URL uses single calendar date',()=>assert.match(fixtureURL('eng.1',Date.UTC(2026,10,30)),/dates=20261130&limit=200$/));
 test('fixture failure preserves live cache',async()=>{
  const map=new Map([['scoreboard',{online:true}]]);
- const env={LIVE_CACHE:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,JSON.parse(v))}};
+ const env={LIVE_CACHE:{get:async k=>Array.isArray(k)?new Map(k.map(id=>[id,map.get(id)])):map.get(k),put:async(k,v)=>map.set(k,JSON.parse(v))}};
  await syncFixtures(env,Date.UTC(2026,10,30),async()=>({ok:false,status:400}));
  assert.equal(map.get('scoreboard').online,true);
  const f=await fixtureFeed(env,Date.UTC(2026,10,30));
@@ -16,4 +16,4 @@ test('live score takes precedence over fixture',()=>{
  assert.equal(result.length,1);assert.equal(result[0].status,'live');
 });
 
-test('successful fixture refresh queries fifteen calendar dates',async()=>{const map=new Map(),urls=[];const env={LIVE_CACHE:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,JSON.parse(v))}};await syncFixtures(env,Date.UTC(2026,10,30),async url=>{urls.push(url);return {ok:true,json:async()=>({events:[]})}});assert.equal(new Set(urls).size,15);assert.ok(urls.some(u=>u.includes('dates=20261214&')));assert.equal((await fixtureFeed(env,Date.UTC(2026,10,30))).providers.filter(p=>p.online).length,1);});
+test('successful fixture refresh queries fifteen calendar dates',async()=>{const map=new Map(),urls=[];const env={LIVE_CACHE:{get:async k=>Array.isArray(k)?new Map(k.map(id=>[id,map.get(id)])):map.get(k),put:async(k,v)=>map.set(k,JSON.parse(v))}};await syncFixtures(env,Date.UTC(2026,10,30),async url=>{urls.push(url);return {ok:true,json:async()=>({events:[]})}});assert.equal(new Set(urls).size,15);assert.ok(urls.some(u=>u.includes('dates=20261214&')));assert.equal((await fixtureFeed(env,Date.UTC(2026,10,30))).providers.filter(p=>p.online).length,1);});

@@ -70,3 +70,12 @@ test('the dashboard wires the reason builders into the bundle',()=>{
  const reasons=read('dashboard-reasons.mjs');
  assert.ok(!/^export .*[^fn{(\s]/m.test(reasons.replace(/^export (function|const)\b/gm,'')),'only export function/const lines may be stripped by the build');
 });
+
+test('top five orders unique upcoming team wins by probability across current and recorded forecasts',async()=>{
+ const {topWinPicks}=await import('../src/dashboard-reasons.mjs');
+ const now=Date.UTC(2026,11,3),kickoff=new Date(now+86400000).toISOString();
+ const matches=[.6,.8,.5,.9,.7,.55].map((p,i)=>({home:'Home '+i,away:'Away',league:'Test',kickoff,status:'upcoming',verification:{passed:true},probs:[1-p-.05,.05,p]}));
+ const original={...matches[0],home:'Original',analysisPending:true,recordedWinForecast:{probs:[.94,.04,.02]}};
+ const rows=topWinPicks([...matches,matches[3],original,{...original,home:'Expired',kickoff:new Date(now).toISOString()},{...original,home:'Conflict',fixtureCorroboration:{state:'conflict'}}],now);
+ assert.deepEqual(rows.map(x=>x.probability),[.94,.9,.8,.7,.6]);assert.equal(rows[0].recorded,true);assert.equal(rows[1].team,'Away');
+});
