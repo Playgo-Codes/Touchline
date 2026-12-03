@@ -1,3 +1,4 @@
+import {competitionStrength} from './competition-strength.mjs';
 import {saveRankHistory} from './rank-history.mjs';
 import {competitionMetrics} from './competition-rank.mjs';
 import {feedLeagues} from './live.mjs';
@@ -26,7 +27,39 @@ export async function monitorTeamRank(env,storage,now=Date.now()){
 
  await storage.put('rank-monitor',receipt);return receipt;
 }
+export async function monitorCompetitionStrength(env,storage,now=Date.now()){
+ const slot=Math.floor(now/3600000),prior=await storage.get('competition-strength-monitor');
+ if(prior?.slot===slot)return prior;
+ const year=new Date(now).getUTCFullYear(),seasons=[year,year-1];
+ const domestic=feedLeagues.filter(([,code])=>/^[a-z]+\.[12]$/.test(code));
+ const continental=feedLeagues.filter(([,code])=>['uefa.champions','uefa.europa','uefa.europa.conf','caf.champions','caf.confed'].includes(code));
+ const membership=new Map(),matches=[];
+ for(const [league] of domestic){
+ for(const season of seasons){
+ const source=await env.LIVE_CACHE.get('history:'+league+':'+season,'json');
+ for(const m of source?.matches||[]){
+ if(m.league!==league||m.provenance?.provider!=='ESPN'||!m.provenance.recordId||String(m.season)!==String(season))continue;
+ for(const id of [m.homeProviderTeamId,m.awayProviderTeamId]){
+ if(!id)continue;const key=JSON.stringify([String(season),String(id)]);if(!membership.has(key))membership.set(key,new Set());membership.get(key).add(league);
+ }
+ }
+ }
+ }
+ for(const [league] of continental){
+ const source=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
+ for(const m of source?.matches||[]){
+ if(m.league!==league||m.provenance?.provider!=='ESPN'||!m.provenance.recordId||!m.providerId||!seasons.map(String).includes(String(m.season)))continue;
+ const home=membership.get(JSON.stringify([String(m.season),String(m.homeProviderTeamId)])),away=membership.get(JSON.stringify([String(m.season),String(m.awayProviderTeamId)]));
+ if(home?.size!==1||away?.size!==1)continue;
+ matches.push({id:String(m.providerId),season:String(m.season),homeLeague:[...home][0],awayLeague:[...away][0],homeGoals:m.homeGoals,awayGoals:m.awayGoals,verifiedMembership:true,verifiedResult:true});
+ }
+ }
+ const result=competitionStrength(matches);
+ const receipt={slot,checkedAt:new Date(now).toISOString(),state:result.groups.some(g=>g.rows.some(r=>r.strengthRank!==null))?'experimental':'insufficient evidence',matchedRecords:matches.length,membershipRecords:membership.size};
+ await storage.put('competition-strength-result',{...result,checkedAt:receipt.checkedAt});
+ await storage.put('competition-strength-monitor',receipt);return receipt;
+}
 export async function readCompetitionRanks(storage){
  const rows=await Promise.all(feedLeagues.map(async ([league])=>await storage.get('competition-rank:'+league)||{league,state:'waiting',strengthRank:null}));
- return Response.json({competitions:rows,scope:'Descriptive parity only; no international strength ranking'},{headers:{'Cache-Control':'no-store'}});
+ return Response.json({competitions:rows,strength:await storage.get('competition-strength-result')??null,scope:'Domestic parity and separate experimental cross-league results'},{headers:{'Cache-Control':'no-store'}});
 }
