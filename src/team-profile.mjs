@@ -3,7 +3,7 @@ import {feedLeagues} from './live.mjs';
 export async function teamProfile(request,env){
  const q=new URL(request.url).searchParams,id=q.get('id'),league=q.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
  if(!code||!/^\d{1,12}$/.test(id||''))return Response.json({error:'Invalid team identity'},{status:400});
- const key='team-profile:v10:'+code+':'+id;
+ const key='team-profile:v11:'+code+':'+id;
  const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);
  if(cached)return Response.json(cached);
  const base='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/'+id;
@@ -21,7 +21,7 @@ export async function teamProfile(request,env){
 export async function leagueProfile(request,env){
  const league=new URL(request.url).searchParams.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
  if(!code)return Response.json({error:'Invalid competition'},{status:400});
- const key='league-profile:v8:'+code;
+ const key='league-profile:v9:'+code;
  const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);if(cached)return Response.json(cached);
  try{
  const response=await fetch('https://site.api.espn.com/apis/v2/sports/soccer/'+code+'/standings',{signal:AbortSignal.timeout(6500)});
