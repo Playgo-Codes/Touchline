@@ -61,7 +61,7 @@ async function schedule(request,env){
  const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
  const finished=matches.filter(m=>['finished','live'].includes(m.status)&&m.providerId);
  let reviews=null;
- if(finished.length)try{
+ try{
   const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
   const r=await stub.fetch('https://internal/fixture-reviews');
   if(r.ok)reviews=await r.json();
@@ -73,6 +73,15 @@ async function schedule(request,env){
   if(match.status==='live')return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||r.retroactive?'conflict':r.state,predictedTeam:same&&!r.retroactive?r.team:null,originalProbability:same&&!r.retroactive?r.winProbability:null};
   return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,retroactive:same&&r.retroactive===true,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
  });
+ // Settled ledger history is independent of the rolling fixture window.
+ const existing=new Map(publicMatches.filter(m=>m.providerId).map(m=>[JSON.stringify([m.league,String(m.providerId)]),m]));
+ for(const [id,r] of Object.entries(reviews||{})){
+  if(!['won','lost'].includes(r.state)||!r.team||!Array.isArray(r.score)||r.score.length!==2||!r.score.every(n=>Number.isInteger(n)&&n>=0))continue;
+  const [league,providerId]=JSON.parse(id);
+  const prior=existing.get(id);
+  if(prior)continue;
+  publicMatches.push({league,providerId,home:r.home,away:r.away,kickoff:r.kickoff,status:'finished',score:r.score,analysisPending:true,verification:{passed:false},predictionReview:r.state,predictedTeam:r.team,retroactive:r.retroactive,marketResults:r.markets,ledgerHistory:true});
+ }
  const {games:feedGames,...publicFeed}=feed;
  return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
 }
@@ -120,7 +129,7 @@ export class SyncCoordinator {
    return Response.json(this.ledger.performanceSummary(Date.now()));
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
-   const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE kickoff>=? AND kickoff<=?',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
+   const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
    return Response.json(Object.fromEntries(rows.map(row=>{
     const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,team=p.recommendation?.team||null;
     return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,winProbability:p.recommendation?.winProbability??null,score:r?.score,markets:r?.markets||null,retroactive:p.retroactive===true,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
