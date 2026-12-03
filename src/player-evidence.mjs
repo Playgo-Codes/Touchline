@@ -45,7 +45,7 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  });
  await storage.put('player-observed:'+league+':'+id,{league,teamId:id,season:payload.season??null,scope:'Provider roster totals; competition scope and minutes not established',rows:observed,checkedAt:new Date(now).toISOString(),source:url});
  const observations=parseRosterObservations(payload,league,code,id,url,now);
- const verifiedNames={'eng.1':'English Premier League','eng.fa':'English FA Cup','uefa.champions':'UEFA Champions League'};
+ const verifiedNames={'eng.1':'English Premier League','eng.fa':'English FA Cup','uefa.champions':'UEFA Champions League','esp.1':'Spanish LALIGA','ger.1':'German Bundesliga','ita.1':'Italian Serie A','fra.1':'French Ligue 1','ned.1':'Dutch Eredivisie','por.1':'Portuguese Primeira Liga','eng.2':'English League Championship','sco.1':'Scottish Premiership','bel.1':'Belgian Pro League','tur.1':'Turkish Super Lig','ksa.1':'Saudi Pro League','uefa.europa.conf':'UEFA Conference League'};
  const expected=verifiedNames[code];
  let completedMatches=null;
  if(expected&&Number.isInteger(payload.season?.year)){
@@ -60,7 +60,7 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  }
  }catch{}
  }
- const eligible=expected&&payload.season?.displayName===String(payload.season.year)+'-'+String(payload.season.year+1).slice(-2)+' '+expected&&Number.isInteger(completedMatches)?observations.filter(r=>r.stats.appearances<=completedMatches).map(r=>({...r,position:({G:'GK',F:'FW'})[r.position],scope:'experimental competition roster totals',competitionCode:code})).filter(r=>r.position):[];
+ const eligible=expected&&payload.season?.displayName===String(payload.season.year)+'-'+String(payload.season.year+1).slice(-2)+' '+expected&&Number.isInteger(completedMatches)?observations.filter(r=>r.stats.appearances<=completedMatches).map(r=>({...r,position:({G:'GK',D:'DF',M:'MF',F:'FW'})[r.position],scope:'experimental competition roster totals',competitionCode:code})).filter(r=>r.position):[];
  const appearanceKey='player-appearance-evidence:v1:'+league;
  const oldEvidence=await env.LIVE_CACHE.get(appearanceKey,'json');
  const retainedAppearance=(oldEvidence?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);
