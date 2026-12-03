@@ -19,12 +19,12 @@ export async function publishNews(env,candidates){
  const raw=await env.LIVE_CACHE.get(key,'json');
  const existing=Array.isArray(raw)?raw.filter(validArticle):[];
  const byId=new Map(existing.map(a=>[a.id,a]));
- const urls=new Set(existing.map(a=>a.sourceUrl));
+ const urls=new Set(existing.filter(a=>!a.kind).map(a=>a.sourceUrl));
  let published=0;
  for(const a of Array.isArray(candidates)?candidates:[]){
-  if(!validArticle(a)||a.retracted||byId.has(a.id)||urls.has(a.sourceUrl))continue;
-  const {id,category,title,summary,sourceName,sourceUrl,publishedAt}=a;
-  byId.set(id,{id,category,title,summary,sourceName,sourceUrl,publishedAt});
+  if(!validArticle(a)||a.retracted||byId.has(a.id)||(!a.kind&&urls.has(a.sourceUrl)))continue;
+  const {id,category,title,summary,sourceName,sourceUrl,publishedAt,kind}=a;
+  byId.set(id,{id,category,title,summary,sourceName,sourceUrl,publishedAt,...(kind?{kind}:{})});
   urls.add(sourceUrl);published++;
  }
  const articles=[...byId.values()].sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt));
