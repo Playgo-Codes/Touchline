@@ -247,7 +247,7 @@ function renderRank(){
  const tab=location.hash.split('/')[1]||'teams';
  panel.innerHTML='<div class="news-actions"><a href="#rank">Teams</a><a href="#rank/players">Players</a><a href="#rank/competitions">Competitions</a></div><div id="rankContent" class="report"></div>';
  const host=$('#rankContent');
- if(tab==='competitions'){host.textContent='Verified '+tab+' ranking evidence is not available yet.';return;}
+ if(tab==='competitions'){host.textContent='Loading competition evidence…';fetch('/competition-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{if(token!==rankRequest)return;host.innerHTML='<p class="meta">Observed performance variation, not global strength.</p><div style="overflow-x:auto"><table><thead><tr><th>Competition</th><th>Eligible teams</th><th>Observed teams</th><th>Points efficiency spread</th></tr></thead><tbody>'+p.competitions.map(c=>'<tr><td>'+escapeHTML(c.league)+'</td><td>'+escapeHTML(String(c.eligibleTeams??'—'))+'</td><td>'+escapeHTML(String(c.observedTeams??'—'))+'</td><td>'+(Number.isFinite(c.pointsEfficiencySpread)?(100*c.pointsEfficiencySpread).toFixed(1)+' pp':'Unavailable')+'</td></tr>').join('')+'</tbody></table></div>';}).catch(()=>{host.textContent='Competition evidence unavailable.';});return;}
  const select=document.createElement('select');select.setAttribute('aria-label','Competition');
  const leagues=[...new Set(['Premier League',...data.matches.map(m=>m.league).filter(Boolean),rankLeague])].sort();if(tab==='players')leagues.unshift('All competitions');
  for(const league of leagues){const option=document.createElement('option');option.value=league;option.textContent=league;select.append(option);}
