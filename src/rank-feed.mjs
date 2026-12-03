@@ -12,3 +12,14 @@ export async function readTeamRank(request,env,now=Date.now()){
  return Response.json({league,method:result.method,minMatches:result.minMatches,from:new Date(from).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in trailing 365 days; coverage incomplete',conflicts:result.conflicts,teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
  }catch{return Response.json({error:'Ranking evidence unavailable'},{status:503});}
 }
+
+export async function monitorTeamRank(env,storage,now=Date.now()){
+ const slot=Math.floor(now/300000),prior=await storage.get('rank-monitor');
+ if(prior?.slot===slot)return prior;
+ const index=slot%feedLeagues.length,league=feedLeagues[index][0];
+ const response=await readTeamRank(new Request('https://internal/team-rank?league='+encodeURIComponent(league)),env,now);
+ const result=await response.json();
+ const receipt={slot,league,state:!response.ok?'failed':result.teams.some(t=>t.rank!==null)?'completed':'insufficient evidence',ranked:response.ok?result.teams.filter(t=>t.rank!==null).length:null,checkedAt:new Date(now).toISOString()};
+ if(response.ok)await storage.put('rank-snapshot:'+league,result);
+ await storage.put('rank-monitor',receipt);return receipt;
+}
