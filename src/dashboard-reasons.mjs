@@ -43,10 +43,15 @@ export function rankEvidenceGap(p,{windowLabel='trailing 365 days',monitorLabel=
 
 export function topWinPicks(matches,now=Date.now()){
  const candidates=[];
+ // Tanzania observes UTC+3 year-round.
+ const localDay=t=>Math.floor((t+3*3600000)/86400000);
  for(const match of matches){
   const kickoff=Date.parse(match.kickoff);
-  if(match.status!=='upcoming'||match.stale||match.fixtureCorroboration?.state==='conflict'||!(kickoff>now&&kickoff<=now+14*86400000))continue;
-  const current=match.verification?.passed===true&&!match.analysisPending&&!match.predictionReason;
+  if(localDay(kickoff)!==localDay(now)||match.fixtureCorroboration?.state==='conflict'||match.predictionReview==='conflict')continue;
+  const upcoming=match.status==='upcoming'&&kickoff>now;
+  const underway=['live','finished'].includes(match.status)&&kickoff<=now;
+  if(!upcoming&&!underway)continue;
+  const current=upcoming&&!match.stale&&match.verification?.passed===true&&!match.analysisPending&&!match.predictionReason;
   const probs=current?match.probs:match.recordedWinForecast?.probs;
   if(!Array.isArray(probs)||probs.length!==3||!probs.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||Math.abs(probs.reduce((a,b)=>a+b,0)-1)>1e-6)continue;
   const home=probs[0]>=probs[2];
@@ -57,7 +62,7 @@ export function topWinPicks(matches,now=Date.now()){
   const key=JSON.stringify([match.league,match.home,match.away,match.kickoff]);
   if(seen.has(key))return false;
   seen.add(key);return true;
- }).slice(0,5);
+ }).slice(0,10);
 }
 
 export function fixtureWinLabel(match){

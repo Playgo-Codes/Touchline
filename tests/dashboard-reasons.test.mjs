@@ -71,13 +71,13 @@ test('the dashboard wires the reason builders into the bundle',()=>{
  assert.ok(!/^export .*[^fn{(\s]/m.test(reasons.replace(/^export (function|const)\b/gm,'')),'only export function/const lines may be stripped by the build');
 });
 
-test('top five orders unique upcoming team wins by probability across current and recorded forecasts',async()=>{
+test('daily picks order unique team wins by probability across current and recorded forecasts',async()=>{
  const {topWinPicks}=await import('../src/dashboard-reasons.mjs');
- const now=Date.UTC(2026,11,3),kickoff=new Date(now+86400000).toISOString();
+ const now=Date.UTC(2026,11,3),kickoff=new Date(now+3600000).toISOString();
  const matches=[.6,.8,.5,.9,.7,.55].map((p,i)=>({home:'Home '+i,away:'Away',league:'Test',kickoff,status:'upcoming',verification:{passed:true},probs:[1-p-.05,.05,p]}));
  const original={...matches[0],home:'Original',analysisPending:true,recordedWinForecast:{probs:[.94,.04,.02]}};
  const rows=topWinPicks([...matches,matches[3],original,{...original,home:'Expired',kickoff:new Date(now).toISOString()},{...original,home:'Conflict',fixtureCorroboration:{state:'conflict'}}],now);
- assert.deepEqual(rows.map(x=>x.probability),[.94,.9,.8,.7,.6]);assert.equal(rows[0].recorded,true);assert.equal(rows[1].team,'Away');
+ assert.deepEqual(rows.map(x=>x.probability),[.94,.9,.8,.7,.6,.55,.5]);assert.equal(rows[0].recorded,true);assert.equal(rows[1].team,'Away');
 });
 
 test('fixture cards show the stronger team probability, draw, equal chances and recorded forecasts',async()=>{
@@ -89,4 +89,15 @@ test('fixture cards show the stronger team probability, draw, equal chances and 
  assert.equal(fixtureWinLabel({...m,analysisPending:true,recordedWinForecast:{probs:[.65,.2,.15]}}),'Recorded · Home · 65% win chance');
  assert.equal(fixtureWinLabel({...m,stale:true}),null);
  assert.equal(fixtureWinLabel({...m,probs:[2,-1,0]}),null);
+});
+
+test('daily picks roll over at midnight EAT and retain only original forecasts for played matches',async()=>{
+ const {topWinPicks}=await import('../src/dashboard-reasons.mjs');
+ const now=Date.parse('2026-12-03T22:00:00Z');
+ const m={league:'L',home:'A',away:'B',status:'upcoming',verification:{passed:true},probs:[.6,.25,.15],kickoff:'2026-12-04T20:59:59Z'};
+ const final={...m,status:'finished',kickoff:'2026-12-03T21:00:00Z',recordedWinForecast:{probs:[.9,.06,.04]}};
+ const matches=Array.from({length:12},(_,i)=>({...m,home:String(i)}));
+ const picks=topWinPicks([final,{...final,home:'No record',recordedWinForecast:null},{...final,home:'Yesterday',kickoff:'2026-12-03T20:59:59Z'},{...m,home:'Tomorrow',kickoff:'2026-12-04T21:00:00Z'},...matches],now);
+ assert.equal(picks.length,10);assert.equal(picks[0].team,'A');assert.equal(picks[0].probability,.9);
+ assert.ok(picks.slice(1).every(p=>matches.includes(p.match)));
 });

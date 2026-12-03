@@ -62,6 +62,11 @@ async function buildCrossLeaguePool(env,now=Date.now()){
 }
 function safeEqual(a,b){return _authSafeEqual(a,b)}
 function authorised(request,env){return _authAuthorised(request,env)}
+function recordedForecast(review,now){
+ const at=Date.parse(review.recordedAt);
+ if(review.retroactive||review.forecastStatus==='experimental'||!['pending','won','lost'].includes(review.state)||!(at<Date.parse(review.kickoff)&&at<=now))return {};
+ return {recordedWinForecast:{probs:review.probs,recordedAt:review.recordedAt}};
+}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed,fixtures]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env),fixtureFeed(env).catch(()=>({games:[]}))]);
@@ -79,10 +84,8 @@ async function schedule(request,env){
  const publicMatches=matches.map(({identityDiagnostics,...match})=>{
   const r=reviews?.[JSON.stringify([match.league,String(match.providerId)])];
   const same=r&&r.home===match.home&&r.away===match.away&&r.kickoff===match.kickoff;
-  if(match.status==='upcoming'){
-   const original=same&&r.state==='pending'&&!r.retroactive&&r.forecastStatus!=='experimental'&&Date.parse(r.recordedAt)<Date.parse(match.kickoff)&&Date.parse(r.recordedAt)<=now;
-   return original?{...match,recordedWinForecast:{probs:r.probs,recordedAt:r.recordedAt}}:match;
-  }
+  if(same)Object.assign(match,recordedForecast(r,now));
+  if(match.status==='upcoming')return match;
   if(!['finished','live'].includes(match.status))return match;
   if(match.status==='live')return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||r.retroactive?'conflict':r.state,predictedTeam:same&&!r.retroactive?r.team:null,originalProbability:same&&!r.retroactive?r.winProbability:null};
   return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,retroactive:same&&r.retroactive===true,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
@@ -94,7 +97,7 @@ async function schedule(request,env){
   const [league,providerId]=JSON.parse(id);
   const prior=existing.get(id);
   if(prior)continue;
-  publicMatches.push({league,providerId,home:r.home,away:r.away,kickoff:r.kickoff,status:'finished',score:r.score,analysisPending:true,verification:{passed:false},predictionReview:r.state,predictedTeam:r.team,retroactive:r.retroactive,marketResults:r.markets,ledgerHistory:true});
+  publicMatches.push({league,providerId,home:r.home,away:r.away,kickoff:r.kickoff,status:'finished',score:r.score,analysisPending:true,verification:{passed:false},predictionReview:r.state,predictedTeam:r.team,retroactive:r.retroactive,marketResults:r.markets,ledgerHistory:true,...recordedForecast(r,now)});
  }
  const {games:feedGames,...publicFeed}=feed;
  return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
@@ -530,7 +533,13 @@ export default {
     if(state==='denied')return new Response('Unauthorized',{status:401,headers:{'WWW-Authenticate':'Bearer realm="touchline-sync"','Cache-Control':'no-store'}});
     const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
-   if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),topFive:topWinPicks(data.matches).map(({match,team,probability,recorded})=>({league:match.league,providerId:match.providerId,home:match.home,away:match.away,kickoff:match.kickoff,team,probability,recorded})),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/top-predictions'){
+    const response=await schedule(new Request(new URL('/schedule',request.url)),env);
+    if(!response.ok)return response;
+    const data=await response.json(),now=Date.now();
+    const topTen=topWinPicks(data.matches,now).map(({match,team,probability,recorded})=>({league:match.league,providerId:match.providerId,home:match.home,away:match.away,kickoff:match.kickoff,status:match.status,team,probability,recorded}));
+    return Response.json({matches:rankPredictions(data.matches),topTen,topFive:topTen.slice(0,5),timezone:'Africa/Dar_es_Salaam',generatedAt:new Date(now).toISOString()},{headers:{'Cache-Control':'no-store'}});
+   }
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
    const data={matches:[],feed:{state:'waiting',online:false},analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
