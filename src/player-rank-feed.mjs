@@ -1,3 +1,4 @@
+import {rankAppearances} from './appearance-rank.mjs';
 import {collectPlayerEvidence} from './player-evidence.mjs';
 import {saveRankHistory} from './rank-history.mjs';
 import {feedLeagues} from './live.mjs';
@@ -10,7 +11,10 @@ export async function readPlayerRank(request,env){
  const sources=await Promise.all(leagues.map(async name=>({name,evidence:await env.LIVE_CACHE.get('player-rank-evidence:v1:'+name,'json')})));
  const rows=sources.flatMap(({name,evidence})=>(Array.isArray(evidence?.rows)?evidence.rows:[]).filter(r=>r.league===name&&r.provenance?.provider==='ESPN'));
  const result=league==='All competitions'?rankGlobalPlayers(rows):rankPlayers(rows);
- return Response.json({league,...result,coveredCompetitions:sources.filter(s=>s.evidence?.rows?.length).length,requestedCompetitions:leagues.length,state:result.groups.length?'experimental':'insufficient evidence',scope:'Position and season specific; provider coverage not established'},{headers:{'Cache-Control':'public, max-age=300'}});
+ const appearanceSources=await Promise.all(leagues.map(async name=>({name,evidence:await env.LIVE_CACHE.get('player-appearance-evidence:v1:'+name,'json')})));
+ const appearanceRows=appearanceSources.flatMap(({name,evidence})=>(evidence?.rows||[]).filter(r=>r.league===name&&r.provenance?.provider==='ESPN'&&r.scope==='experimental competition roster totals'&&Date.parse(r.provenance.retrievedAt)>Date.now()-7*86400000));
+ const appearanceRanking=rankAppearances(appearanceRows);
+ return Response.json({league,...result,appearanceRanking:{...appearanceRanking,coveredCompetitions:new Set(appearanceRows.map(r=>r.league)).size},coveredCompetitions:sources.filter(s=>s.evidence?.rows?.length).length,requestedCompetitions:leagues.length,state:result.groups.length?'experimental':'insufficient evidence',scope:'Position and season specific; provider coverage not established'},{headers:{'Cache-Control':'public, max-age=300'}});
  }catch{return Response.json({error:'Player evidence unavailable'},{status:503});}
 }
 export async function monitorPlayerRank(env,storage,now=Date.now()){
