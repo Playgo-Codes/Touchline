@@ -27,4 +27,18 @@ jobs:
               except Exception as e:
                   print(url,type(e).__name__,str(e))
                   continue
+          codes=['eng.1','eng.fa','uefa.champions','uefa.europa']
+          for code in codes:
+              url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/360/roster'
+              try:
+                  with urllib.request.urlopen(url,timeout=20) as r: p=json.load(r)
+                  rows=[]
+                  for g in p.get('athletes',[]):
+                      for a in g.get('items',[g]):
+                          stats={s['name']:s.get('value') for c in (a.get('statistics') or {}).get('splits',{}).get('categories',[]) for s in c.get('stats',[]) if 'name' in s}
+                          if stats.get('appearances',0)>0:
+                              rows.append({'id':a.get('id'),'apps':stats.get('appearances'),'goals':stats.get('totalGoals'),'assists':stats.get('goalAssists'),'saves':stats.get('saves')})
+                  print('COMPETITION_COMPARISON '+json.dumps({'code':code,'season':p.get('season'),'team':(p.get('team') or {}).get('id'),'rows':rows}))
+              except Exception as e:
+                  print('COMPETITION_ERROR',code,str(e))
           PY
