@@ -16,3 +16,19 @@ export async function teamProfile(request,env){
  if(roster)await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:3600}).catch(()=>{});
  return Response.json(result);
 }
+
+export async function leagueProfile(request,env){
+ const league=new URL(request.url).searchParams.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
+ if(!code)return Response.json({error:'Invalid competition'},{status:400});
+ const key='league-profile:v1:'+code;
+ const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);if(cached)return Response.json(cached);
+ try{
+ const response=await fetch('https://site.api.espn.com/apis/v2/sports/soccer/'+code+'/standings',{signal:AbortSignal.timeout(6500)});
+ if(!response.ok)throw Error('Standings unavailable');
+ const payload=await response.json();
+ const groups=(Array.isArray(payload.children)?payload.children:[payload]).map(g=>({name:g.name||league,teams:(g.standings?.entries||[]).filter(e=>e.team?.id).map(e=>({id:String(e.team.id),name:e.team.displayName||e.team.name,stats:Object.fromEntries((e.stats||[]).filter(s=>typeof s.name==='string'&&Number.isFinite(s.value)).map(s=>[s.name,s.value]))}))})).filter(g=>g.teams.length);
+ if(!groups.length)throw Error('No standings returned');
+ const result={league,groups,source:'ESPN',retrievedAt:new Date().toISOString()};
+ await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:900}).catch(()=>{});return Response.json(result);
+ }catch{return Response.json({error:'Provider standings unavailable'},{status:503});}
+}
