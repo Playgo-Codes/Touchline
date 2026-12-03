@@ -19,7 +19,13 @@ export function parseRosterEvidence(payload,league,code,teamId,url,now=Date.now(
 export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  const code=feedLeagues.find(([name])=>name===league)?.[1];if(!code)return;
  const snapshot=await storage.get('rank-snapshot:'+league);
- const ids=[...new Set((snapshot?.teams||[]).map(t=>String(t.id)).filter(id=>/^\d{1,12}$/.test(id)))];
+ let ids=[...new Set((snapshot?.teams||[]).map(t=>String(t.id)).filter(id=>/^\d{1,12}$/.test(id)))];
+ if(!ids.length){
+ const response=await fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams?limit=100',{signal:AbortSignal.timeout(5000)});
+ if(!response.ok)return {state:'team discovery unavailable',rows:0};
+ const payload=await response.json();
+ ids=[...new Set((payload.sports||[]).flatMap(s=>(s.leagues||[]).flatMap(l=>(l.teams||[]).map(t=>String(t.team?.id)))).filter(id=>/^\d{1,12}$/.test(id)))];
+ }
  if(!ids.length)return {state:'insufficient teams',rows:0};
  const cursorKey='player-collector-cursor:'+league,cursor=(await storage.get(cursorKey)||0)%ids.length,id=ids[cursor];
  const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/'+id+'/roster';
@@ -41,7 +47,7 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  const observations=parseRosterObservations(payload,league,code,id,url,now);
  const verifiedNames={'eng.1':'English Premier League','eng.fa':'English FA Cup','uefa.champions':'UEFA Champions League'};
  const expected=verifiedNames[code];
- const team=snapshot.teams.find(t=>String(t.id)===id);
+ const team=(snapshot?.teams||[]).find(t=>String(t.id)===id);
  const eligible=expected&&payload.season?.displayName===String(payload.season.year)+'-'+String(payload.season.year+1).slice(-2)+' '+expected&&Number.isInteger(team?.played)?observations.filter(r=>r.stats.appearances<=team.played).map(r=>({...r,position:({G:'GK',F:'FW'})[r.position],scope:'experimental competition roster totals',competitionCode:code})).filter(r=>r.position):[];
  const appearanceKey='player-appearance-evidence:v1:'+league;
  const oldEvidence=await env.LIVE_CACHE.get(appearanceKey,'json');
