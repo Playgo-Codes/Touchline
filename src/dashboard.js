@@ -214,7 +214,35 @@ function renderNews(route){
  for(const a of visibleArticles){const article=document.createElement('article');article.className='report news-story';const heading=document.createElement('h3');heading.textContent=a.title;const summary=document.createElement('p');summary.textContent=a.summary;const meta=document.createElement('p');meta.className='meta';meta.textContent='News credit: '+a.sourceName+' · '+new Date(a.publishedAt).toLocaleString('en-GB',{timeZone:'Africa/Dar_es_Salaam'})+' EAT';const link=document.createElement('a');try{const url=new URL(a.sourceUrl);if(url.protocol==='https:'){link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Read original source';}}catch{}const detail=document.createElement('a');detail.href='#news/'+(rumors?'rumors/':'')+encodeURIComponent(a.id);detail.textContent=selectedId?'Article permalink':'Open article';const share=document.createElement('button');share.type='button';share.textContent='Share';share.addEventListener('click',async()=>{const url=new URL(detail.href,location.href).href;try{if(navigator.share)await navigator.share({title:a.title,url});else{await navigator.clipboard.writeText(url);share.textContent='Copied';}}catch{share.textContent='Share unavailable';}});const actions=document.createElement('div');actions.className='news-actions';actions.append(detail,link,share);const engagement=document.createElement('div');engagement.className='news-actions';const counts=document.createElement('span');counts.className='meta';counts.textContent='Loading engagement…';const account=document.createElement('button');account.type='button';account.textContent='Sign in to participate';account.addEventListener('click',async()=>{account.disabled=true;try{const response=await fetch('/news-account-config',{signal:AbortSignal.timeout(5000)});if(!response.ok)throw Error();const config=await response.json();counts.textContent=config.enabled?'Account sign-in interface is not yet available.':'Accounts are not enabled yet.';}catch{counts.textContent='Account service unavailable.';}finally{account.disabled=false;}});engagement.append(counts,account);engagementBatch.then(result=>{const p=result.articles.find(row=>row.id===a.id);if(!Number.isSafeInteger(p.likes)||!Number.isSafeInteger(p.comments))throw Error();counts.textContent=p.likes+' likes · '+p.comments+' comments';}).catch(()=>{counts.textContent='Engagement unavailable';});if(rumors){const warning=document.createElement('p');warning.className='meta';warning.textContent='Unconfirmed report';article.append(warning);}article.append(heading,summary,meta,actions,engagement);feed.append(article);}
 
 }
+let rankLeague='Premier League';
+let rankRequest=0;
+function renderRank(){
+ const token=++rankRequest;
+ for(const id of ['siteHero','feature','fixturesPanel','agentsPanel','teamProfile','overviewPerformance','newsPanel']){const el=document.getElementById(id);if(el)el.hidden=true;}
+ $('#title').textContent='Touchline Rank';
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#rank'));
+ let panel=$('#rankPanel');if(!panel){panel=document.createElement('section');panel.id='rankPanel';$('main').append(panel);}
+ panel.hidden=false;
+ const tab=location.hash.split('/')[1]||'teams';
+ panel.innerHTML='<div class="news-actions"><a href="#rank">Teams</a><a href="#rank/players">Players</a><a href="#rank/competitions">Competitions</a></div><div id="rankContent" class="report"></div>';
+ const host=$('#rankContent');
+ if(tab!=='teams'){host.textContent='Verified '+tab+' ranking evidence is not available yet.';return;}
+ const select=document.createElement('select');select.setAttribute('aria-label','Competition');
+ const leagues=[...new Set(['Premier League',...data.matches.map(m=>m.league).filter(Boolean),rankLeague])].sort();
+ for(const league of leagues){const option=document.createElement('option');option.value=league;option.textContent=league;select.append(option);}
+ select.value=rankLeague;select.onchange=()=>{rankLeague=select.value;renderRank();};
+ const note=document.createElement('p');note.className='meta';note.textContent='Loading verified ranking evidence…';
+ const table=document.createElement('div');table.style.overflowX='auto';host.append(select,note,table);
+ fetch('/team-rank?league='+encodeURIComponent(rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(p=>{
+ if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
+ note.textContent='Trailing 365 days · Minimum '+p.minMatches+' matches · Available records only; coverage incomplete.';
+ if(!p.teams?.length){table.textContent='No eligible historical evidence available.';return;}
+ table.innerHTML='<table><thead><tr>'+['Rank','Team','MP','W','D','L','GF','GA','Win %','Points %'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+p.teams.map(t=>'<tr><td>'+ (t.rank===null?'Not ranked':'#'+Number(t.rank))+'</td><td><a href="#team/'+encodeURIComponent(t.id)+'/'+encodeURIComponent(t.name)+'">'+escapeHTML(t.name)+'</a></td>'+[t.played,t.wins,t.draws,t.losses,t.gf,t.ga,(100*t.winRate).toFixed(1)+'%',(100*t.pointsEfficiency).toFixed(1)+'%'].map(x=>'<td>'+escapeHTML(String(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ }).catch(()=>{if(token===rankRequest)note.textContent='Ranking evidence temporarily unavailable.';});
+}
 function render(){
+ const rank=$('#rankPanel');if(rank)rank.hidden=true;
+ if(['#rank','#rank/teams','#rank/players','#rank/competitions'].includes(location.hash)){renderRank();return;}
  const news=$('#newsPanel');if(news)news.hidden=true;
  if(/^#news(?:\/(?:rumors(?:\/[a-zA-Z0-9_-]+)?|[a-zA-Z0-9_-]+))?$/.test(location.hash)){renderNews(location.hash.slice(1));return;}
 
