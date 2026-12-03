@@ -30,8 +30,22 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  const groups=athletes.flatMap(a=>Array.isArray(a.statistics)?a.statistics:[]);
  const schema={athletes:athletes.length,statGroups:groups.length,groupKeys:[...new Set(groups.flatMap(g=>Object.keys(g||{})))].slice(0,40),metricNames:[...new Set(groups.flatMap(g=>(Array.isArray(g.stats)?g.stats:[]).map(x=>x.name).filter(n=>typeof n==='string')))].slice(0,80)};
  const rows=parseRosterEvidence(payload,league,code,id,url,now);
+ const observations=parseRosterObservations(payload,league,code,id,url,now);
+ await env.LIVE_CACHE.put('player-roster-observations:v1:'+league+':'+id,JSON.stringify({rows:observations}),{expirationTtl:604800});
  const key='player-rank-evidence:v1:'+league,previous=await env.LIVE_CACHE.get(key,'json');
  if(rows.length){const retained=(previous?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);await env.LIVE_CACHE.put(key,JSON.stringify({rows:[...retained,...rows],checkedAt:new Date(now).toISOString()}),{expirationTtl:604800});}
  await storage.put(cursorKey,(cursor+1)%ids.length);
- return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema};
+ return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema,observedPlayers:observations.length};
+}
+
+export function parseRosterObservations(payload,league,code,teamId,url,now=Date.now()){
+ const season=payload?.season?.year;
+ if(!Number.isInteger(season)||String(payload?.team?.id)!==String(teamId))return [];
+ return (Array.isArray(payload.athletes)?payload.athletes.flatMap(x=>Array.isArray(x.items)?x.items:[x]):[]).flatMap(a=>{
+ const split=a.statistics?.splits;
+ if(split?.type!=='total'||!a.id||!(a.displayName||a.fullName))return [];
+ const stats=Object.fromEntries((split.categories||[]).flatMap(c=>c.stats||[]).filter(x=>typeof x.name==='string'&&Number.isFinite(x.value)&&x.value>=0).map(x=>[x.name,x.value]));
+ if(!Number.isInteger(stats.appearances)||stats.appearances<=0)return [];
+ return [{id:String(a.id),name:a.displayName||a.fullName,position:a.position?.abbreviation??null,league,season:String(season),teamId,stats,scope:'Roster total; competition scope not independently confirmed',provenance:{provider:'ESPN',url,recordId:[code,season,teamId,a.id].join(':'),retrievedAt:new Date(now).toISOString()}}];
+ });
 }
