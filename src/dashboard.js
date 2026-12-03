@@ -35,7 +35,14 @@ const scoreChanges=new Set();
 function acceptSchedule(next){scoreChanges.clear();const old=new Map(data.matches.map(m=>[keyOf(m),m]));for(const m of next.matches){const prior=old.get(keyOf(m));if(prior?.score&&m.score&&prior.score.join(':')!==m.score.join(':'))scoreChanges.add(keyOf(m));}data=next;remember();}
 function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.confidence}}
 function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))baseline.set(keyOf(m),snap(m))}
-function valid(next){return Array.isArray(next.matches)&&next.matches.every(m=>m.analysisPending===true||typeof m.ai==='boolean'&&Array.isArray(m.goals)&&Array.isArray(m.probs)&&Array.isArray(m.outcomes)&&m.outcomes.length>=13)&&next.evaluation}
+function valid(next){
+ if(!next||!Array.isArray(next.matches)||!next.evaluation)return false;
+ next.matches=next.matches.filter(m=>m&&typeof m.home==='string'&&typeof m.away==='string'&&Number.isFinite(Date.parse(m.kickoff))).map(m=>{
+ const forecast=typeof m.ai==='boolean'&&Array.isArray(m.goals)&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.probs.some(p=>p>0)&&Array.isArray(m.outcomes)&&m.outcomes.length>=13;
+ return forecast?m:{...m,analysisPending:true,verification:{passed:false}};
+ });
+ return true;
+}
 function crest(name){
  const slug=name.toLowerCase().replaceAll(' ','-');
  const image=Object.hasOwn(crestImages,slug)?crestImages[slug]:'';
