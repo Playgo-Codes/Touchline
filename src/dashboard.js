@@ -83,7 +83,7 @@ function cardClasses(m){const k=matchStatus(m),cls=['card'];if(scoreChanges.has(
 function evidenceGrade(m){const g=m.confidenceGrade?.grade;return g==='stronger-evidence'?'<span class="evidence-grade grade-strong">stronger evidence</span>':g==='moderate-evidence'?'<span class="evidence-grade grade-moderate">moderate evidence</span>':g==='limited-evidence'?'<span class="evidence-grade grade-limited">limited evidence</span>':''}
 function card(m,_i){const stagger=Math.min(Number.isInteger(_i)?_i:0,12);const style='--i:'+stagger;const cls=cardClasses(m);if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming'){return '<article class="'+cls+'" style="'+style+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0])+teamBlock(m.away,m.score?.[1])+'</div><p>'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></p>'+(m.score?'':matchStatus(m)==='upcoming'?'<p>'+escapeHTML(m.predictionReason||'Awaiting background analysis')+'</p>':'<p>Result not verified</p>')+fixtureEvidenceHTML(m)+predictionResultHTML(m)+marketResultsHTML(m)+'</article>'}return '<article class="'+cls+'" style="'+style+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span>'+evidenceGrade(m)+'<strong title="Model-estimated win probability, not observed accuracy">'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+fixtureEvidenceHTML(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
-let historyLimit=24,historySignature='';
+let historyPage=1,historySignature='';const historyPageSize=20;
 function inPerformancePeriod(m){
  if(status!=='finished')return true;
  const period=$('#performancePeriod')?.value||'allTime',day=dateKey(m.kickoff),today=dateKey(Date.now());
@@ -104,10 +104,17 @@ function fixtureList(page){
  const candidates=visible();
  const ranked=candidates.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,$('#performancePeriod')?.value]);
- if(signature!==historySignature){historySignature=signature;historyLimit=24;}
+ if(signature!==historySignature){historySignature=signature;historyPage=1;}
  const all=page==='overview'&&status==='upcoming'?ranked.slice(0,15):candidates;
- const list=status==='finished'?all.slice(0,historyLimit):all;
- const more=status==='finished'?'<p class="match-note">Showing '+list.length+' of '+all.length+' finished matches '+(list.length<all.length?'<button type="button" data-history-more>Load more</button>':'')+'</p>':'';
+ const pages=Math.max(1,Math.ceil(all.length/historyPageSize));
+ historyPage=Math.min(historyPage,pages);
+ const offset=(historyPage-1)*historyPageSize;
+ const list=status==='finished'?all.slice(offset,offset+historyPageSize):all;
+ const pageButton=(n,label,disabled=false)=>'<button type="button" data-history-page="'+n+'" '+(disabled?'disabled ':'')+(n===historyPage&&label===String(n)?'aria-current="page" style="background:#174c39;color:white" ':'')+'>'+label+'</button>';
+ const firstPage=Math.max(1,Math.min(historyPage-2,pages-4)),lastPage=Math.min(pages,firstPage+4);
+ const numbers=Array.from({length:lastPage-firstPage+1},(_,i)=>firstPage+i).map(n=>pageButton(n,String(n))).join(' ');
+ const more=status==='finished'?'<div class="match-note" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span>Showing '+(all.length?offset+1:0)+'–'+(offset+list.length)+' of '+all.length+' finished matches · Page '+historyPage+' of '+pages+'</span><nav aria-label="Finished match pages" style="display:flex;flex-wrap:wrap;gap:6px">'+pageButton(1,'First',historyPage===1)+pageButton(historyPage-1,'Previous',historyPage===1)+numbers+pageButton(historyPage+1,'Next',historyPage===pages)+pageButton(pages,'Last',historyPage===pages)+'</nav></div>':'';
+
 
  if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.')+'</p>';
  if(page==='overview')return predictionSummary(all)+list.map(card).join('')+more;
@@ -293,7 +300,7 @@ function agentDetail(i){
  if(!$('#matchDetail').open)$('#matchDetail').showModal();
 }
 document.addEventListener('click',e=>{
- if(e.target.closest('[data-history-more]')){historyLimit+=24;render();return;}
+ const pageControl=e.target.closest('[data-history-page]');if(pageControl&&!pageControl.disabled){historyPage=Math.max(1,Number(pageControl.dataset.historyPage)||1);render();document.getElementById('cards')?.scrollIntoView({block:'start'});return;}
  const metric=e.target.closest('[data-history-filter]');if(metric){team='';query='';league='';date='';shortcut='all';status='finished';predictionFilter=metric.dataset.historyFilter;$('#search').value='';render();$('#cards').scrollIntoView({block:'start'});return;}
  if(e.target.closest('.close'))return $('#matchDetail').close();
  const an=e.target.closest('[data-analyse]');
