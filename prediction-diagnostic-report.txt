@@ -1,0 +1,269 @@
+
+======================================================================
+TOUCHLINE PREDICTION PIPELINE DIAGNOSTIC
+======================================================================
+Date: 2026-12-03T14:41:51.351Z
+
+
+======================================================================
+1. FORECAST POLICY — which competitions get forecasts?
+======================================================================
+Verified competitions (get verified forecasts):
+  ✓ Premier League
+  ✓ La Liga
+  ✓ Bundesliga
+  ✓ Serie A
+  ✓ Ligue 1
+  ✓ Eredivisie
+  ✓ Primeira Liga
+  ✓ Turkish Super Lig
+  ✓ EFL Championship
+  ✓ Scottish Premiership
+  ✓ Belgian Pro League
+  ✓ Greek Super League
+  ✓ Saudi Pro League
+  ✓ UEFA Champions League
+  ✓ FA Cup
+
+Experimental competitions (forecasts recorded but not verified):
+  ⚠ UEFA Europa League
+  ⚠ UEFA Conference League
+  ⚠ CAF Champions League
+  ⚠ CAF Confederation Cup
+  ⚠ Africa Cup of Nations
+  ⚠ EFL Cup
+  ⚠ Copa del Rey
+  ⚠ Coppa Italia
+  ⚠ DFB Pokal
+  ⚠ Coupe de France
+  ⚠ KNVB Beker
+  ⚠ Taca de Portugal
+  ⚠ Turkiye Kupasi
+  ⚠ Scottish Cup
+  ⚠ Belgian Cup
+  ⚠ Kings Cup
+  ⚠ UEFA Nations League
+  ⚠ UEFA European Championship
+  ⚠ FIFA World Cup
+  ⚠ FIFA U-17 World Cup
+  ⚠ FIFA U-20 World Cup
+  ⚠ Copa Libertadores
+  ⚠ Copa Sudamericana
+  ⚠ AFC Asian Cup
+  ⚠ Swiss Super League
+  ⚠ Austrian Bundesliga
+  ⚠ Polish Ekstraklasa
+  ⚠ Danish Superliga
+  ⚠ Norwegian Eliteserien
+  ⚠ Swedish Allsvenskan
+  ⚠ Czech First League
+  ⚠ Croatian HNL
+  ⚠ Ukrainian Premier League
+  ⚠ Russian Premier League
+  ⚠ MLS
+  ⚠ Liga MX
+  ⚠ Argentine Liga Profesional
+  ⚠ Brasileirao
+  ⚠ J1 League
+  ⚠ K League 1
+  ⚠ A-League
+  ⚠ Egyptian Premier League
+  ⚠ South African PSL
+
+Unsupported competitions (NO forecasts at all):
+
+Total feed leagues: 58
+Verified: 15
+Experimental: 43
+Unsupported: 0
+
+POOL_COMPETITIONS: Saudi Pro League, UEFA Champions League, UEFA Europa League, UEFA Conference League, FA Cup, CAF Champions League, CAF Confederation Cup, Africa Cup of Nations, EFL Cup, Copa del Rey, Coppa Italia, DFB Pokal, Coupe de France, KNVB Beker, Taca de Portugal, Turkiye Kupasi, Scottish Cup, Belgian Cup, Kings Cup, UEFA Nations League, UEFA European Championship, FIFA World Cup, FIFA U-17 World Cup, FIFA U-20 World Cup, Copa Libertadores, Copa Sudamericana, AFC Asian Cup, Swiss Super League, Austrian Bundesliga, Polish Ekstraklasa, Danish Superliga, Norwegian Eliteserien, Swedish Allsvenskan, Czech First League, Croatian HNL, Ukrainian Premier League, Russian Premier League, MLS, Liga MX, Argentine Liga Profesional, Brasileirao, J1 League, K League 1, A-League, Egyptian Premier League, South African PSL
+historicalLeagues: Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Eredivisie, Primeira Liga, Turkish Super Lig, EFL Championship, Scottish Premiership, Belgian Pro League, Greek Super League
+
+======================================================================
+2. ATTACH FORECAST — requirements for domestic leagues
+======================================================================
+Domestic leagues that can get verified forecasts via attachForecast:
+  ✓ Premier League (football-data.co.uk code: E0)
+  ✓ La Liga (football-data.co.uk code: SP1)
+  ✓ Bundesliga (football-data.co.uk code: D1)
+  ✓ Serie A (football-data.co.uk code: I1)
+  ✓ Ligue 1 (football-data.co.uk code: F1)
+  ✓ Eredivisie (football-data.co.uk code: N1)
+  ✓ Primeira Liga (football-data.co.uk code: P1)
+  ✓ Turkish Super Lig (football-data.co.uk code: T1)
+  ✓ EFL Championship (football-data.co.uk code: E1)
+  ✓ Scottish Premiership (football-data.co.uk code: SC0)
+  ✓ Belgian Pro League (football-data.co.uk code: B1)
+  ✓ Greek Super League (football-data.co.uk code: G1)
+
+attachForecast requires:
+  1. match.status === "upcoming"
+  2. match.stale is falsy
+  3. Date.parse(match.kickoff) > now
+  4. match.league is in historicalLeagues OR is "Saudi Pro League"
+  5. history cache exists for the league (history:<league>:<year>)
+  6. history.retrievedAt is within 24 hours of now
+  7. estimateGoals() returns a valid estimate (needs >= 4 venue samples)
+  8. Team identity must resolve (provider team ID → historical team name)
+
+POTENTIAL BLOCKERS:
+  - History cache may be stale (>24h old) → "Historical cache expired"
+  - History cache may not exist → "Historical cache unavailable"
+  - Team identity may not resolve → "Team identity unresolved"
+  - Insufficient venue samples (<4) → "Insufficient venue history"
+  - Insufficient league history (<40 matches) → "Insufficient league history"
+
+======================================================================
+3. POOL FORECAST — requirements for cup/continental competitions
+======================================================================
+Pool competitions (Saudi, UEFA cups, CAF, AFCON, FA Cup):
+  • Saudi Pro League
+  • UEFA Champions League
+  • UEFA Europa League
+  • UEFA Conference League
+  • FA Cup
+  • CAF Champions League
+  • CAF Confederation Cup
+  • Africa Cup of Nations
+  • EFL Cup
+  • Copa del Rey
+  • Coppa Italia
+  • DFB Pokal
+  • Coupe de France
+  • KNVB Beker
+  • Taca de Portugal
+  • Turkiye Kupasi
+  • Scottish Cup
+  • Belgian Cup
+  • Kings Cup
+  • UEFA Nations League
+  • UEFA European Championship
+  • FIFA World Cup
+  • FIFA U-17 World Cup
+  • FIFA U-20 World Cup
+  • Copa Libertadores
+  • Copa Sudamericana
+  • AFC Asian Cup
+  • Swiss Super League
+  • Austrian Bundesliga
+  • Polish Ekstraklasa
+  • Danish Superliga
+  • Norwegian Eliteserien
+  • Swedish Allsvenskan
+  • Czech First League
+  • Croatian HNL
+  • Ukrainian Premier League
+  • Russian Premier League
+  • MLS
+  • Liga MX
+  • Argentine Liga Profesional
+  • Brasileirao
+  • J1 League
+  • K League 1
+  • A-League
+  • Egyptian Premier League
+  • South African PSL
+
+poolForecast requires:
+  1. StrengthBook must have enough pooled historical matches
+  2. ensembleForecast() must return a valid forecast
+  3. Both teams must have enough pooled strength data
+
+If poolForecast fails, falls back to:
+  - Saudi: cafProbabilities shadow (analysisPending=true)
+  - CAF: cafProbabilities shadow (analysisPending=true)
+  - UEFA cups: cupShadow (analysisPending=true)
+  - FA Cup: cupShadow (analysisPending=true)
+
+POTENTIAL BLOCKER: If expanded-history:<league> KV cache is empty or
+stale, the StrengthBook has no data and poolForecast returns null.
+
+======================================================================
+4. LEDGER SNAPSHOT — why predictions might not be recorded
+======================================================================
+snapshot() requires ALL of these to be true:
+  1. m.verification.passed === true OR m.forecastStatus === "experimental"
+  2. m.stale is falsy
+  3. m.status === "upcoming"
+  4. m.providerId matches /^\d{1,20}$/
+  5. Date.parse(m.kickoff) > now (future kickoff)
+  6. m.probs is an array of 3 finite numbers in [0,1] summing to 1
+
+TEST: Can a verified forecast pass snapshot?
+  Result: PASS — snapshot created
+  ID: ["Premier League","123"]
+
+TEST: Can an experimental forecast pass snapshot?
+  Result: PASS — snapshot created
+
+TEST: Does a forecast WITHOUT verification.passed and WITHOUT forecastStatus pass?
+  Result: FAIL (expected — not recordable)
+
+ROOT CAUSE ANALYSIS:
+  If forecasts have verification.passed=false AND forecastStatus is null
+  or undefined, they will NOT be recorded. This happens when:
+  - forecastStatus(league) returns "unsupported" (league not in any list)
+  - The match has analysisPending=true (forecast never computed)
+  - The match has predictionReason set (forecast failed)
+
+======================================================================
+5. ENRICH FORECASTS — routing logic
+======================================================================
+enrichForecasts(matches, env, now) processes each upcoming match:
+  1. If forecastStatus(league) === "unsupported" → return match as-is (NO forecast)
+  2. If league is in POOL_COMPETITIONS → try poolForecast()
+     - If poolForecast succeeds → return pooled forecast
+     - If poolForecast fails → return shadow (analysisPending=true)
+  3. Otherwise (domestic leagues) → attachForecast()
+     - If history cache unavailable/expired → analysisPending=true
+     - If estimateGoals fails → analysisPending=true
+     - If succeeds → return full forecast with verification
+
+CRITICAL: Leagues NOT in historicalLeagues AND NOT in POOL_COMPETITIONS
+AND NOT in experimentalCompetitions get forecastStatus="unsupported"
+and are returned as-is with NO forecast at all.
+
+These unsupported leagues will show "Analysis pending" on cards because
+they have no model field, no probs, no recommendation — just raw match data.
+
+======================================================================
+6. ROOT CAUSE SUMMARY
+======================================================================
+
+Predictions are NOT being placed because:
+
+A. For NEW domestic leagues added in the coverage expansion (Greek, Swiss,
+   Austrian, Polish, Danish, Norwegian, Swedish, Czech, Croatian, Ukrainian,
+   Russian, MLS, Liga MX, Argentine, Brasileirao, J1, K League, A-League,
+   Egyptian, South African PSL):
+   - Only Greek Super League is in historicalLeagues (football-data.co.uk).
+   - The rest are NOT in historicalLeagues → forecastStatus="unsupported".
+   - They get NO forecast at all — returned as-is with no prediction.
+
+B. For CUP competitions (Copa del Rey, Coppa Italia, DFB Pokal, etc.):
+   - They are NOT in POOL_COMPETITIONS.
+   - They are NOT in verifiedCompetitions or experimentalCompetitions.
+   - forecastStatus returns "unsupported" → NO forecast.
+
+C. For UEFA Europa League, Conference League, CAF competitions:
+   - They ARE experimental → poolForecast is attempted.
+   - If the expanded-history KV cache is empty or stale, poolForecast fails.
+   - Falls back to shadow (analysisPending=true, verification.passed=false).
+   - Shadow forecasts ARE recorded (forecastStatus="experimental") but show
+     as "Analysis pending" in the UI because verification.passed=false.
+
+D. For domestic leagues WITH history (Premier League, La Liga, etc.):
+   - If the football-data.co.uk history cache is >24h old → "expired".
+   - If the team identity cannot resolve → "Team identity unresolved".
+   - If there are <4 venue samples → "Insufficient venue history".
+   - These all produce analysisPending=true with no verified forecast.
+
+FIX OPTIONS:
+  1. Add new domestic leagues to historicalLeagues (if football-data.co.uk
+     has CSV files for them).
+  2. Add new cups to POOL_COMPETITIONS and experimentalCompetitions so they
+     get pool forecasts (even if experimental).
+  3. Ensure the history cache is refreshed regularly (cron job).
+  4. For leagues without football-data.co.uk data, add them to
+     POOL_COMPETITIONS so they get pooled cross-competition forecasts.

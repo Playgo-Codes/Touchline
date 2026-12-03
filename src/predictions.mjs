@@ -133,7 +133,8 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  const archives=new Map(await Promise.all(leagues.map(async l=>[l,await env.LIVE_CACHE.get('history:'+l+':'+(year-1),'json').catch(()=>null)])));
  const cafLeagues=['CAF Champions League','CAF Confederation Cup','Africa Cup of Nations'];
  if(matches.some(m=>m.status==='upcoming'&&m.league==='Saudi Pro League'))histories.set('Saudi Pro League',await env.LIVE_CACHE.get('expanded-history:Saudi Pro League','json').catch(()=>null));
- for(const league of [...cafLeagues,...cupCompetitions])if(matches.some(m=>m.status==='upcoming'&&m.league===league))histories.set(league,await env.LIVE_CACHE.get('expanded-history:'+league,'json').catch(()=>null));
+ // Fetch expanded-history for ALL pool competitions (cups, CAF, international, new leagues)
+ for(const league of POOL_COMPETITIONS)if(matches.some(m=>m.status==='upcoming'&&m.league===league))histories.set(league,await env.LIVE_CACHE.get('expanded-history:'+league,'json').catch(()=>null));
  const allHistory=[...histories.values()].filter(h=>h&&Array.isArray(h.matches)).flatMap(h=>h.matches);
  // Pooled freshness: the oldest source retrieval timestamp (most conservative).
  const poolHistoryDate=[...histories.values()].filter(h=>h&&Number.isFinite(Date.parse(h.retrievedAt))).map(h=>h.retrievedAt).sort()[0]||null;

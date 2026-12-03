@@ -18,7 +18,23 @@
 import {MODEL_RELIABILITY} from './recommendation-engine.mjs';
 import {historicalLeagues} from './historical.mjs';
 
-export const POOL_COMPETITIONS=Object.freeze(['Saudi Pro League','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations']);
+export const POOL_COMPETITIONS=Object.freeze([
+ // Original pool competitions
+ 'Saudi Pro League','UEFA Champions League','UEFA Europa League','UEFA Conference League',
+ 'FA Cup','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations',
+ // Domestic cups — pooled cross-competition forecasts (experimental)
+ 'EFL Cup','Copa del Rey','Coppa Italia','DFB Pokal','Coupe de France','KNVB Beker',
+ 'Taca de Portugal','Turkiye Kupasi','Scottish Cup','Belgian Cup','Kings Cup',
+ // International tournaments — pooled (experimental)
+ 'UEFA Nations League','UEFA European Championship','FIFA World Cup','FIFA U-17 World Cup',
+ 'FIFA U-20 World Cup','Copa Libertadores','Copa Sudamericana','AFC Asian Cup',
+ // Domestic leagues without football-data.co.uk CSV — pooled (experimental)
+ 'Swiss Super League','Austrian Bundesliga','Polish Ekstraklasa','Danish Superliga',
+ 'Norwegian Eliteserien','Swedish Allsvenskan','Czech First League','Croatian HNL',
+ 'Ukrainian Premier League','Russian Premier League','MLS','Liga MX',
+ 'Argentine Liga Profesional','Brasileirao','J1 League','K League 1','A-League',
+ 'Egyptian Premier League','South African PSL'
+]);
 
 export const forecastPolicy=Object.freeze({
  version:'policy-v3',
@@ -37,7 +53,19 @@ export const forecastPolicy=Object.freeze({
  // forecasts are recorded but never verified or recommended until they beat
  // the majority baseline out of sample.
  verifiedCompetitions:Object.freeze([...Object.keys(historicalLeagues),'Saudi Pro League','UEFA Champions League','FA Cup']),
- experimentalCompetitions:Object.freeze(['UEFA Europa League','UEFA Conference League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations']),
+ experimentalCompetitions:Object.freeze([
+  'UEFA Europa League','UEFA Conference League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations',
+  // New cups and leagues — experimental pool forecasts
+  'EFL Cup','Copa del Rey','Coppa Italia','DFB Pokal','Coupe de France','KNVB Beker',
+  'Taca de Portugal','Turkiye Kupasi','Scottish Cup','Belgian Cup','Kings Cup',
+  'UEFA Nations League','UEFA European Championship','FIFA World Cup','FIFA U-17 World Cup',
+  'FIFA U-20 World Cup','Copa Libertadores','Copa Sudamericana','AFC Asian Cup',
+  'Swiss Super League','Austrian Bundesliga','Polish Ekstraklasa','Danish Superliga',
+  'Norwegian Eliteserien','Swedish Allsvenskan','Czech First League','Croatian HNL',
+  'Ukrainian Premier League','Russian Premier League','MLS','Liga MX',
+  'Argentine Liga Profesional','Brasileirao','J1 League','K League 1','A-League',
+  'Egyptian Premier League','South African PSL'
+ ]),
  recommendationEligible:MODEL_RELIABILITY.validated,
  rollback:'Redeploy the previous validated Worker version; venue-poisson-v1 remains a recorded shadow component for paired comparison',
  promotionEvidence:{
