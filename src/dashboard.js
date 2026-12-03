@@ -199,6 +199,13 @@ function renderLeagueProfile(name){
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
  panel.innerHTML='<p><a href="#fixtures">← Fixtures</a></p><h2>Competition overview</h2><p class="match-note">Available Touchline fixture coverage; not official season standings.</p><div class="performance-metrics">'+[['Teams',clubs.size],['Finished',matches.filter(m=>matchStatus(m)==='finished').length],['Upcoming',matches.filter(m=>matchStatus(m)==='upcoming').length]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><h2>League standings</h2>'+leagueStandings(name)+'<h2>Competition top scorers</h2>'+competitionScorersHTML(leagueCache.get(name)?.scoring)+'<h2>Season-by-season champions</h2>'+honoursHTML(leagueCache.get(name)?.champions)+'<h2>Historical results</h2>'+profileHistoryHTML(name,null)+'<h2>Participating teams</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px">'+[...clubs].sort(([a],[b])=>a.localeCompare(b)).map(([n,m])=>'<div class="report">'+crest(n,m)+teamProfileLink(n,m)+'</div>').join('')+'</div><h2>Recent results</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+matches.filter(m=>matchStatus(m)==='finished').sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div>';
 }
+const playerRankCache=new Map();
+function playerRankSection(league,id){
+ const c=playerRankCache.get(league);
+ if(!c||c.expires<Date.now()){playerRankCache.set(league,{loading:true,expires:Date.now()+30000});fetch('/player-rank?league='+encodeURIComponent(league),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>playerRankCache.set(league,{groups:p.groups,expires:Date.now()+300000})).catch(()=>playerRankCache.set(league,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash.startsWith('#player/'))render()});return '<p class="meta">Loading Touchline Rank…</p>';}
+ const rows=(c.groups||[]).flat().filter(p=>String(p.id)===String(id));
+ return '<p class="meta"><a href="#rank/players">Touchline Rank</a> · '+(c.loading?'Loading':c.error?'Unavailable':rows.length?rows.map(p=>escapeHTML(p.season+' '+p.position+' #'+p.rank+' (experimental)')).join(' · '):'Not ranked')+'</p>';
+}
 function renderPlayerProfile(league,id,playerId){
  $('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
@@ -207,7 +214,7 @@ function renderPlayerProfile(league,id,playerId){
  if(!p){panel.innerHTML=teamProviderSection(id,league);return;}
  if(!player){panel.textContent='Player information unavailable from current squad.';return;}
  const esc=v=>escapeHTML(String(v??'Unavailable'));
- panel.innerHTML='<p><a href="#team/'+id+'/'+encodeURIComponent(p.name)+'">← '+esc(p.name)+'</a></p><div class="hero"><h2>'+esc(player.name)+'</h2><p>'+esc(p.name)+' · '+esc(player.position)+'</p></div><div class="performance-metrics">'+[['Shirt number',player.number],['Age',player.age],['Position',player.position]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><h2>Player performance</h2>'+(Object.keys(player.statistics||{}).length?'<dl class="outcomes">'+Object.entries(player.statistics).map(([k,n])=>'<div><dt>'+esc(k.replace(/([a-z])([A-Z])/g,'$1 $2'))+'</dt><dd>'+esc(n)+'</dd></div>').join('')+'</dl><p class="meta">Provider roster statistics; season and competition scope may vary.</p>':'<p class="match-note">Individual performance statistics unavailable from provider.</p>')+'<h2>Career history</h2>'+playerCareerHTML(player.career)+'<h2>Career achievements</h2><p class="match-note">Verified individual awards unavailable from current provider.</p>'+'<p class="meta">Source: ESPN squad · '+esc(p.retrievedAt)+'</p>';
+ panel.innerHTML='<p><a href="#team/'+id+'/'+encodeURIComponent(p.name)+'">← '+esc(p.name)+'</a></p><div class="hero"><h2>'+esc(player.name)+'</h2><p>'+esc(p.name)+' · '+esc(player.position)+'</p>'+playerRankSection(league,playerId)+'</div><div class="performance-metrics">'+[['Shirt number',player.number],['Age',player.age],['Position',player.position]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><h2>Player performance</h2>'+(Object.keys(player.statistics||{}).length?'<dl class="outcomes">'+Object.entries(player.statistics).map(([k,n])=>'<div><dt>'+esc(k.replace(/([a-z])([A-Z])/g,'$1 $2'))+'</dt><dd>'+esc(n)+'</dd></div>').join('')+'</dl><p class="meta">Provider roster statistics; season and competition scope may vary.</p>':'<p class="match-note">Individual performance statistics unavailable from provider.</p>')+'<h2>Career history</h2>'+playerCareerHTML(player.career)+'<h2>Career achievements</h2><p class="match-note">Verified individual awards unavailable from current provider.</p>'+'<p class="meta">Source: ESPN squad · '+esc(p.retrievedAt)+'</p>';
 }
 const newsCache=new Map();
 function renderNews(route){
@@ -240,15 +247,21 @@ function renderRank(){
  const tab=location.hash.split('/')[1]||'teams';
  panel.innerHTML='<div class="news-actions"><a href="#rank">Teams</a><a href="#rank/players">Players</a><a href="#rank/competitions">Competitions</a></div><div id="rankContent" class="report"></div>';
  const host=$('#rankContent');
- if(tab!=='teams'){host.textContent='Verified '+tab+' ranking evidence is not available yet.';return;}
+ if(tab==='competitions'){host.textContent='Verified '+tab+' ranking evidence is not available yet.';return;}
  const select=document.createElement('select');select.setAttribute('aria-label','Competition');
  const leagues=[...new Set(['Premier League',...data.matches.map(m=>m.league).filter(Boolean),rankLeague])].sort();
  for(const league of leagues){const option=document.createElement('option');option.value=league;option.textContent=league;select.append(option);}
  select.value=rankLeague;select.onchange=()=>{rankLeague=select.value;renderRank();};
  const note=document.createElement('p');note.className='meta';note.textContent='Loading verified ranking evidence…';
  const table=document.createElement('div');table.style.overflowX='auto';host.append(select,note,table);
- fetch('/team-rank?league='+encodeURIComponent(rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(p=>{
+ fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(p=>{
  if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
+ if(tab==='players'){
+ note.textContent='Experimental position-specific scores · Minimum '+p.minMinutes+' minutes · Comparable seasons only.';
+ const groups=p.groups||[];if(!groups.length){table.textContent='No eligible player evidence available.';return;}
+ const position=document.createElement('select');position.setAttribute('aria-label','Player position');for(const code of ['All','GK','DF','MF','FW']){const option=document.createElement('option');option.value=code;option.textContent=code;position.append(option);}host.insertBefore(position,note);
+ const draw=()=>{table.innerHTML=groups.filter(g=>position.value==='All'||g[0]?.position===position.value).map(g=>'<h3>'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3><table><thead><tr><th>Rank</th><th>Player</th><th>Minutes</th><th>Score</th></tr></thead><tbody>'+g.map(t=>'<tr><td>#'+Number(t.rank)+'</td><td>'+escapeHTML(t.name)+'</td><td>'+Number(t.minutes)+'</td><td>'+Number(t.score).toFixed(2)+'</td></tr>').join('')+'</tbody></table>').join('');};position.onchange=draw;draw();return;
+ }
  note.textContent='Trailing 365 days · Minimum '+p.minMatches+' matches · Available records only; coverage incomplete.';
  if(!p.teams?.length){table.textContent='No eligible historical evidence available.';return;}
  table.innerHTML='<table><thead><tr>'+['Rank','Team','MP','W','D','L','GF','GA','Win %','Points %'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+p.teams.map(t=>'<tr><td>'+ (t.rank===null?'Not ranked':'#'+Number(t.rank))+'</td><td><a href="#team/'+encodeURIComponent(t.id)+'/'+encodeURIComponent(t.name)+'">'+escapeHTML(t.name)+'</a></td>'+[t.played,t.wins,t.draws,t.losses,t.gf,t.ga,(100*t.winRate).toFixed(1)+'%',(100*t.pointsEfficiency).toFixed(1)+'%'].map(x=>'<td>'+escapeHTML(String(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
