@@ -63,14 +63,24 @@ test('attachForecast falls back to the champion when ensemble evidence is thin',
  else{assert.ok(['ensemble-v2','venue-poisson-v1'].includes(f.model));assert.ok(Math.abs(f.probs.reduce((a,b)=>a+b,0)-1)<1e-9);}
 });
 
-test('pool competitions receive experimental forecasts with recommendations blocked by the reliability gate',()=>{
- const status=forecastStatus('UEFA Champions League');
- assert.equal(status,'experimental');
- assert.equal(recommendationsEligible('UEFA Champions League'),false);
+test('pool competition policy follows validated evidence: UCL and FA Cup verified, EL/UECL/CAF experimental',()=>{
+ // UEFA Champions League and FA Cup beat the majority baseline out of sample
+ // (cross-competition-backtest-report.json) and are policy-verified with
+ // recommendations eligible; Europa League, Conference League and CAF remain
+ // experimental with recommendations blocked.
+ assert.equal(forecastStatus('UEFA Champions League'),'verified');
+ assert.equal(forecastStatus('FA Cup'),'verified');
+ assert.equal(forecastStatus('UEFA Europa League'),'experimental');
+ assert.equal(forecastStatus('UEFA Conference League'),'experimental');
+ assert.equal(forecastStatus('CAF Champions League'),'experimental');
+ assert.equal(recommendationsEligible('UEFA Champions League'),true);
+ assert.equal(recommendationsEligible('FA Cup'),true);
+ assert.equal(recommendationsEligible('UEFA Europa League'),false);
  assert.equal(recommendationsEligible('CAF Champions League'),false);
- assert.equal(MODEL_RELIABILITY.validated.includes('UEFA Champions League'),false);
+ assert.equal(MODEL_RELIABILITY.validated.includes('UEFA Champions League'),true);
  assert.equal(MODEL_RELIABILITY.validated.includes('Saudi Pro League'),true);
- assert.deepEqual(forecastPolicy.experimentalCompetitions.includes('FA Cup'),true);
+ assert.deepEqual(forecastPolicy.experimentalCompetitions.includes('UEFA Europa League'),true);
+ assert.deepEqual(forecastPolicy.experimentalCompetitions.includes('FA Cup'),false);
 });
 
 test('the ledger records and settles ensemble forecasts with recommendation metadata',()=>{

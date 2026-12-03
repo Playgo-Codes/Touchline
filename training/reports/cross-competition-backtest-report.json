@@ -5,80 +5,40 @@
   "dataSources": [
     "football-data.co.uk (domestic pool)",
     "openfootball/champions-league (UEFA)",
-    "ESPN site API (Saudi, CAF)"
+    "ESPN site API (Saudi, CAF, FA Cup)"
   ],
   "domesticPoolMatches": 18785,
   "uefaParsed": 1491,
-  "uefaResolved": 512,
-  "uefaUnresolvedFixtures": 979,
-  "uefaUnresolvedTeamNames": [
-    "FC Barcelona",
-    "Viktoria Plzeň",
-    "Eintracht Frankfurt",
-    "Sporting CP",
-    "Olympique Marseille",
-    "Tottenham Hotspur",
-    "Dinamo Zagreb",
-    "Chelsea FC",
-    "RB Salzburg",
-    "AC Milan",
-    "RB Leipzig",
-    "Shakhtar Donetsk",
-    "Celtic FC",
-    "Borussia Dortmund",
-    "FC København",
-    "Maccabi Haifa",
-    "SSC Napoli",
-    "BSC Young Boys",
-    "Club Atlético de Madrid",
-    "Manchester City FC",
-    "FK Crvena Zvezda",
-    "Royal Antwerp FC",
-    "FK Shakhtar Donetsk",
-    "FC Porto",
-    "Galatasaray SK",
-    "Real Sociedad de Fútbol",
-    "FC Internazionale Milano",
-    "Sport Lisboa e Benfica",
-    "FC Red Bull Salzburg",
-    "FC Bayern München",
-    "Feyenoord Rotterdam",
-    "Paris Saint-Germain FC",
-    "GNK Dinamo Zagreb",
-    "AC Sparta Praha",
-    "ŠK Slovan Bratislava",
-    "Stade Brestois 29",
-    "SK Sturm Graz",
-    "VfB Stuttgart",
-    "Atalanta BC",
-    "Club Brugge KV"
-  ],
+  "uefaResolved": 1491,
+  "uefaUnresolvedFixtures": 0,
+  "uefaUnresolvedTeamNames": [],
   "saudiFinished": 575,
-  "cafFinished": 218,
-  "competitionForecasts": 1034,
+  "cafFinished": 281,
+  "faCupFinished": 217,
+  "competitionForecasts": 1800,
   "overall": {
-    "n": 1034,
-    "accuracy": 0.4952,
-    "logLoss": 1.0097,
-    "brier": 0.3764,
-    "majorityAccuracy": 0.4662,
-    "recommendedSettled": 30,
-    "recommendedWon": 27,
-    "recommendedLost": 3,
-    "recommendedAccuracy": 0.9,
-    "recommendedCoverage": 0.029,
+    "n": 1800,
+    "accuracy": 0.5183,
+    "logLoss": 1.0024,
+    "brier": 0.3786,
+    "majorityAccuracy": 0.4778,
+    "recommendedSettled": 58,
+    "recommendedWon": 49,
+    "recommendedLost": 9,
+    "recommendedAccuracy": 0.8448,
+    "recommendedCoverage": 0.0322,
     "confidence95": [
-      0.8073,
-      0.9145
+      0.7169,
+      0.9299
     ]
   },
   "byCompetition": {
     "CAF Champions League": {
-      "n": 23,
+      "n": 46,
       "accuracy": 0.3913,
-      "logLoss": 1.086,
-      "brier": 0.3529,
-      "majorityAccuracy": 0.6087,
+      "logLoss": 1.0347,
+      "brier": 0.3545,
+      "majorityAccuracy": 0.5217,
       "recommendedSettled": 0,
       "recommendedWon": 0,
       "recommendedLost": 0,
@@ -86,10 +46,39 @@
       "recommendedCoverage": 0,
       "confidence95": null
     },
+    "CAF Confederation Cup": {
+      "n": 26,
+      "accuracy": 0.4231,
+      "logLoss": 1.0223,
+      "brier": 0.3535,
+      "majorityAccuracy": 0.5769,
+      "recommendedSettled": 0,
+      "recommendedWon": 0,
+      "recommendedLost": 0,
+      "recommendedAccuracy": null,
+      "recommendedCoverage": 0,
+      "confidence95": null
+    },
+    "FA Cup": {
+      "n": 70,
+      "accuracy": 0.6429,
+      "logLoss": 0.9711,
+      "brier": 0.3986,
+      "majorityAccuracy": 0.4857,
+      "recommendedSettled": 5,
+      "recommendedWon": 4,
+      "recommendedLost": 1,
+      "recommendedAccuracy": 0.8,
+      "recommendedCoverage": 0.0714,
+      "confidence95": [
+        0.2,
+        1
+      ]
+    },
     "Saudi Pro League": {
       "n": 499,
-      "accuracy": 0.5491,
-      "logLoss": 0.9616,
+      "accuracy": 0.5591,
+      "logLoss": 0.9609,
       "brier": 0.3875,
       "majorityAccuracy": 0.4369,
       "recommendedSettled": 30,
@@ -98,29 +87,32 @@
       "recommendedAccuracy": 0.9,
       "recommendedCoverage": 0.0601,
       "confidence95": [
-        0.8073,
-        0.9145
+        0.7082,
+        1
       ]
     },
     "UEFA Champions League": {
-      "n": 356,
-      "accuracy": 0.5028,
-      "logLoss": 1.0242,
-      "brier": 0.3675,
-      "majorityAccuracy": 0.5056,
-      "recommendedSettled": 0,
-      "recommendedWon": 0,
-      "recommendedLost": 0,
-      "recommendedAccuracy": null,
-      "recommendedCoverage": 0,
-      "confidence95": null
+      "n": 582,
+      "accuracy": 0.5498,
+      "logLoss": 0.9838,
+      "brier": 0.3839,
+      "majorityAccuracy": 0.4948,
+      "recommendedSettled": 23,
+      "recommendedWon": 18,
+      "recommendedLost": 5,
+      "recommendedAccuracy": 0.7826,
+      "recommendedCoverage": 0.0395,
+      "confidence95": [
+        0.5408,
+        0.9435
+      ]
     },
     "UEFA Conference League": {
-      "n": 33,
-      "accuracy": 0.1515,
-      "logLoss": 1.2182,
-      "brier": 0.352,
-      "majorityAccuracy": 0.3636,
+      "n": 233,
+      "accuracy": 0.3948,
+      "logLoss": 1.0746,
+      "brier": 0.3604,
+      "majorityAccuracy": 0.4678,
       "recommendedSettled": 0,
       "recommendedWon": 0,
       "recommendedLost": 0,
@@ -129,11 +121,11 @@
       "confidence95": null
     },
     "UEFA Europa League": {
-      "n": 123,
-      "accuracy": 0.3659,
-      "logLoss": 1.0924,
-      "brier": 0.368,
-      "majorityAccuracy": 0.4715,
+      "n": 344,
+      "accuracy": 0.4884,
+      "logLoss": 1.0457,
+      "brier": 0.3699,
+      "majorityAccuracy": 0.5,
       "recommendedSettled": 0,
       "recommendedWon": 0,
       "recommendedLost": 0,
@@ -143,19 +135,20 @@
     }
   },
   "recommendedAllCompetitions": {
-    "settled": 30,
-    "won": 27,
-    "accuracy": 0.9,
+    "settled": 58,
+    "won": 49,
+    "accuracy": 0.8448,
     "confidence95": [
-      0.8073,
-      0.9145
+      0.7169,
+      0.9299
     ]
   },
   "notes": [
-    "Unresolved OpenFootball identities are skipped and reported, never fabricated.",
+    "Unresolved OpenFootball identities are skipped and reported, never fabricated; with the shared identity bridge (src/cup-identity.mjs) all 1,491 UEFA fixtures resolve and clubs outside the domestic pool keep their own canonical key (rated from competition evidence alone).",
     "Saudi and CAF evidence comes from the same ESPN provider production uses.",
+    "FA Cup 1X2 integrity: penalty shootouts count as draws (tied regulation score); extra-time-decided matches are excluded because the recorded score is not the regulation result.",
     "CAF teams are rated only from CAF competition results (no African domestic leagues in the pool).",
     "Recommendation thresholds for these competitions are stricter (0.70) than domestic leagues (0.68)."
   ],
-  "generatedAt": "2026-12-02T21:19:27.857Z"
+  "generatedAt": "2026-12-03T05:07:41.929Z"
 }

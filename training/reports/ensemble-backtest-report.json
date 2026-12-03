@@ -1,6 +1,6 @@
 {
   "model": "ensemble-v2 + recommendation-v2",
-  "method": "Walk-forward chronological; strictly prior evidence only; temperature and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)",
+  "method": "Walk-forward chronological; strictly prior evidence only; temperature, draw recalibration and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)",
   "dataSources": [
     "football-data.co.uk"
   ],
@@ -38,6 +38,88 @@
     }
   },
   "globalTemperature": 0.95,
+  "drawRecalibration": {
+    "method": "Bounded multiplicative draw-probability inflation scaled by |p(home)-p(away)| closeness; fitted on the tuning window only",
+    "fittedFactor": 1,
+    "tuningLogLoss": 0.9903,
+    "ablationOnTestHoldout": {
+      "n": 3605,
+      "accuracy": 0.5001,
+      "logLoss": 1.0077,
+      "brier": 0.3971,
+      "ece": 0.0225,
+      "homeAccuracy": 0.7553,
+      "drawAccuracy": 0.0074,
+      "awayAccuracy": 0.5624,
+      "drawRatePredicted": 0.2571,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.1921,
+      "drawLogLoss": 0.5715,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 762,
+          "predicted": 0.3769,
+          "observed": 0.395
+        },
+        {
+          "lower": 0.4,
+          "count": 1348,
+          "predicted": 0.4455,
+          "observed": 0.4347
+        },
+        {
+          "lower": 0.5,
+          "count": 805,
+          "predicted": 0.5473,
+          "observed": 0.5155
+        },
+        {
+          "lower": 0.6,
+          "count": 408,
+          "predicted": 0.645,
+          "observed": 0.6691
+        },
+        {
+          "lower": 0.7,
+          "count": 230,
+          "predicted": 0.7416,
+          "observed": 0.8087
+        },
+        {
+          "lower": 0.8,
+          "count": 50,
+          "predicted": 0.834,
+          "observed": 0.8
+        },
+        {
+          "lower": 0.9,
+          "count": 2,
+          "predicted": 0.9048,
+          "observed": 1
+        }
+      ]
+    },
+    "shipped": false
+  },
   "temperatures": {
     "Premier League": 1.05,
     "La Liga": 0.95,
@@ -77,6 +159,10 @@
       "homeAccuracy": 0.7973,
       "drawAccuracy": 0.0011,
       "awayAccuracy": 0.5009,
+      "drawRatePredicted": 0.235,
+      "drawRateObserved": 0.261,
+      "drawBrier": 0.1922,
+      "drawLogLoss": 0.5723,
       "reliability": [
         {
           "lower": 0,
@@ -143,12 +229,16 @@
     "eloComponent": {
       "n": 3605,
       "accuracy": 0.4594,
-      "logLoss": 1.0284,
+      "logLoss": 1.0283,
       "brier": 0.3847,
       "ece": 0.0527,
       "homeAccuracy": 0.6043,
       "drawAccuracy": 0.3796,
       "awayAccuracy": 0.3252,
+      "drawRatePredicted": 0.3641,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.2023,
+      "drawLogLoss": 0.5951,
       "reliability": [
         {
           "lower": 0,
@@ -170,20 +260,20 @@
         },
         {
           "lower": 0.3,
-          "count": 1099,
+          "count": 1100,
           "predicted": 0.383,
-          "observed": 0.3185
+          "observed": 0.3182
         },
         {
           "lower": 0.4,
-          "count": 1545,
+          "count": 1544,
           "predicted": 0.4341,
-          "observed": 0.4175
+          "observed": 0.4177
         },
         {
           "lower": 0.5,
           "count": 573,
-          "predicted": 0.5441,
+          "predicted": 0.544,
           "observed": 0.6265
         },
         {
@@ -221,6 +311,10 @@
       "homeAccuracy": 0.8535,
       "drawAccuracy": 0,
       "awayAccuracy": 0.4277,
+      "drawRatePredicted": 0.2485,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.1931,
+      "drawLogLoss": 0.5745,
       "reliability": [
         {
           "lower": 0,
@@ -293,6 +387,10 @@
       "homeAccuracy": 0.7553,
       "drawAccuracy": 0.0074,
       "awayAccuracy": 0.5624,
+      "drawRatePredicted": 0.2571,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.1921,
+      "drawLogLoss": 0.5715,
       "reliability": [
         {
           "lower": 0,
@@ -365,6 +463,86 @@
       "homeAccuracy": 0.7553,
       "drawAccuracy": 0.0074,
       "awayAccuracy": 0.5624,
+      "drawRatePredicted": 0.2571,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.1921,
+      "drawLogLoss": 0.5715,
+      "reliability": [
+        {
+          "lower": 0,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.1,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.2,
+          "count": 0,
+          "predicted": null,
+          "observed": null
+        },
+        {
+          "lower": 0.3,
+          "count": 762,
+          "predicted": 0.3769,
+          "observed": 0.395
+        },
+        {
+          "lower": 0.4,
+          "count": 1348,
+          "predicted": 0.4455,
+          "observed": 0.4347
+        },
+        {
+          "lower": 0.5,
+          "count": 805,
+          "predicted": 0.5473,
+          "observed": 0.5155
+        },
+        {
+          "lower": 0.6,
+          "count": 408,
+          "predicted": 0.645,
+          "observed": 0.6691
+        },
+        {
+          "lower": 0.7,
+          "count": 230,
+          "predicted": 0.7416,
+          "observed": 0.8087
+        },
+        {
+          "lower": 0.8,
+          "count": 50,
+          "predicted": 0.834,
+          "observed": 0.8
+        },
+        {
+          "lower": 0.9,
+          "count": 2,
+          "predicted": 0.9048,
+          "observed": 1
+        }
+      ]
+    },
+    "ensembleProductionWeightsWithoutDrawRecalibration": {
+      "n": 3605,
+      "accuracy": 0.5001,
+      "logLoss": 1.0077,
+      "brier": 0.3971,
+      "ece": 0.0225,
+      "homeAccuracy": 0.7553,
+      "drawAccuracy": 0.0074,
+      "awayAccuracy": 0.5624,
+      "drawRatePredicted": 0.2571,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.1921,
+      "drawLogLoss": 0.5715,
       "reliability": [
         {
           "lower": 0,
@@ -431,12 +609,16 @@
     "ensembleTunedWeights": {
       "n": 3605,
       "accuracy": 0.4965,
-      "logLoss": 1.0066,
+      "logLoss": 1.0065,
       "brier": 0.3967,
       "ece": 0.0206,
       "homeAccuracy": 0.7515,
       "drawAccuracy": 0.0085,
       "awayAccuracy": 0.5553,
+      "drawRatePredicted": 0.2653,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.192,
+      "drawLogLoss": 0.5712,
       "reliability": [
         {
           "lower": 0,
@@ -458,27 +640,27 @@
         },
         {
           "lower": 0.3,
-          "count": 843,
-          "predicted": 0.3755,
-          "observed": 0.382
+          "count": 842,
+          "predicted": 0.3754,
+          "observed": 0.3824
         },
         {
           "lower": 0.4,
           "count": 1298,
-          "predicted": 0.4461,
+          "predicted": 0.446,
           "observed": 0.433
         },
         {
           "lower": 0.5,
-          "count": 779,
+          "count": 781,
           "predicted": 0.5478,
-          "observed": 0.5199
+          "observed": 0.5198
         },
         {
           "lower": 0.6,
-          "count": 405,
-          "predicted": 0.6461,
-          "observed": 0.6691
+          "count": 404,
+          "predicted": 0.6462,
+          "observed": 0.6683
         },
         {
           "lower": 0.7,
@@ -509,6 +691,10 @@
       "homeAccuracy": 0.7553,
       "drawAccuracy": 0.0074,
       "awayAccuracy": 0.5624,
+      "drawRatePredicted": 0.254,
+      "drawRateObserved": 0.2616,
+      "drawBrier": 0.1923,
+      "drawLogLoss": 0.5722,
       "reliability": [
         {
           "lower": 0,
@@ -579,8 +765,8 @@
       "accuracy": 0.7052,
       "coverage": 0.223,
       "confidence95": [
-        0.6881,
-        0.7202
+        0.6725,
+        0.736
       ],
       "rule": "Champion 1X2 with team probability >= 0.62 and above draw (threshold-matched comparison)"
     }
@@ -588,86 +774,86 @@
   "thresholdSweep": [
     {
       "threshold": 0.5,
-      "eligible": 359,
-      "won": 275,
-      "lost": 84,
-      "accuracy": 0.766,
-      "coverage": 0.0996,
+      "eligible": 368,
+      "won": 283,
+      "lost": 85,
+      "accuracy": 0.769,
+      "coverage": 0.1021,
       "confidence95": [
-        0.741,
-        0.7855
+        0.7224,
+        0.81
       ]
     },
     {
       "threshold": 0.55,
-      "eligible": 359,
-      "won": 275,
-      "lost": 84,
-      "accuracy": 0.766,
-      "coverage": 0.0996,
+      "eligible": 368,
+      "won": 283,
+      "lost": 85,
+      "accuracy": 0.769,
+      "coverage": 0.1021,
       "confidence95": [
-        0.741,
-        0.7855
+        0.7224,
+        0.81
       ]
     },
     {
       "threshold": 0.6,
-      "eligible": 359,
-      "won": 275,
-      "lost": 84,
-      "accuracy": 0.766,
-      "coverage": 0.0996,
+      "eligible": 368,
+      "won": 283,
+      "lost": 85,
+      "accuracy": 0.769,
+      "coverage": 0.1021,
       "confidence95": [
-        0.741,
-        0.7855
+        0.7224,
+        0.81
       ]
     },
     {
       "threshold": 0.65,
-      "eligible": 359,
-      "won": 275,
-      "lost": 84,
-      "accuracy": 0.766,
-      "coverage": 0.0996,
+      "eligible": 368,
+      "won": 283,
+      "lost": 85,
+      "accuracy": 0.769,
+      "coverage": 0.1021,
       "confidence95": [
-        0.741,
-        0.7855
+        0.7224,
+        0.81
       ]
     },
     {
       "threshold": 0.7,
-      "eligible": 289,
-      "won": 223,
+      "eligible": 295,
+      "won": 229,
       "lost": 66,
-      "accuracy": 0.7716,
-      "coverage": 0.0802,
+      "accuracy": 0.7763,
+      "coverage": 0.0818,
       "confidence95": [
-        0.7436,
-        0.7928
+        0.7241,
+        0.8213
       ]
     },
     {
       "threshold": 0.75,
-      "eligible": 160,
-      "won": 124,
+      "eligible": 163,
+      "won": 127,
       "lost": 36,
-      "accuracy": 0.775,
-      "coverage": 0.0444,
+      "accuracy": 0.7791,
+      "coverage": 0.0452,
       "confidence95": [
-        0.736,
-        0.8015
+        0.7065,
+        0.8389
       ]
     },
     {
       "threshold": 0.8,
-      "eligible": 70,
-      "won": 53,
+      "eligible": 72,
+      "won": 55,
       "lost": 17,
-      "accuracy": 0.7571,
-      "coverage": 0.0194,
+      "accuracy": 0.7639,
+      "coverage": 0.02,
       "confidence95": [
-        0.6933,
-        0.7939
+        0.645,
+        0.8561
       ]
     },
     {
@@ -678,8 +864,8 @@
       "accuracy": 0.7647,
       "coverage": 0.0047,
       "confidence95": [
-        0.6166,
-        0.8083
+        0.4716,
+        0.9602
       ]
     },
     {
@@ -690,42 +876,42 @@
       "accuracy": 1,
       "coverage": 0.0003,
       "confidence95": [
-        0.3424,
-        0.6712
+        0,
+        1
       ]
     }
   ],
   "recommendedPicks": {
-    "settled": 359,
-    "won": 275,
-    "lost": 84,
-    "accuracy": 0.766,
-    "coverage": 0.0996,
+    "settled": 368,
+    "won": 283,
+    "lost": 85,
+    "accuracy": 0.769,
+    "coverage": 0.1021,
     "confidence95": [
-      0.741,
-      0.7855
+      0.7224,
+      0.81
     ],
     "meets500Settled": false,
-    "progressTo75": 1.0214,
+    "progressTo75": 1.0254,
     "bands": {
       "very-high": {
-        "settled": 160,
-        "won": 124,
+        "settled": 163,
+        "won": 127,
         "lost": 36,
-        "accuracy": 0.775,
+        "accuracy": 0.7791,
         "confidence95": [
-          0.736,
-          0.8015
+          0.7065,
+          0.8389
         ]
       },
       "high": {
-        "settled": 199,
-        "won": 151,
-        "lost": 48,
-        "accuracy": 0.7588,
+        "settled": 205,
+        "won": 156,
+        "lost": 49,
+        "accuracy": 0.761,
         "confidence95": [
-          0.7238,
-          0.7841
+          0.6961,
+          0.8163
         ]
       },
       "moderate": {
@@ -752,8 +938,8 @@
         "accuracy": 0.8421,
         "coverage": 0.0671,
         "confidence95": [
-          0.7084,
-          0.8671
+          0.5706,
+          0.9985
         ]
       },
       "Bundesliga": {
@@ -764,68 +950,68 @@
         "accuracy": 0.8519,
         "coverage": 0.09,
         "confidence95": [
-          0.7459,
-          0.8778
+          0.6387,
+          0.9773
         ]
       },
       "EFL Championship": {
         "eligible": 530,
-        "recommended": 4,
-        "won": 3,
+        "recommended": 5,
+        "won": 4,
         "lost": 1,
-        "accuracy": 0.75,
-        "coverage": 0.0075,
+        "accuracy": 0.8,
+        "coverage": 0.0094,
         "confidence95": [
-          0.4205,
-          0.755
+          0.2,
+          1
         ]
       },
       "Eredivisie": {
         "eligible": 292,
-        "recommended": 27,
-        "won": 23,
+        "recommended": 29,
+        "won": 25,
         "lost": 4,
-        "accuracy": 0.8519,
-        "coverage": 0.0925,
+        "accuracy": 0.8621,
+        "coverage": 0.0993,
         "confidence95": [
-          0.7459,
-          0.8778
+          0.6603,
+          0.9792
         ]
       },
       "La Liga": {
         "eligible": 367,
-        "recommended": 45,
-        "won": 36,
+        "recommended": 46,
+        "won": 37,
         "lost": 9,
-        "accuracy": 0.8,
-        "coverage": 0.1226,
+        "accuracy": 0.8043,
+        "coverage": 0.1253,
         "confidence95": [
-          0.7194,
-          0.8356
+          0.6509,
+          0.9109
         ]
       },
       "Ligue 1": {
         "eligible": 300,
-        "recommended": 58,
-        "won": 38,
+        "recommended": 59,
+        "won": 39,
         "lost": 20,
-        "accuracy": 0.6552,
-        "coverage": 0.1933,
+        "accuracy": 0.661,
+        "coverage": 0.1967,
         "confidence95": [
-          0.5812,
-          0.7031
+          0.5229,
+          0.7794
         ]
       },
       "Premier League": {
         "eligible": 371,
-        "recommended": 12,
-        "won": 9,
+        "recommended": 14,
+        "won": 11,
         "lost": 3,
-        "accuracy": 0.75,
-        "coverage": 0.0323,
+        "accuracy": 0.7857,
+        "coverage": 0.0377,
         "confidence95": [
-          0.5679,
-          0.7941
+          0.4541,
+          0.9943
         ]
       },
       "Primeira Liga": {
@@ -836,8 +1022,8 @@
         "accuracy": 0.8364,
         "coverage": 0.1897,
         "confidence95": [
-          0.7676,
-          0.8655
+          0.7028,
+          0.926
         ]
       },
       "Scottish Premiership": {
@@ -848,85 +1034,85 @@
         "accuracy": 0.75,
         "coverage": 0.0755,
         "confidence95": [
-          0.5961,
-          0.7967
+          0.4461,
+          0.9571
         ]
       },
       "Serie A": {
         "eligible": 370,
-        "recommended": 45,
+        "recommended": 46,
         "won": 35,
-        "lost": 10,
-        "accuracy": 0.7778,
-        "coverage": 0.1216,
+        "lost": 11,
+        "accuracy": 0.7609,
+        "coverage": 0.1243,
         "confidence95": [
-          0.6959,
-          0.8165
+          0.6042,
+          0.8773
         ]
       },
       "Turkish Super Lig": {
         "eligible": 290,
-        "recommended": 51,
-        "won": 34,
+        "recommended": 52,
+        "won": 35,
         "lost": 17,
-        "accuracy": 0.6667,
-        "coverage": 0.1759,
+        "accuracy": 0.6731,
+        "coverage": 0.1793,
         "confidence95": [
-          0.5873,
-          0.7158
+          0.5246,
+          0.7977
         ]
       }
     },
     "losses": {
       "draw": 54,
-      "opponentWin": 30
+      "opponentWin": 31
     }
   },
   "thresholdSelection": [
     {
       "threshold": 0.6,
-      "settled": 646,
-      "accuracy": 0.7183
+      "settled": 658,
+      "accuracy": 0.7158
     },
     {
       "threshold": 0.62,
-      "settled": 562,
-      "accuracy": 0.7349
+      "settled": 573,
+      "accuracy": 0.733
     },
     {
       "threshold": 0.65,
-      "settled": 448,
-      "accuracy": 0.7455
+      "settled": 457,
+      "accuracy": 0.744
     },
     {
       "threshold": 0.68,
-      "settled": 335,
-      "accuracy": 0.7582
+      "settled": 341,
+      "accuracy": 0.7566
     },
     {
       "threshold": 0.7,
-      "settled": 272,
-      "accuracy": 0.7904
+      "settled": 278,
+      "accuracy": 0.7878
     },
     {
       "threshold": 0.75,
-      "settled": 156,
-      "accuracy": 0.7949
+      "settled": 158,
+      "accuracy": 0.7975
     }
   ],
   "selectedThreshold": 0.68,
   "perLeagueThresholdsRejected": "Per-league thresholds tuned on the tuning window gained nothing out of sample (test accuracy fell from 73.4% to 72.4% at similar coverage); the uniform threshold generalises better and ships instead",
   "recommendationBlockers": {
     "Calibrated probability below": 15900,
-    "Venue sample below": 2133,
-    "Risk classification is": 6047,
-    "Component agreement incomplete": 5037,
+    "Venue sample below": 1688,
+    "Risk classification is": 5726,
+    "Component agreement incomplete": 5054,
     "Draw probability within": 2759,
     "No unique team": 159,
-    "Component models disagree": 2388
+    "Component models disagree": 2387
   },
   "tuningWindowRecommended": {
-    "settled": 335,
+    "settled": 341,
     "note": "Tuning-window recommendations are in-sample for thresholds; the test window is the honest measurement"
   },
   "notes": [
@@ -936,5 +1122,5 @@
     "Coverage is the share of test fixtures receiving a recommended pick.",
     "Home/draw/away accuracy is outcome-conditional accuracy of the modal prediction."
   ],
-  "generatedAt": "2026-12-02T21:00:48.397Z"
+  "generatedAt": "2026-12-03T04:48:09.832Z"
 }

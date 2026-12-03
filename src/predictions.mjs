@@ -60,7 +60,7 @@ function leagueBook(history,archive){
  return book;
 }
 
-export function attachForecast(match,history,now=Date.now(),archive=null){
+export function attachForecast(match,history,now=Date.now(),archive=null,lineupState=null){
  if(match.status!=='upcoming')return match;
  const pending=reason=>({...match,analysisPending:true,predictionReason:reason});
  if(match.stale||!Number.isFinite(Date.parse(match.kickoff))||Date.parse(match.kickoff)<=now)return pending('Fixture not fresh or kickoff passed');
@@ -100,7 +100,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const historyAgeHours=Number.isFinite(age)?age/3600000:null;
  const recommendation=recommendPick({probs:p.probs,home:match.home,away:match.away,league:match.league,
   games:Array.isArray(p.games)&&p.games.length===2?p.games:[...estimate.games],
-  agreement:f?.agreement||null,h2hSample:f?.h2hSample??0,identityStatus,historyAgeHours})||r;
+  agreement:f?.agreement||null,h2hSample:f?.h2hSample??0,identityStatus,historyAgeHours,lineupState})||r;
  const calibratedProbability=recommendation.calibratedProbability??r.winProbability;
  const pick=recommendation.displayLabel
   ?(recommendation.team?recommendation.team+(recommendation.recommendedPick?' · recommended pick':' · strongest outcome (below threshold)'):'No unique favourite')+(recommendation.strongestIsDraw?' · draw most likely':'')
@@ -122,7 +122,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null){
  const markets=marketForecast({...forecast,verification,games:forecast.games});
  const status=(market,side)=>market?.qualified&&market.pick===side?' · qualified':' · unqualified';
  const qualifiedOutcomes=outcomes.map(([label,value])=>label==='Both teams to score'?[label,value+status(markets.btts,true)]:label==='BTTS No'?[label,value+status(markets.btts,false)]:label==='Over 2.5 goals'?[label,value+status(markets.over25,true)]:label==='Under 2.5 goals'?[label,value+status(markets.over25,false)]:[label,value]);
- return {...forecast,markets,outcomes:qualifiedOutcomes,restEvidence:{home:restEvidence(h2hRows,match.home,now,match.kickoff),away:restEvidence(h2hRows,match.away,now,match.kickoff)},ensembleShadow:ensemble(forecast,shadow,h2hShadow),h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:forecast.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:f?true:false},playerAvailability:{state:'unavailable',usedInProbability:false},calibration:{state:recommendation.temperature?'temperature-v2':'observation-only',usedInProbability:recommendation.temperature!=null}},challenger:shadow,championComponent:{model:'venue-poisson-v1',homeGoals:estimate.homeGoals,awayGoals:estimate.awayGoals,shadow:championModel?null:'component'}};
+ return {...forecast,markets,outcomes:qualifiedOutcomes,restEvidence:{home:restEvidence(h2hRows,match.home,now,match.kickoff),away:restEvidence(h2hRows,match.away,now,match.kickoff)},ensembleShadow:ensemble(forecast,shadow,h2hShadow),h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:forecast.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:f?true:false},playerAvailability:{state:lineupState||'unavailable',usedInProbability:false,scope:'ESPN provider lineups near kickoff; risk signal only, never a probability input'},calibration:{state:recommendation.temperature?'temperature-v2':'observation-only',usedInProbability:recommendation.temperature!=null}},challenger:shadow,championComponent:{model:'venue-poisson-v1',homeGoals:estimate.homeGoals,awayGoals:estimate.awayGoals,shadow:championModel?null:'component'}};
 }
 
 export async function enrichForecasts(matches,env,now=Date.now()){
@@ -139,6 +139,15 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  const poolHistoryDate=[...histories.values()].filter(h=>h&&Number.isFinite(Date.parse(h.retrievedAt))).map(h=>h.retrievedAt).sort()[0]||null;
  // One pooled strength book per cycle serves cross-competition fixtures.
  let poolBook=null;
+ // Lineup intelligence near kickoff: read the cached ESPN match summary
+ // state for fixtures inside the collection window (bounded reads; the
+ // collector only targets matches within -15min..+120min of kickoff).
+ const lineupWindow=2*60*60*1000;
+ const lineupCandidates=matches.filter(m=>m.status==='upcoming'&&m.providerId&&Number.isFinite(Date.parse(m.kickoff))&&Date.parse(m.kickoff)>now-15*60*1000&&Date.parse(m.kickoff)<=now+lineupWindow);
+ const lineupStates=new Map(await Promise.all(lineupCandidates.map(async m=>{
+  const cached=await env.LIVE_CACHE.get('match-intelligence:v1:'+m.league+':'+m.providerId,'json').catch(()=>null);
+  return [m.league+'|'+String(m.providerId),cached?.lineups?.state||null];
+ })));
  const poolForecast=(m)=>{
   try{
    if(!poolBook){poolBook=new StrengthBook();poolBook.addAll(allHistory);}
@@ -146,8 +155,9 @@ export async function enrichForecasts(matches,env,now=Date.now()){
    const f=ensembleForecast({home:m.home,away:m.away,cutoff,mode:'pool',book:poolBook,competition:m.league});
    if(!f)return null;
    const historyAgeHours=f.cutoff?(now-Date.parse(f.cutoff))/3600000:null;
+   const lineupState=lineupStates.get(m.league+'|'+String(m.providerId))||null;
    const recommendation=recommendPick({probs:f.probs,home:m.home,away:m.away,league:m.league,
-    games:f.games,agreement:f.agreement,h2hSample:f.h2hSample,identityStatus:'resolved',historyAgeHours});
+    games:f.games,agreement:f.agreement,h2hSample:f.h2hSample,identityStatus:'resolved',historyAgeHours,lineupState});
    const status=forecastStatus(m.league);
    const pct=x=>Math.round(x*100)+'%';
    const outcomes=[['Winner',recommendation?.recommendedPick?recommendation.team:'No recommended winner'],['Strongest team',recommendation?.team||'No unique favourite'],['Draw',pct(f.probs[1])],['Both teams to score',pct(f.btts)],['BTTS No',(100-Math.round(f.btts*100))+'%'],['Total expected goals',(f.homeGoals+f.awayGoals).toFixed(2)],['Over 1.5 goals',pct(f.over15)],['Under 1.5 goals',(100-Math.round(f.over15*100))+'%'],['Over 2.5 goals',pct(f.over25)],['Under 2.5 goals',(100-Math.round(f.over25*100))+'%'],['Over 3.5 goals',pct(f.over35)],['Under 3.5 goals',(100-Math.round(f.over35*100))+'%'],['Most probable exact score',f.exactScore]];
@@ -179,7 +189,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
    const shadow=cafProbabilities(m,saudiHistory,now);
    return {...m,analysisPending:true,verification:{passed:false},eligibleForRanking:false,predictionReason:'Saudi historical collection: insufficient current-season results',cafShadow:shadow};
   }
-  return attachForecast(m,histories.get(m.league),now,archives.get(m.league));
+  return attachForecast(m,histories.get(m.league),now,archives.get(m.league),lineupStates.get(m.league+'|'+String(m.providerId))||null);
  }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
 }
 
