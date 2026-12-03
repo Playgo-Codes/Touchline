@@ -134,7 +134,19 @@ function fixtureList(page){
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
  return predictionSummary(all)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('')+more;
 }
+function renderTeamProfile(id,name){
+ const matches=data.matches.filter(m=>id?(String(m.homeProviderTeamId)===id||String(m.awayProviderTeamId)===id):m.home===name||m.away===name);
+ const finals=matches.filter(m=>matchStatus(m)==='finished'&&m.score?.length===2&&m.score.every(Number.isInteger));
+ let won=0,draw=0,lost=0,gf=0,ga=0;
+ for(const m of finals){const home=id?String(m.homeProviderTeamId)===id:m.home===name;const [a,b]=home?m.score:[m.score[1],m.score[0]];gf+=a;ga+=b;if(a>b)won++;else if(a===b)draw++;else lost++;}
+ const leagues=[...new Set(matches.map(m=>m.league))];
+ $('#title').textContent=name;$('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;
+ let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
+ panel.innerHTML='<p><a href="#fixtures">← Fixtures</a></p><div class="hero" style="margin:16px 0"><h2>'+crest(name)+escapeHTML(name)+'</h2><p>'+escapeHTML(leagues.join(' · ')||'Competition unavailable')+'</p></div><h2>Team summary</h2><p class="match-note">Statistics from available Touchline fixtures, not full-season totals.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><div class="sectionhead"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(card).join('')+'</div><div class="sectionhead"><h2>Club information</h2></div><div class="match-note">Squad, manager, official club colours, honours and full history require verified provider data.</div>';
+}
 function render(){
+ const route=location.hash.slice(1);if(route.startsWith('team/')){const parts=route.split('/');try{renderTeamProfile(parts[1],decodeURIComponent(parts.slice(2).join('/')));return;}catch(error){console.error('Team profile unavailable',error);}}
+ const profile=$('#teamProfile');if(profile)profile.hidden=true;
  const page=['fixtures','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
  const first=visible().find(m=>matchStatus(m)==='upcoming');
  const hero=$('#siteHero');if(hero)hero.hidden=page!=='overview';
@@ -216,7 +228,8 @@ function changeHTML(ch){
  const lean=a.pick!==b.pick?'<p>Lean changed from '+escapeHTML(a.pick)+' to '+escapeHTML(b.pick)+'.</p>':'';
  return '<h3>Changes since previous analysis</h3>'+lean+'<dl class="outcomes">'+rows.map(([k,x,y])=>{const d=Math.round(100*(y-x));return '<div><dt>'+k+'</dt><dd>'+pct(x)+' → '+pct(y)+(d?' ('+(d>0?'+':'')+d+' pts)':' (no change)')+'</dd></div>'}).join('')+'</dl>';
 }
-function matchHeader(m){const score=m.score?.every(Number.isInteger)?m.score.join(' – '):'vs';return '<div class="match-centre"><div class="match-centre-meta">'+escapeHTML(m.league||'Football')+' · '+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</div>'+statusBadge(m)+'<div class="match-centre-score"><div>'+crest(m.home,m)+'<b>'+escapeHTML(m.home)+'</b></div><strong>'+escapeHTML(score)+'</strong><div>'+crest(m.away,m)+'<b>'+escapeHTML(m.away)+'</b></div></div></div>'}
+function teamProfileLink(name,m){return '<a style="color:inherit;text-decoration:underline" href="#team/'+(teamIdentity(name,m)||'')+'/'+encodeURIComponent(name).replace(/'/g,'%27')+'" data-team-profile>'+escapeHTML(name)+'</a>';}
+function matchHeader(m){const score=m.score?.every(Number.isInteger)?m.score.join(' – '):'vs';return '<div class="match-centre"><div class="match-centre-meta">'+escapeHTML(m.league||'Football')+' · '+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</div>'+statusBadge(m)+'<div class="match-centre-score"><div>'+crest(m.home,m)+'<b>'+teamProfileLink(m.home,m)+'</b></div><strong>'+escapeHTML(score)+'</strong><div>'+crest(m.away,m)+'<b>'+teamProfileLink(m.away,m)+'</b></div></div></div>'}
 function cafDetail(m){const p=m.cafShadow;if(!p||p.mode!=='shadow'||m.stale||matchStatus(m)!=='upcoming'||Date.parse(m.kickoff)<=Date.now()||!Array.isArray(p.probs)||p.probs.length!==3||!p.probs.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||Math.abs(p.probs.reduce((a,b)=>a+b,0)-1)>1e-6)return '';const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'Unavailable';const rows=[['Home win',pct(p.probs[0])],['Draw',pct(p.probs[1])],['Away win',pct(p.probs[2])],['BTTS Yes',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Over 1.5',pct(p.over15)],['Over 2.5',pct(p.over25)],['Over 3.5',pct(p.over35)],['Expected goals',Number(p.homeGoals).toFixed(2)+' – '+Number(p.awayGoals).toFixed(2)],['Most probable score',p.exactScore],['Strongest team',p.recommendation?.team||'None'],['Historical matches',p.leagueMatches],['Team samples',p.games?.join(' / ')||'Unavailable']];return '<section class="prematch-content"><h3>Experimental '+escapeHTML(m.league)+' analysis</h3><p class="match-note">Uncalibrated regulation-time estimates. '+(m.league==='Saudi Pro League'?'Venue-based model awaiting league validation.':'Venue unverified; no home advantage assumed.')+' Not eligible for verified rankings.</p><dl>'+rows.map(([k,v])=>'<dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(String(v))+'</dd>').join('')+'</dl></section>';}
 function headToHeadHTML(m){
  const rows=(Array.isArray(m.headToHead)?m.headToHead:[]).filter(r=>Array.isArray(r.score)&&r.score.length===2&&r.score.every(Number.isInteger)).slice(0,10);
@@ -312,7 +325,7 @@ function agentDetail(i){
  if(!$('#matchDetail').open)$('#matchDetail').showModal();
 }
 document.addEventListener('keydown',e=>{const card=e.target.closest('.compact-match');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();card.click();}});
-document.addEventListener('click',e=>{
+document.addEventListener('click',e=>{if(e.target.closest('[data-team-profile]')){$('#matchDetail')?.close();return;}
  const pageControl=e.target.closest('[data-history-page]');if(pageControl&&!pageControl.disabled){historyPage=Math.max(1,Number(pageControl.dataset.historyPage)||1);render();document.getElementById('cards')?.scrollIntoView({block:'start'});return;}
  const metric=e.target.closest('[data-history-filter]');if(metric){team='';query='';league='';date='';shortcut='all';status='finished';predictionFilter=metric.dataset.historyFilter;$('#search').value='';render();$('#cards').scrollIntoView({block:'start'});return;}
  if(e.target.closest('.close'))return $('#matchDetail').close();
