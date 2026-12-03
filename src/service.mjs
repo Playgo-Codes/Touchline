@@ -313,9 +313,20 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
-   try{await monitorTeamRank(env,this.agents.storage);}catch{console.warn('Team rank monitoring unavailable');}
-   try{await monitorCompetitionStrength(env,this.agents.storage);}catch{console.warn('Competition strength monitoring unavailable');}
-   try{await monitorPlayerRank(env,this.agents.storage);}catch{console.warn('Player rank monitoring unavailable');}
+   // Ranking agent — wraps all three rank monitors in the AgentRegistry so
+   // failures are tracked, consecutiveFailures/recoveryState are recorded, and
+   // the agent appears in /agents and /agent-status telemetry.
+   await this.agents.run('rank',async()=>{
+    const results=await Promise.allSettled([
+     monitorTeamRank(env,this.agents.storage),
+     monitorCompetitionStrength(env,this.agents.storage),
+     monitorPlayerRank(env,this.agents.storage)
+    ]);
+    const failures=results.filter(r=>r.status==='rejected').map(r=>String(r.reason?.message||r.reason).slice(0,120));
+    const teamReceipt=results[0].status==='fulfilled'?results[0].value:null;
+    const state=failures.length===3?'failed':failures.length?'degraded':teamReceipt?.state==='completed'?'completed':teamReceipt?.state||'checked';
+    return {state,processedCount:teamReceipt?.ranked||0,failureReason:failures.length?failures.join('; '):null,ranked:teamReceipt?.ranked||null};
+   }).catch(()=>({state:'failed'}));
    let news={state:'skipped'};
    try{
     if(env.NEWS_DISABLED!=='true'){

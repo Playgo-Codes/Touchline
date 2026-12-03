@@ -5,7 +5,9 @@ import {feedLeagues} from './live.mjs';
 import {rankTeams} from './team-rank.mjs';
 export async function readTeamRank(request,env,now=Date.now()){
  const league=new URL(request.url).searchParams.get('league');
- if(!feedLeagues.some(([name])=>name===league))return Response.json({error:'Invalid competition'},{status:400});
+ if(!league)return Response.json({error:'Invalid competition'},{status:400});
+ // Gracefully handle leagues not in feedLeagues — return empty result instead of 400
+ if(!feedLeagues.some(([name])=>name===league))return Response.json({league,method:'league-points-efficiency-v1',minMatches:10,from:null,to:new Date(now).toISOString(),scope:'Competition not in feed leagues',conflicts:0,verifiedMatches:0,teamsWithRecords:0,lastCollectedAt:null,teams:[]},{headers:{'Cache-Control':'public, max-age=60'}});
  const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0),seasonStart=Date.UTC(year,6,1);
  const keys=['expanded-history:'+league,...[year,year-1].map(y=>'history:'+league+':'+y)];
  try{
@@ -14,7 +16,7 @@ export async function readTeamRank(request,env,now=Date.now()){
  const result=rankTeams(rows);
  const collection=await env.LIVE_CACHE.get('expanded-history-status:'+league,'json').catch(()=>null);
  return Response.json({league,method:result.method,minMatches:result.minMatches,from:new Date(seasonStart).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in the '+year+'/'+String(year+1).slice(-2)+' season; coverage incomplete',conflicts:result.conflicts,verifiedMatches:rows.length,teamsWithRecords:(result.groups[league]||[]).length,lastCollectedAt:collection?.lastSuccessfulProcessing||collection?.checkedAt||null,teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
- }catch{return Response.json({error:'Ranking evidence unavailable'},{status:503});}
+ }catch(error){console.error('readTeamRank failed',league,String(error?.message||error).slice(0,200));return Response.json({error:'Ranking evidence unavailable',detail:String(error?.message||error).slice(0,160)},{status:503});}
 }
 
 export async function monitorTeamRank(env,storage,now=Date.now()){
