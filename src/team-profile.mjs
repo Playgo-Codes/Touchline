@@ -53,3 +53,9 @@ export async function profileHistory(request,env){
  const years={};for(const m of matches){const y=m.date.slice(0,4);years[y]=(years[y]||0)+1;}
  return Response.json({league,id,scope:'Available provenance-bearing historical matches, grouped by calendar year; not complete seasons',years,matchCount:matches.length,conflicts:conflicts.size,recent:matches.slice(0,20).map(({date,home,away,homeGoals,awayGoals})=>({date,home,away,homeGoals,awayGoals}))});
 }
+
+export function rankScorers(rows){
+ const players=new Map();
+ for(const row of Array.isArray(rows)?rows:[]){if(!row?.id||!row.name||!row.club||!Number.isInteger(row.goals)||row.goals<0)continue;const key=String(row.id);const previous=players.get(key);if(previous&&previous.goals!==row.goals){players.set(key,{conflict:true});continue;}if(!previous)players.set(key,row);}
+ return [...players.values()].filter(x=>!x.conflict).sort((a,b)=>b.goals-a.goals||a.name.localeCompare(b.name));
+}
