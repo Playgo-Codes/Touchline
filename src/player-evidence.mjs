@@ -25,9 +25,13 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/'+id+'/roster';
  const response=await fetch(url,{signal:AbortSignal.timeout(5000)});
  if(!response.ok)return {state:'provider unavailable',rows:0};
- const rows=parseRosterEvidence(await response.json(),league,code,id,url,now);
+ const payload=await response.json();
+ const athletes=Array.isArray(payload?.athletes)?payload.athletes.flatMap(x=>Array.isArray(x.items)?x.items:[x]):[];
+ const groups=athletes.flatMap(a=>Array.isArray(a.statistics)?a.statistics:[]);
+ const schema={athletes:athletes.length,statGroups:groups.length,groupKeys:[...new Set(groups.flatMap(g=>Object.keys(g||{})))].slice(0,40),metricNames:[...new Set(groups.flatMap(g=>(Array.isArray(g.stats)?g.stats:[]).map(x=>x.name).filter(n=>typeof n==='string')))].slice(0,80)};
+ const rows=parseRosterEvidence(payload,league,code,id,url,now);
  const key='player-rank-evidence:v1:'+league,previous=await env.LIVE_CACHE.get(key,'json');
  if(rows.length){const retained=(previous?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);await env.LIVE_CACHE.put(key,JSON.stringify({rows:[...retained,...rows],checkedAt:new Date(now).toISOString()}),{expirationTtl:604800});}
  await storage.put(cursorKey,(cursor+1)%ids.length);
- return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id};
+ return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema};
 }
