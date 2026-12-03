@@ -27,9 +27,16 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  if(!response.ok)return {state:'provider unavailable',rows:0};
  const payload=await response.json();
  const athletes=Array.isArray(payload?.athletes)?payload.athletes.flatMap(x=>Array.isArray(x.items)?x.items:[x]):[];
- const groups=athletes.flatMap(a=>Array.isArray(a.statistics)?a.statistics:[]);
+ const groups=athletes.flatMap(a=>Array.isArray(a.statistics)?a.statistics:(a.statistics?.splits?.categories||[]));
  const schema={athletes:athletes.length,statGroups:groups.length,groupKeys:[...new Set(groups.flatMap(g=>Object.keys(g||{})))].slice(0,40),metricNames:[...new Set(groups.flatMap(g=>(Array.isArray(g.stats)?g.stats:[]).map(x=>x.name).filter(n=>typeof n==='string')))].slice(0,80)};
  const rows=parseRosterEvidence(payload,league,code,id,url,now);
+ const observed=athletes.flatMap(a=>{
+ const categories=a.statistics?.splits?.categories;
+ if(!a.id||!Array.isArray(categories))return [];
+ const stats=Object.fromEntries(categories.flatMap(c=>Array.isArray(c.stats)?c.stats:[]).filter(x=>typeof x.name==='string'&&Number.isFinite(x.value)&&x.value>=0).map(x=>[x.name,x.value]));
+ return [{id:String(a.id),name:a.displayName||a.fullName||null,position:a.position?.abbreviation??null,stats}];
+ });
+ await storage.put('player-observed:'+league+':'+id,{league,teamId:id,season:payload.season??null,scope:'Provider roster totals; competition scope and minutes not established',rows:observed,checkedAt:new Date(now).toISOString(),source:url});
  const observations=parseRosterObservations(payload,league,code,id,url,now);
  await env.LIVE_CACHE.put('player-roster-observations:v1:'+league+':'+id,JSON.stringify({rows:observations}),{expirationTtl:604800});
  const key='player-rank-evidence:v1:'+league,previous=await env.LIVE_CACHE.get(key,'json');
