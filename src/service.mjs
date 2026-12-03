@@ -385,6 +385,11 @@ export default {
     const r=await stub.fetch('https://internal/match-review?'+new URLSearchParams({league,event}));
     return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
    }
+   if(path==='/news-account-config'&&request.method==='GET'){
+    let url;try{url=new URL(env.NEWS_AUTH_URL);}catch{}
+    const enabled=Boolean(url?.protocol==='https:'&&!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash&&env.NEWS_AUTH_PUBLIC_KEY);
+    return Response.json({enabled},{headers:{'Cache-Control':'no-store'}});
+   }
    if(path==='/news'&&request.method==='GET')return readNews(request,env);
    if(path==='/profile-history'&&request.method==='GET')return profileHistory(request,env);
    if(path==='/league-profile'&&request.method==='GET')return leagueProfile(request,env);
