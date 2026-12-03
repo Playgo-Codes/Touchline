@@ -345,7 +345,18 @@ for(const threshold of [0.50,0.55,0.60,0.62,0.64,0.66,0.68,0.70,0.75]){
  const n=accepted.length;
  coverageExperiments.push({threshold,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:tune.length?n/tune.length:null,confidence95:wilson(won,n),meetsTargets:n>0&&won/n>=0.75&&n/tune.length>=0.20});
 }
+// Exploratory finer threshold grid around the coverage boundary.
+const fineThresholdExperiments=[];
+for(let b=620;b<=660;b+=2){
+ const threshold=b/1000;
+ const table={...finalThresholdTable,global:threshold};
+ const accepted=tune.flatMap(r=>{const rec=recommendFor(r,table);return rec?.recommendedPick?[{r,rec}]:[];});
+ const won=accepted.filter(({r,rec})=>r.actual!==1&&rec.team===(r.actual===0?r.home:r.away)).length;
+ const n=accepted.length;
+ fineThresholdExperiments.push({threshold,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:tune.length?n/tune.length:null,confidence95:wilson(won,n),meetsTargets:n>0&&won/n>=0.75&&n/tune.length>=0.20});
+}
 const report={
+ fineThresholdExperiments,
  coverageExperiments:{scope:'Exploratory tuning window only; fresh holdout required before promotion',rows:coverageExperiments},
  rejectionDiagnostics,
  model:'ensemble-v2 + recommendation-v2',
@@ -395,6 +406,7 @@ console.log(JSON.stringify({
  tunedWeights,
  globalTemperature,
  recommended:{settled:recommendedReport.settled,accuracy:recommendedReport.accuracy,coverage:recommendedReport.coverage,confidence95:recommendedReport.confidence95},
+ fineThresholdExperiments,
  coverageExperiments:report.coverageExperiments,
  thresholdSweep:report.thresholdSweep,
  rejectionDiagnostics:rejectionDiagnostics.slice(0,30)
