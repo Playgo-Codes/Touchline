@@ -202,9 +202,10 @@ function renderLeagueProfile(name){
 const playerRankCache=new Map();
 function playerRankSection(league,id){
  league='All competitions';const c=playerRankCache.get(league);
- if(!c||c.expires<Date.now()){playerRankCache.set(league,{loading:true,expires:Date.now()+30000});fetch('/player-rank?league='+encodeURIComponent(league),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>playerRankCache.set(league,{groups:p.groups,expires:Date.now()+300000})).catch(()=>playerRankCache.set(league,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash.startsWith('#player/'))render()});return '<p class="meta">Loading Touchline Rank…</p>';}
+ if(!c||c.expires<Date.now()){playerRankCache.set(league,{loading:true,expires:Date.now()+30000});fetch('/player-rank?league='+encodeURIComponent(league),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>playerRankCache.set(league,{groups:p.groups,appearanceGroups:p.appearanceRanking?.groups,expires:Date.now()+300000})).catch(()=>playerRankCache.set(league,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash.startsWith('#player/'))render()});return '<p class="meta">Loading Touchline Rank…</p>';}
  const rows=(c.groups||[]).flat().filter(p=>String(p.id)===String(id));
- return '<p class="meta"><a href="#rank/players">Touchline Rank</a> · '+(c.loading?'Loading':c.error?'Unavailable':rows.length?rows.map(p=>escapeHTML(p.season+' '+p.position+' #'+p.rank+' (experimental)')).join(' · '):'Not ranked')+'</p>';
+ const appearance=(c.appearanceGroups||[]).flat().filter(p=>String(p.id)===String(id));
+ return '<p class="meta"><a href="#rank/players">Touchline Rank</a> · '+(c.loading?'Loading':c.error?'Unavailable':rows.length?rows.map(p=>escapeHTML(p.season+' '+p.position+' #'+p.rank+' (experimental)')).join(' · '):'Not ranked')+'</p>'+appearance.map(p=>'<p class="meta">'+escapeHTML(p.season+' '+p.position+' #'+p.rank+' · '+p.appearances+' appearances · '+p.competitions.join(', ')+' · Experimental per appearance')+'</p>').join('');
 }
 function renderPlayerProfile(league,id,playerId){
  $('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;
@@ -257,10 +258,11 @@ function renderRank(){
  fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(tab==='players'?playerRankLeague:rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(p=>{
  if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
  if(tab==='players'){
- note.textContent='Experimental position-specific scores · Minimum '+p.minMinutes+' minutes · Comparable seasons only. Coverage: '+p.coveredCompetitions+'/'+p.requestedCompetitions+' competitions.';
- const groups=p.groups||[];if(!groups.length){table.textContent='No eligible player evidence available.';return;}
+ const modes=document.createElement('select');modes.setAttribute('aria-label','Ranking method');for(const [value,label] of [['appearance','Per appearance (experimental)'],['minutes','Per 90 (experimental)']]){const o=document.createElement('option');o.value=value;o.textContent=label;modes.append(o);}host.insertBefore(modes,note);
  const position=document.createElement('select');position.setAttribute('aria-label','Player position');for(const code of ['All','GK','DF','MF','FW']){const option=document.createElement('option');option.value=code;option.textContent=code;position.append(option);}host.insertBefore(position,note);
- const draw=()=>{table.innerHTML=groups.filter(g=>position.value==='All'||g[0]?.position===position.value).map(g=>'<h3>'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3><table><thead><tr><th>Rank</th><th>Player</th><th>Minutes</th><th>Score</th></tr></thead><tbody>'+g.map(t=>'<tr><td>#'+Number(t.rank)+'</td><td>'+escapeHTML(t.name)+'</td><td>'+Number(t.minutes)+'</td><td>'+Number(t.score).toFixed(2)+'</td></tr>').join('')+'</tbody></table>').join('');};position.onchange=draw;draw();return;
+ const draw=()=>{const appearance=modes.value==='appearance',model=appearance?p.appearanceRanking:p,groups=model?.groups||[];
+ note.textContent=appearance?'Experimental per appearance · GK/FW only · Coverage '+(model?.coveredCompetitions||0)+'/'+p.requestedCompetitions+' competitions.':'Experimental per 90 · Minimum '+p.minMinutes+' minutes · Coverage '+p.coveredCompetitions+'/'+p.requestedCompetitions+' competitions.';
+ table.innerHTML=groups.filter(g=>position.value==='All'||g[0]?.position===position.value).map(g=>'<h3>'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3><table><thead><tr><th>Rank</th><th>Player</th><th>'+(appearance?'Apps':'Minutes')+'</th><th>Score</th><th>Competitions</th></tr></thead><tbody>'+g.map(t=>'<tr><td>#'+Number(t.rank)+'</td><td>'+escapeHTML(t.name)+'</td><td>'+Number(appearance?t.appearances:t.minutes)+'</td><td>'+Number(t.score).toFixed(2)+'</td><td>'+escapeHTML((t.competitions||[]).join(', '))+'</td></tr>').join('')+'</tbody></table>').join('')||'No eligible player evidence available.';};position.onchange=draw;modes.onchange=draw;draw();return;
  }
  note.textContent='Trailing 365 days · Minimum '+p.minMatches+' matches · Available records only; coverage incomplete.';
  if(!p.teams?.length){table.textContent='No eligible historical evidence available.';return;}
