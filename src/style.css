@@ -298,7 +298,7 @@ tr[data-zone=drop] td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .stat-row{border-bottom:1px solid var(--line)}
 
 /* Editorial reading */
-.news-story{max-width:68ch;margin:14px 0;padding:22px;overflow-wrap:anywhere}
+.news-story{max-width:65ch;margin:14px 0;padding:22px;overflow-wrap:anywhere}
 .news-story h3{font-size:clamp(22px,3vw,28px);line-height:1.2;letter-spacing:-.4px;margin:0 0 12px}
 .news-story p:not(.meta){font-size:17px;line-height:1.65;margin:0 0 14px;color:#d4dde6}
 .news-story .meta{font:600 12px/1.4 Arial,sans-serif;letter-spacing:.4px;color:var(--muted);text-transform:none}
@@ -393,7 +393,7 @@ body>header .top{max-width:1280px;margin-inline:auto}
 #newsFeed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px;align-items:start}
 #newsFeed .news-story{margin:0;justify-self:stretch;width:100%;max-width:none}
 /* A single article (permalink view) spans the row but keeps the 68ch reading width */
-#newsFeed .news-story:only-child{grid-column:1/-1;justify-self:start;max-width:68ch}
+#newsFeed .news-story:only-child{grid-column:1/-1;justify-self:start;max-width:65ch}
 
 /* Agents: the page title already says "Agent lineup"; keep the count only */
 #agentsPanel>.sectionhead>h2{display:none}
@@ -507,3 +507,139 @@ body>header .top{max-width:1280px;margin-inline:auto}
 
 @media(max-width:560px){.filter-summary{gap:4px;padding:8px}.summary-chip{font-size:11px;padding:4px 8px}.countdown-pill{font-size:10px;padding:2px 6px}.status-more-menu{min-width:120px}}
 @media(prefers-reduced-motion:reduce){.chip-live i,.countdown-pill.urgent{animation:none}}
+
+/* ===========================================================
+   Hero Match of the Day (Overview)
+   Centered: competition → teams + countdown → pick + probability
+   =========================================================== */
+#feature{margin:0 0 8px}
+#feature[hidden]{display:none}
+.hero.hero-match{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:24px 20px;border-radius:18px}
+.hero.hero-match .kicker{margin:0;align-self:center}
+.hero-comp{font:600 12px/1 Arial,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.hero-teams{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,28px);width:100%;flex-wrap:nowrap}
+.hero-side{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;flex:1 1 0;text-decoration:none;color:var(--text)}
+.hero-side .crest-slot{width:46px!important;height:50px!important}
+.hero-name{font-size:clamp(15px,2.4vw,20px);font-weight:700;letter-spacing:-.3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f4f7fa}
+.hero-vs{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:none;min-width:104px}
+.hero-countdown{font:700 clamp(18px,3vw,26px)/1.1 Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.5px;padding:6px 12px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--line);white-space:nowrap}
+.hero-countdown.is-soon{color:var(--blue-soft);border-color:rgba(76,141,255,.4)}
+.hero-countdown.is-live{color:#86f3c4;background:rgba(47,210,138,.14);border-color:rgba(47,210,138,.4);animation:feedPulse 1.8s ease-in-out infinite}
+.hero-countdown.is-ft{color:var(--gold);border-color:rgba(233,185,73,.4)}
+.hero-vs small{font:600 11px Arial,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+.hero-pick{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.hero-prob{font:700 22px/1 Arial,sans-serif;font-variant-numeric:tabular-nums;color:var(--gold)}
+.hero-pending{color:var(--muted);font-size:14px;margin:0}
+.hero.hero-match .prob-track{width:min(440px,92vw)}
+.hero.hero-match button{margin-top:4px}
+
+/* Top 5 picks — compact single-line rows */
+#topPicks{margin:8px 0 4px}
+#topPicks[hidden]{display:none}
+.picks-list{display:grid;gap:8px}
+.pick-row{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#141e28,#0e151c);color:var(--text);text-align:left;cursor:pointer;font:inherit;transition:background-color .15s ease-out,border-color .15s ease-out,transform .18s ease-out}
+.pick-row:hover{border-color:rgba(76,141,255,.45);background:linear-gradient(180deg,#18222d,#10161e)}
+.pick-row:active{transform:scale(.997)}
+.pick-row:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.pick-rank{flex:none;width:22px;text-align:center;font:700 12px Arial,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+.pick-match{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;overflow:hidden}
+.pick-match .crest-slot{width:20px!important;height:22px!important}
+.pick-match .crest-slot span[aria-hidden]{font-size:8px}
+.pick-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600;font-size:14px}
+.pick-vs{flex:none;color:var(--muted);font-size:11px;padding:0 2px}
+.pick-badge{flex:none;font:700 11px Arial,sans-serif;color:#16110a;background:linear-gradient(180deg,#f5d270,#d89f2a);padding:3px 8px;border-radius:999px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick-prob{flex:none;font:700 16px Arial,sans-serif;font-variant-numeric:tabular-nums;color:var(--gold);text-align:right;min-width:44px}
+.pick-arrow{flex:none;color:var(--muted);font-size:18px}
+
+/* ===========================================================
+   News Room: sticky category pills, 16:9 cards, 65ch reading
+   =========================================================== */
+.news-cat-toggle{display:flex;gap:8px;margin:0 0 12px}
+.news-cat-toggle a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);text-decoration:none;font:600 14px Arial,sans-serif;transition:background-color .15s,border-color .15s}
+.news-cat-toggle a:hover{border-color:rgba(76,141,255,.45)}
+.news-cat-toggle [aria-current="page"]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff}
+.news-filters{position:sticky;top:var(--header-h);z-index:14;display:flex;gap:8px;overflow-x:auto;padding:10px 2px;margin:0 0 14px;background:rgba(5,7,10,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);scrollbar-width:none}
+.news-filters::-webkit-scrollbar{display:none}
+.news-pill{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:600 13px Arial,sans-serif;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s}
+.news-pill:hover{border-color:rgba(76,141,255,.45)}
+.news-pill[aria-pressed="true"]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff}
+.news-back{margin:0 0 12px}
+.news-back a{color:var(--blue-soft);text-decoration:none;font-weight:600}
+.news-health{margin-bottom:14px}
+#newsFeed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;align-items:start}
+.news-card{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#141e28,#0e151c);border:1px solid var(--line);transition:border-color .15s,transform .18s}
+.news-card:hover{border-color:rgba(76,141,255,.4);transform:translateY(-2px)}
+.news-card-media{position:relative;display:block;aspect-ratio:16/9;background:linear-gradient(135deg,#1a2632,#0d141b);overflow:hidden;text-decoration:none}
+.news-card-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.news-card-fallback{position:absolute;inset:0;display:grid;place-items:center;font:700 34px Arial,sans-serif;color:rgba(255,255,255,.16);background:radial-gradient(circle at 50% 50%,rgba(76,141,255,.12),transparent 70%)}
+.news-card-media .news-video-mark{position:absolute;right:10px;bottom:10px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:11px;backdrop-filter:blur(4px)}
+.news-card-body{display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px;min-width:0}
+.news-card-meta{display:flex;align-items:center;gap:8px;font:600 11px Arial,sans-serif;color:var(--muted);flex-wrap:wrap}
+.news-source{color:var(--blue-soft)}
+.news-time{font-variant-numeric:tabular-nums}
+.news-card-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;font:700 15px/1.35 Arial,sans-serif;color:#f4f7fa;text-decoration:none;letter-spacing:-.2px}
+.news-card-title:hover{color:#fff;text-decoration:underline}
+.news-tag{align-self:flex-start;font:700 10px Arial,sans-serif;letter-spacing:.5px;text-transform:uppercase;padding:3px 8px;border-radius:6px;color:var(--muted);background:rgba(255,255,255,.06)}
+.news-tag-transfers{color:#f1d48a;background:rgba(233,185,73,.14)}
+.news-tag-report{color:#86f3c4;background:rgba(47,210,138,.14)}
+.news-tag-video{color:var(--blue-soft);background:rgba(76,141,255,.14)}
+/* Reading view: single article, 65ch, 1.65 line-height, media/video embed */
+#newsFeed .news-story.news-article{grid-column:1/-1;justify-self:start;max-width:65ch;width:100%}
+.news-article .news-media-16x9{margin:0 0 16px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0d141b;position:relative}
+.news-media-16x9 iframe,.news-media-16x9 video,.news-media-16x9 img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.news-media-16x9 .news-card-fallback{font-size:46px}
+.news-media-16x9.no-media{display:grid;place-items:center}
+.news-article h3{font-size:clamp(22px,3vw,30px);line-height:1.2;letter-spacing:-.4px;margin:0 0 10px}
+.news-article .meta{font:600 12px Arial,sans-serif;color:var(--muted)}
+.news-summary{font-size:17px;line-height:1.65;color:#d4dde6;margin:0 0 16px}
+
+/* ===========================================================
+   Touchline Rank: form pills, movement arrows (sticky cols and
+   zone accent bars are inherited from .standings above)
+   =========================================================== */
+.rank-table th,.rank-table td{font-variant-numeric:tabular-nums}
+.rank-table .form-cell,.rank-table .change-cell{text-align:center;white-space:nowrap}
+.form-pills{display:inline-flex;gap:3px}
+.form-pills i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;font:700 10px Arial,sans-serif;font-variant-numeric:tabular-nums}
+.form-W{background:rgba(47,210,138,.18);color:#86f3c4}
+.form-D{background:rgba(255,255,255,.08);color:var(--muted)}
+.form-L{background:rgba(255,93,93,.18);color:#ff9b9b}
+.form-N{background:rgba(255,255,255,.06);color:var(--muted)}
+.rank-move{font:700 12px Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank-move.up{color:#86f3c4}
+.rank-move.down{color:#ff9b9b}
+.rank-move.flat{color:var(--muted)}
+.rank-move.new{color:var(--gold)}
+
+/* ===========================================================
+   Profiles: fixed-aspect crest + portrait, uniform sticky tabs
+   =========================================================== */
+.profile-hero{display:flex;align-items:center;gap:18px;text-align:left}
+.profile-crest{flex:none}
+.profile-crest .crest-slot{width:64px!important;height:72px!important}
+.profile-head{min-width:0;flex:1}
+.profile-head h2{margin:0 0 4px;font-size:clamp(20px,3vw,28px)}
+.profile-head .form-pills{margin-top:8px}
+.portrait-slot{position:relative;display:inline-grid;place-items:center;width:72px;height:80px;border-radius:12px;background:linear-gradient(135deg,#1a2632,#0d141b);border:1px solid var(--line);overflow:hidden}
+.portrait-initials{font:700 26px Arial,sans-serif;color:rgba(255,255,255,.22)}
+.portrait-slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+/* Skeleton variants shaped to their content */
+.skeleton-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#141e28,#0e151c)}
+.skeleton-card .skeleton-line{background:linear-gradient(90deg,#121b24 20%,#1c2a37 40%,#121b24 60%);background-size:300% 100%;animation:shimmer 1.4s ease-in-out infinite}
+.rank-table .skeleton-line{height:16px;border-radius:6px}
+
+@media(max-width:560px){
+ .hero-side .crest-slot{width:38px!important;height:42px!important}
+ .hero-vs{min-width:84px}
+ .profile-hero{gap:12px}
+ .profile-crest .crest-slot{width:48px!important;height:54px!important}
+ .portrait-slot{width:56px;height:64px}
+ .portrait-initials{font-size:20px}
+ .news-card:hover{transform:none}
+ .pick-row:hover{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .hero-countdown.is-live,.news-card,.pick-row,.skeleton-card .skeleton-line{animation:none!important;transition:none!important}
+ .news-card:hover,.pick-row:hover,.pick-row:active{transform:none!important}
+}
