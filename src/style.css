@@ -715,3 +715,18 @@ body>header .top{max-width:1280px;margin-inline:auto}
 @media(max-width:780px){.news-featured{grid-template-columns:1fr}.news-featured-media{min-height:200px}}
 @media(max-width:560px){.news-featured-body{padding:16px}.news-featured-media{min-height:180px}.news-ticker-item{min-width:220px}.news-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.news-ticker-item,.news-featured,.news-section-more{transition:none}}
+
+#topPicks .picks-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:12px}
+.daily-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;align-items:center}
+.daily-pick:first-child{border-color:#91703d;background:linear-gradient(125deg,#24251e,#151c22)}
+.daily-meta,.daily-selection{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.daily-meta b{color:var(--text);margin-right:6px}
+.daily-fixture,.daily-team,.daily-chance{display:grid;gap:6px}
+.daily-team{grid-template-columns:24px minmax(0,1fr);align-items:center;font-weight:700;overflow-wrap:anywhere}
+.daily-team .crest-slot{width:24px!important;height:24px!important}
+.daily-chance{text-align:right;font-variant-numeric:tabular-nums;gap:0}
+.daily-chance strong{font-size:26px;color:var(--gold)}
+.daily-chance small{font-size:11px;color:var(--muted)}
+.daily-selection{border-top:1px solid var(--line);padding-top:9px}
+.daily-selection b{color:var(--text)}
+.daily-selection span{float:right;color:var(--gold)}

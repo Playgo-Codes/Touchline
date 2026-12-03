@@ -62,12 +62,6 @@ function crest(name,match=null){
 function teamBlock(name,score,match){return '<div class="team">'+crest(name,match)+'<span class="team-name">'+escapeHTML(name)+'</span>'+(Number.isInteger(score)?'<b class="team-score">'+score+'</b>':'')+'</div>'}
 const NAME_ABBR={'manchester united':'Man Utd','manchester city':'Man City','tottenham hotspur':'Tottenham','tottenham':'Tottenham','newcastle united':'Newcastle','wolverhampton':'Wolves','wolverhampton wanderers':'Wolves','brighton & hove albion':'Brighton','brighton and hove albion':'Brighton','real sociedad':'R. Sociedad','real betis':'R. Betis','real madrid':'Real Madrid','atletico madrid':'Atlético','athletic bilbao':'Athletic','athletic club':'Athletic','borussia dortmund':'B. Dortmund','borussia mönchengladbach':'B. M\'gladbach','borussia monchengladbach':'B. M\'gladbach','paris saint-germain':'PSG','paris saint germain':'PSG','bayern munich':'Bayern','bayern münchen':'Bayern','eintracht frankfurt':'Eintracht','bayer leverkusen':'Leverkusen','vfl wolfsburg':'Wolfsburg','sc freiburg':'Freiburg','vfb stuttgart':'Stuttgart','1. fc union berlin':'Union Berlin','rasenballsport leipzig':'RB Leipzig','rb leipzig':'RB Leipzig','ac milan':'Milan','inter milan':'Inter','internazionale':'Inter','as roma':'Roma','juventus':'Juventus','ssc napoli':'Napoli','ss lazio':'Lazio','atalanta':'Atalanta','fiorentina':'Fiorentina','olympique lyonnais':'Lyon','olympique de marseille':'Marseille','paris fc':'Paris FC','as monaco':'Monaco','lille osc':'Lille','stade rennais':'Rennes','ogc nice':'Nice','rc lens':'Lens','fc copenhagen':'Copenhagen','rangers':'Rangers','celtic':'Celtic','ajax':'Ajax','psv eindhoven':'PSV','feyenoord':'Feyenoord','benfica':'Benfica','fc porto':'Porto','sporting cp':'Sporting','sporting braga':'Braga','club brugge':'Club Brugge','anderlecht':'Anderlecht','galatasaray':'Galatasaray','fenerbahçe':'Fenerbahçe','besiktas':'Beşiktaş','shakhtar donetsk':'Shakhtar','dynamo kyiv':'Dynamo Kyiv','maccabi tel aviv':'Maccabi','al hilal':'Al Hilal','al nassr':'Al Nassr','al ahli':'Al Ahli','young boys':'Young Boys','red bull salzburg':'Salzburg','sturm graz':'Sturm Graz','rapid wien':'Rapid Wien','slavia praha':'Slavia','sparta praha':'Sparta','legia warsaw':'Legia','rakow czestochowa':'Raków','panathinaikos':'Panathinaikos','paok':'PAOK','olympiacos':'Olympiacos','aek athens':'AEK','malmö ff':'Malmö','djurgårdens':'Djurgården','ferencváros':'Ferencváros','qarabağ':'Qarabağ','dinamo zagreb':'Dinamo Zagreb','hajduk split':'Hajduk','crvena zvezda':'Crvena Zvezda','partizan':'Partizan','luftëtari':'Luftëtari','auckland city':'Auckland City','al jazeera':'Al Jazeera'};
 function shortName(name){const key=String(name||'').toLowerCase().trim();return NAME_ABBR[key]||name}
-function verifiedPicks(){
- const now=Date.now();
- return data.matches.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>now&&Date.parse(m.kickoff)<=now+14*86400000&&m.recommendation?.team&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1))
-  .sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
-}
-function pickHeroMatch(){const picks=verifiedPicks();if(picks.length)return picks[0];return data.matches.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>Date.now()).sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff))[0]||null}
 function countdownText(m){
  const status=matchStatus(m);
  if(status==='live'){const clock=typeof m.matchClock==='string'&&/^\d{1,3}(?:\+\d{1,2})?$/.test(m.matchClock)?m.matchClock:Number.isInteger(m.minute)?String(m.minute):'';return {label:'LIVE',detail:clock?clock+"'":m.half==='HT'?'HT':'',cls:'is-live'}}
@@ -77,48 +71,44 @@ function countdownText(m){
  return {label:d>0?d+'d '+pad(h)+':'+pad(mi)+':'+pad(s):pad(h)+':'+pad(mi)+':'+pad(s),detail:'to kick-off',cls:'is-soon'};
 }
 function pickPct(v){return Number.isFinite(v)&&v>=0&&v<=1?pct(v):'—'}
-function heroHTML(m){
- const c=countdownText(m),pick=m.recommendation?.team,prob=m.recommendation?.winProbability;
+function heroHTML({match:m,team:pick,probability:prob,recorded}){
+ const c=countdownText(m),probs=recorded?m.recordedWinForecast.probs:m.probs;
  const teamHref=n=>'#team/'+(teamIdentity(n,m)||'')+'/'+encodeURIComponent(n).replace(/'/g,'%27');
  return '<span class="kicker">Match of the day</span>'
-  +'<div class="hero-comp">'+escapeHTML(m.league||'Premier League')+' · '+day(m.kickoff)+'</div>'
+  +'<div class="hero-comp">'+escapeHTML(m.league||'Premier League')+' · '+day(m.kickoff)+' · '+time(m.kickoff)+'</div>'
   +'<div class="hero-teams">'
    +'<a class="hero-side" href="'+teamHref(m.home)+'" data-team-profile>'+crest(m.home,m)+'<span class="hero-name">'+escapeHTML(shortName(m.home))+'</span></a>'
-   +'<div class="hero-vs"><span class="hero-countdown '+c.cls+'" data-hero-countdown aria-live="off">'+escapeHTML(c.label)+'</span>'+(c.detail?'<small>'+escapeHTML(c.detail)+'</small>':'')+'</div>'
+   +'<div class="hero-vs"><span class="hero-countdown '+c.cls+'" data-hero-countdown="'+data.matches.indexOf(m)+'" aria-live="off">'+escapeHTML(c.label)+'</span>'+(c.detail?'<small>'+escapeHTML(c.detail)+'</small>':'')+'</div>'
    +'<a class="hero-side" href="'+teamHref(m.away)+'" data-team-profile>'+crest(m.away,m)+'<span class="hero-name">'+escapeHTML(shortName(m.away))+'</span></a>'
   +'</div>'
-  +(pick?'<div class="hero-pick"><span class="pick-badge">Pick · '+escapeHTML(shortName(pick))+'</span><span class="hero-prob">'+pickPct(prob)+'</span></div>'+probabilityBar(m):'<p class="hero-pending">Prediction pending · verified forecast not yet available</p>')
-  +'<button type="button" data-match="'+data.matches.indexOf(m)+'">Match preview</button>';
+  +(pick?'<div class="hero-pick"><span class="pick-badge">Pick · '+escapeHTML(shortName(pick))+'</span><span class="hero-prob">'+pickPct(prob)+'</span></div>'+probabilityBar({probs}):'<p class="hero-pending">Prediction pending · verified forecast not yet available</p>')
+  +'<button type="button" data-match="'+data.matches.indexOf(m)+'">Match review</button>';
 }
 function topPicksHTML(list){
- return list.map(({match:m,team:pick,probability,recorded},i)=>{
-  return '<button type="button" class="pick-row" data-match="'+data.matches.indexOf(m)+'" style="--i:'+i+'" aria-label="'+escapeHTML(m.home+' vs '+m.away+', pick '+pick+' at '+pickPct(probability)+', open match')+'">'
-   +'<span class="pick-rank">#'+(i+1)+'</span>'
-   +'<span class="pick-match">'+crest(m.home,m)+'<span class="pick-name">'+escapeHTML(shortName(m.home))+'</span>'
-   +'<span class="pick-vs" aria-hidden="true">v</span>'
-   +crest(m.away,m)+'<span class="pick-name">'+escapeHTML(shortName(m.away))+'</span></span>'
-   +'<span class="pick-badge">Pick · '+escapeHTML(shortName(pick))+'</span>'
-   +'<span class="pick-prob">'+(m.status==='finished'?'FT · ':m.status==='live'?'Live · ':time(m.kickoff)+' · ')+pickPct(probability)+'</span>'
-   +'<span class="pick-arrow" aria-hidden="true">›</span>'
-   +'</button>';
+ return list.map(({match:m,team,probability,recorded},i)=>{
+  const kickoff=m.status==='finished'?'Full time':m.status==='live'?'Live':time(m.kickoff);
+  const side=name=>'<span class="daily-team">'+crest(name,m)+'<span>'+escapeHTML(shortName(name))+'</span></span>';
+  return '<button type="button" class="pick-row daily-pick" data-match="'+data.matches.indexOf(m)+'" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+team+' win probability '+pickPct(probability)+', '+kickoff+', open match review')+'">'
+   +'<span class="daily-meta"><b>#'+(i+1)+'</b> '+escapeHTML(m.league)+' · '+escapeHTML(kickoff)+'</span>'
+   +'<span class="daily-fixture">'+side(m.home)+side(m.away)+'</span>'
+   +'<span class="daily-chance"><strong>'+pickPct(probability)+'</strong><small>win chance</small></span>'
+   +'<span class="daily-selection">'+(recorded?'Recorded pick':'Pick')+' · <b>'+escapeHTML(shortName(team))+'</b><span aria-hidden="true">›</span></span></button>';
  }).join('');
 }
-function renderHero(){
+function renderHero(hero){
  const feature=$('#feature');if(!feature)return;
  if(!data.matches.length){feature.hidden=false;feature.innerHTML='<div class="hero hero-match">'+heroSkeleton()+'</div>';return;}
- const hero=pickHeroMatch();
  if(!hero){feature.hidden=true;feature.innerHTML='';return;}
  feature.hidden=false;
  feature.innerHTML='<div class="hero hero-match">'+heroHTML(hero)+'</div>';
  updateHeroCountdown();
 }
-function renderTopPicks(){
+function renderTopPicks(picks){
  const panel=$('#topPicks');if(!panel)return;
- const picks=topWinPicks(data.matches);
  panel.hidden=false;
- panel.innerHTML='<div class="sectionhead"><h2>Today’s top 10 team win probabilities</h2><span class="meta">'+escapeHTML(day(Date.now()))+' · EAT · '+pct(dailyPickMinimum)+' minimum</span></div>'+(picks.length?'<div class="picks-list">'+topPicksHTML(picks)+'</div>':'<p class="match-note">'+(syncing?'Checking today’s forecasts…':'No team meets today’s '+pct(dailyPickMinimum)+' win probability minimum.')+'</p>');
+ panel.innerHTML='<div class="sectionhead"><h2>Today’s best picks</h2><span class="meta">'+escapeHTML(day(Date.now()))+' · EAT · Top 10 · '+pct(dailyPickMinimum)+' minimum</span></div>'+(picks.length?'<div class="picks-list">'+topPicksHTML(picks)+'</div>':'<p class="match-note">'+(syncing?'Checking today’s forecasts…':'No team meets today’s '+pct(dailyPickMinimum)+' win probability minimum.')+'</p>');
 }
-function updateHeroCountdown(){const el=document.querySelector('[data-hero-countdown]');if(!el)return;const m=pickHeroMatch();if(!m)return;const c=countdownText(m);el.textContent=c.label;el.className='hero-countdown '+c.cls}
+function updateHeroCountdown(){const el=document.querySelector('[data-hero-countdown]');if(!el)return;const m=data.matches[Number(el.dataset.heroCountdown)];if(!m)return;const c=countdownText(m);el.textContent=c.label;el.className='hero-countdown '+c.cls}
 function heroSkeleton(){return '<span class="skeleton-line" style="display:inline-block;height:14px;width:120px;border-radius:999px"></span><div class="hero-teams"><span class="skeleton-line" style="height:36px;width:30%"></span><span class="skeleton-line" style="height:48px;width:130px"></span><span class="skeleton-line" style="height:36px;width:30%"></span></div><div class="skeleton-line" style="height:9px;width:100%"></div>'}
 function topPicksSkeleton(){return Array.from({length:5},()=>'<div class="pick-row skeleton-row"><span class="skeleton-line" style="height:18px;flex:1"></span><span class="skeleton-line" style="height:18px;width:64px"></span></div>').join('')}
 function newsCardSkeleton(n=6){return Array.from({length:n},()=>'<article class="news-card skeleton-card"><div class="skeleton-line" style="height:0;padding-top:56.25%;border-radius:8px"></div><div class="news-card-body"><span class="skeleton-line" style="height:12px;width:50%"></span><span class="skeleton-line" style="height:18px;width:90%"></span><span class="skeleton-line" style="height:18px;width:70%"></span></div></article>').join('')}
@@ -550,7 +540,7 @@ function render(){
  const hero=$('#siteHero');if(hero)hero.hidden=page!=='overview';
  $('#title').textContent={overview:'Match overview',fixtures:'Fixtures',agents:'Agent lineup'}[page];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
- if(page==='overview'){renderHero();renderTopPicks();}else{$('#feature').hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;}
+ if(page==='overview'){const picks=topWinPicks(data.matches);renderHero(picks[0]);renderTopPicks(picks);}else{$('#feature').hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;}
  $('#fixturesPanel').hidden=page==='agents';$('#agentsPanel').hidden=page!=='agents';
  fillTeams();
  const leagues=[...new Set([...data.matches.map(m=>m.league||'Premier League'),...(data.feed?.providers||[]).map(p=>p.league)])].sort();
