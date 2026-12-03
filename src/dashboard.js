@@ -156,32 +156,37 @@ function predictionSummary(list){
  const won=finished.filter(m=>predictionVerdict(m)==='won').length,lost=finished.filter(m=>predictionVerdict(m)==='lost').length,pending=finished.filter(m=>predictionVerdict(m)==='pending').length;
  return '<p class="match-note"><strong class="summary-won">Won '+won+'</strong> · <strong class="summary-lost">Lost '+lost+'</strong> · Pending '+pending+' · Other '+(finished.length-won-lost-pending)+' · Accuracy '+(won+lost?(100*won/(won+lost)).toFixed(1)+'%':'—')+'</p>';
 }
-function filterSummary(){
- // Count ALL matches in data (not just filtered) by status and date for a global overview.
- const all=data.matches||[];
- const todayKey=dateKey(Date.now()),tomorrowKey=dateKey(Date.now()+86400000);
- const byStatus={live:0,upcoming:0,finished:0,postponed:0,cancelled:0,suspended:0,unknown:0};
- const byDate={today:0,tomorrow:0,other:0};
- const byPrediction={verified:0,shadow:0,pending:0};
- for(const m of all){
-  const s=matchStatus(m);if(byStatus[s]!==undefined)byStatus[s]++;
-  const dk=dateKey(m.kickoff);
-  if(dk===todayKey)byDate.today++;else if(dk===tomorrowKey)byDate.tomorrow++;else byDate.other++;
-  if(s==='upcoming'&&(m.analysisPending||m.predictionReason))byPrediction.pending++;
-  else if(m.verification?.passed===true&&m.recommendation?.team)byPrediction.verified++;
-  else if(m.cafShadow||m.competitionShadow||m.mode==='shadow')byPrediction.shadow++;
+function matchesBoardScope(m){
+ return inPerformancePeriod(m)&&(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league);
+}
+function matchesPrediction(m){
+ return predictionFilter==='all'||(matchStatus(m)==='finished'&&(predictionFilter==='settled'?['won','lost'].includes(predictionVerdict(m)):predictionVerdict(m)===predictionFilter));
+}
+function updateBoardCounts(){
+ const days={all:0,today:0,tomorrow:0},statuses={all:0};
+ const today=dateKey(Date.now()),tomorrow=dateKey(Date.now()+86400000),selectedDay=chosenDate();
+ let verified=0,awaiting=0;
+ for(const m of data.matches){
+  if(!matchesBoardScope(m))continue;
+  const day=dateKey(m.kickoff),state=matchStatus(m);
+  if((status==='all'||state===status)&&matchesPrediction(m)){
+   days.all++;
+   if(day===today)days.today++;
+   if(day===tomorrow)days.tomorrow++;
+  }
+  if(selectedDay&&day!==selectedDay)continue;
+  statuses.all++;statuses[state]=(statuses[state]||0)+1;
+  if(state!=='upcoming'||(status!=='all'&&status!=='upcoming'))continue;
+  if(m.analysisPending||m.predictionReason)awaiting++;
+  else if(m.verification?.passed&&m.recommendation?.team)verified++;
  }
- const isActive=(filter)=>{if(filter==='live')return status==='live';if(filter==='upcoming')return status==='upcoming';if(filter==='finished')return status==='finished';if(filter==='today')return shortcut==='today';if(filter==='tomorrow')return shortcut==='tomorrow';return false;};
- const chip=(cls,label,count,filterAction)=>count?'<button type="button" class="summary-chip '+cls+(isActive(filterAction)?' active':'')+'" data-summary-filter="'+filterAction+'" aria-pressed="'+isActive(filterAction)+'"><i></i>'+label+' <b>'+count+'</b></button>':'';
- return (byStatus.live||byDate.today||byDate.tomorrow||byStatus.upcoming||byStatus.finished||byPrediction.verified||byPrediction.pending)?'<div class="filter-summary" role="status" aria-live="polite">'
- +chip('chip-live','Live',byStatus.live,'live')
- +chip('chip-today','Today',byDate.today,'today')
- +chip('chip-tomorrow','Tomorrow',byDate.tomorrow,'tomorrow')
- +chip('chip-upcoming','Upcoming',byStatus.upcoming,'upcoming')
- +chip('chip-finished','Finished',byStatus.finished,'finished')
- +chip('chip-verified','Verified',byPrediction.verified,'')
- +chip('chip-pending','Awaiting',byPrediction.pending,'')
- +'</div>':'';
+ for(const badge of document.querySelectorAll('.filter-count')){
+  const {day,status}=badge.parentElement.dataset;
+  badge.textContent=day?days[day]:statuses[status]||0;
+ }
+ const selectedExtra=document.querySelector('.status-more-menu [aria-pressed="true"]');
+ $('.status-more summary').textContent=selectedExtra?selectedExtra.firstChild.textContent.trim():'More';
+ $('#boardPrediction').textContent=[verified&&verified+' verified',awaiting&&awaiting+' awaiting analysis'].filter(Boolean).join(' · ');
 }
 function countdown(kickoff){
  const ms=Date.parse(kickoff)-Date.now();
@@ -221,7 +226,7 @@ function inPerformancePeriod(m){
  if(period==='season'){const d=new Date(),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);return Date.parse(m.kickoff)>=Date.UTC(year,6,1);}
  return true;
 }
-function visible(){const d=chosenDate();return data.matches.filter(m=>inPerformancePeriod(m)&&(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&(predictionFilter==='all'||matchStatus(m)==='finished'&&(predictionFilter==='settled'?['won','lost'].includes(predictionVerdict(m)):predictionVerdict(m)===predictionFilter))).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
+function visible(){const d=chosenDate();return data.matches.filter(m=>matchesBoardScope(m)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&matchesPrediction(m)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
 function fillTeams(){
  const select=$('#team'),names=teams();
  select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');
@@ -247,11 +252,11 @@ function fixtureList(page){
  const more=status==='finished'?'<div class="match-note" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span>Showing '+(all.length?offset+1:0)+'–'+(offset+list.length)+' of '+all.length+' finished matches · Page '+historyPage+' of '+pages+'</span><div role="navigation" aria-label="Finished match pages" style="display:flex;flex-wrap:wrap;gap:6px">'+pageButton(1,'First',historyPage===1)+pageButton(historyPage-1,'Previous',historyPage===1)+numbers+pageButton(historyPage+1,'Next',historyPage===pages)+pageButton(pages,'Last',historyPage===pages)+'</div></div>':'';
 
 
- if(!list.length){const next=nextMatchdayKey();return filterSummary()+'<div class="empty-state"><p>No matches for this status, date, league or team.</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
- if(page==='overview')return filterSummary()+fallbackBanner+predictionSummary(all)+list.map(card).join('')+more;
+ if(!list.length){const next=nextMatchdayKey();return '<div class="empty-state"><p>No matches for this status, date, league or team.</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
+ if(page==='overview')return fallbackBanner+predictionSummary(all)+list.map(card).join('')+more;
  const groups=[];
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
- return filterSummary()+fallbackBanner+predictionSummary(all)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('')+more;
+ return fallbackBanner+predictionSummary(all)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('')+more;
 }
 const teamProfileCache=new Map(),teamProfilePending=new Set();
 function honoursHTML(records){
@@ -514,8 +519,8 @@ function render(){
  fillTeams();
  const leagues=[...new Set([...data.matches.map(m=>m.league||'Premier League'),...(data.feed?.providers||[]).map(p=>p.league)])].sort();
  $('#league').innerHTML='<option value="">All leagues</option>'+leagues.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');$('#league').value=league;
- $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.status===status));if(b.dataset.status==='unknown')b.textContent='? Status unconfirmed';});$('#feed-note').textContent='Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
- $('#predictionFilter').value=predictionFilter;$('#cards').innerHTML=fixtureList(page);
+ $('#date').value=chosenDate();document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===shortcut)));document.querySelectorAll('[data-status]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.status===status));});$('#feed-note').textContent='Football fixtures · '+(data.fresh?'Fixtures refreshed':'Saved fixtures')+' · '+feedText();
+ updateBoardCounts();$('#predictionFilter').value=predictionFilter;$('#cards').innerHTML=fixtureList(page);
  renderAgents();
 }
 let agentReceivedAt=0,agentConnection='waiting',nextAgentPoll=0;
@@ -744,7 +749,6 @@ function agentDetail(i){
 }
 document.addEventListener('keydown',e=>{const card=e.target.closest('.compact-match');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();card.click();}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-team-profile],[data-league-profile]')){$('#matchDetail')?.close();return;}
- const summaryChip=e.target.closest('[data-summary-filter]');if(summaryChip){const f=summaryChip.dataset.summaryFilter;if(f==='live'||f==='upcoming'||f==='finished'){status=f;predictionFilter='all';shortcut='all';date='';if(location.hash!=='#fixtures')location.hash='fixtures';else render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='today'){shortcut='today';date='';status='all';predictionFilter='all';if(location.hash!=='#fixtures')location.hash='fixtures';else render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='tomorrow'){shortcut='tomorrow';date='';status='all';predictionFilter='all';if(location.hash!=='#fixtures')location.hash='fixtures';else render();$('#cards').scrollIntoView({block:'start'});return;}}
  const pageControl=e.target.closest('[data-history-page]');if(pageControl&&!pageControl.disabled){historyPage=Math.max(1,Number(pageControl.dataset.historyPage)||1);render();document.getElementById('cards')?.scrollIntoView({block:'start'});return;}
  const metric=e.target.closest('[data-history-filter]');if(metric){team='';query='';league='';date='';shortcut='all';status='finished';predictionFilter=metric.dataset.historyFilter;$('#search').value='';render();$('#cards').scrollIntoView({block:'start'});return;}
  if(e.target.closest('.close'))return $('#matchDetail').close();
@@ -764,7 +768,7 @@ async function refresh(){
  }catch(error){console.error('Touchline schedule refresh failed',error);data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
-$('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';render()});
+$('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';const menu=b.closest('details');if(menu){menu.open=false;menu.querySelector('summary').focus()}render()});
 $('#team').onchange=()=>{team=$('#team').value;render()};
 $('#date').parentElement.insertAdjacentHTML('afterend','<label>Prediction result<select id="predictionFilter"><option value="all">All predictions</option><option value="settled">Settled</option><option value="won">Won</option><option value="lost">Lost</option><option value="pending">Pending</option><option value="not-recorded">Not recorded</option><option value="conflict">Under review</option><option value="unavailable">Unavailable</option></select></label>');
 $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').value;if(predictionFilter!=='all')status='finished';render()};
