@@ -9,12 +9,12 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Inspect provider schema and production health
         run: |
           python - <<'PY'
-          import urllib.request,json
+          import urllib.request,urllib.error,json
           urls=['https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/360/roster','https://touchline.mgyf97n49t.workers.dev/rank-health','https://touchline.mgyf97n49t.workers.dev/player-rank']
           for url in urls:
               try:
@@ -41,4 +41,24 @@ jobs:
                   print('COMPETITION_COMPARISON '+json.dumps({'code':code,'season':p.get('season'),'team':(p.get('team') or {}).get('id'),'rows':rows}))
               except Exception as e:
                   print('COMPETITION_ERROR',code,str(e))
+          for code in ['eng.1','esp.1','ger.1','ita.1','fra.1','ned.1','por.1','uefa.champions','uefa.europa','uefa.europa.conf','eng.2','sco.1','bel.1','tur.1','eng.fa','caf.champions','caf.confed','caf.nations','fifa.world','ksa.1']:
+              try:
+                  base='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code
+                  with urllib.request.urlopen(base+'/teams?limit=10',timeout=5) as r: p=json.load(r)
+                  teams=[t['team'] for s in p.get('sports',[]) for l in s.get('leagues',[]) for t in l.get('teams',[]) if 'team' in t]
+                  if not teams: print('NO_TEAMS',code); continue
+                  with urllib.request.urlopen(base+'/teams/'+str(teams[0]['id'])+'/roster',timeout=5) as r: p=json.load(r)
+                  metrics={}
+                  for g in p.get('athletes',[]):
+                      for a in g.get('items',[g]):
+                          pos=(a.get('position') or {}).get('abbreviation','unknown')
+                          metrics.setdefault(pos,set()).update(s['name'] for c in (a.get('statistics') or {}).get('splits',{}).get('categories',[]) for s in c.get('stats',[]) if 'name' in s)
+                  print('COVERAGE '+json.dumps({'code':code,'season':p.get('season'),'metrics':{k:sorted(v) for k,v in metrics.items()}}))
+              except Exception as e: print('COVERAGE_ERROR',code,str(e))
+          for path in ['/health','/rank-health','/player-rank']:
+              try:
+                  req=urllib.request.Request('https://touchline.mgyf97n49t.workers.dev'+path,headers={'User-Agent':'Touchline-Production-Verification/1.0','Accept':'application/json'})
+                  with urllib.request.urlopen(req,timeout=10) as r: print('PRODUCTION',path,r.status,r.read(1000).decode(errors='replace'))
+              except urllib.error.HTTPError as e: print('PRODUCTION_ERROR',path,e.code,dict(e.headers),e.read(500).decode(errors='replace'))
+              except Exception as e: print('PRODUCTION_ERROR',path,str(e))
           PY
