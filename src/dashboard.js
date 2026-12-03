@@ -12,6 +12,7 @@ const keyOf=m=>m.providerId?(m.league+'|'+m.providerId):(m.league||'Premier Leag
 let data=JSON.parse($('#schedule-data').textContent);
 let team='',query='',league='',date='',shortcut='all',status='upcoming',predictionFilter='all';
 const dateKey=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Dar_es_Salaam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+const currentSeason=()=>{const d=new Date(),y=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);return y+'/'+String(y+1).slice(-2)};
 const normalize=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 function matchStatus(m){
  if(m.stale&&m.status==='live')return 'unknown';
@@ -303,7 +304,7 @@ function renderTeamProfile(id,name){
  const leagues=[...new Set([...matches.map(m=>m.league),...[...leagueCache.entries()].filter(([n,p])=>p.groups?.some(g=>g.teams.some(t=>t.id===id))).map(([n])=>n)])];
  $('#title').textContent=name;$('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
- panel.innerHTML='<p><a href=\"#fixtures\">← Fixtures</a></p><nav class=\"subnav\" aria-label=\"Profile sections\"><button type=\"button\" data-subnav=\"profile-summary\">Overview</button><button type=\"button\" data-subnav=\"profile-results\">Matches</button><button type=\"button\" data-subnav=\"profile-club\">Squad</button><button type=\"button\" data-subnav=\"profile-history\">Stats</button></nav><div class=\"hero profile-hero\" style=\"margin:16px 0\"><div class="profile-crest">'+crest(name)+'</div><div class="profile-head"><h2>'+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p>'+teamRankSection(id,leagues)+formPills+'</div></div><h2 id=\"profile-summary\">Team summary</h2><p class="match-note">Statistics from available Touchline fixtures in the 2026/27 season.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><h3>Home / Away split</h3><div class="stat-row stat-heading"><b>Played</b><span>Venue</span><b>W-D-L</b></div>'+splitRow('Home',split.home)+splitRow('Away',split.away)+'<div class=\"sectionhead\" id=\"profile-results\"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div><div class=\"sectionhead\" id=\"profile-club\"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3 id=\"profile-history\">Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Trophy cabinet</h3>'+honoursHTML(teamProfileCache.get(leagues[0]+'|'+id)?.honours)+'';
+ panel.innerHTML='<p><a href=\"#fixtures\">← Fixtures</a></p><nav class=\"subnav\" aria-label=\"Profile sections\"><button type=\"button\" data-subnav=\"profile-summary\">Overview</button><button type=\"button\" data-subnav=\"profile-results\">Matches</button><button type=\"button\" data-subnav=\"profile-club\">Squad</button><button type=\"button\" data-subnav=\"profile-history\">Stats</button></nav><div class=\"hero profile-hero\" style=\"margin:16px 0\"><div class="profile-crest">'+crest(name)+'</div><div class="profile-head"><h2>'+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p>'+teamRankSection(id,leagues)+formPills+'</div></div><h2 id=\"profile-summary\">Team summary</h2><p class="match-note">Statistics from available Touchline fixtures in the '+currentSeason()+' season.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><h3>Home / Away split</h3><div class="stat-row stat-heading"><b>Played</b><span>Venue</span><b>W-D-L</b></div>'+splitRow('Home',split.home)+splitRow('Away',split.away)+'<div class=\"sectionhead\" id=\"profile-results\"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div><div class=\"sectionhead\" id=\"profile-club\"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3 id=\"profile-history\">Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Trophy cabinet</h3>'+honoursHTML(teamProfileCache.get(leagues[0]+'|'+id)?.honours)+'';
 }
 function leagueLink(name){return '<a href="#league/'+encodeURIComponent(name).replace(/'/g,'%27')+'" data-league-profile>'+escapeHTML(name)+'</a>';}
 const leagueCache=new Map(),leaguePending=new Set();
@@ -508,7 +509,7 @@ function render(){
  const hero=$('#siteHero');if(hero)hero.hidden=page!=='overview';
  $('#title').textContent={overview:'Match overview',fixtures:'Fixtures',agents:'Agent lineup'}[page];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
- if(page==='overview'){renderHero();renderTopPicks();}else{$('#feature').hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;}
+ if(page==='overview'){renderHero();}else{$('#feature').hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;}
  $('#fixturesPanel').hidden=page==='agents';$('#agentsPanel').hidden=page!=='agents';
  fillTeams();
  const leagues=[...new Set([...data.matches.map(m=>m.league||'Premier League'),...(data.feed?.providers||[]).map(p=>p.league)])].sort();
@@ -774,6 +775,7 @@ performancePanel.innerHTML='<div class="sectionhead"><h2>Prediction performance<
 const toppicksPanel=document.createElement('section');
 toppicksPanel.id='topPicks';
 toppicksPanel.setAttribute('aria-live','polite');
+toppicksPanel.hidden=true; // Top 5 picks section hidden — fixture board shows ranked picks, avoiding duplication
 $('#feature').after(toppicksPanel);
 toppicksPanel.after(performancePanel);
 let performanceData=null,performanceBusy=false;

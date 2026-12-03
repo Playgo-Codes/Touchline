@@ -13,7 +13,7 @@ export async function readTeamRank(request,env,now=Date.now()){
  const rows=sources.flatMap(s=>Array.isArray(s?.matches)?s.matches:[]).filter(m=>m.league===league&&Date.parse(m.date)>=seasonStart&&Date.parse(m.date)<now&&m.provenance?.provider==='ESPN'&&m.provenance?.recordId);
  const result=rankTeams(rows);
  const collection=await env.LIVE_CACHE.get('expanded-history-status:'+league,'json').catch(()=>null);
- return Response.json({league,method:result.method,minMatches:result.minMatches,from:new Date(seasonStart).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in the 2026/27 season; coverage incomplete',conflicts:result.conflicts,verifiedMatches:rows.length,teamsWithRecords:(result.groups[league]||[]).length,lastCollectedAt:collection?.lastSuccessfulProcessing||collection?.checkedAt||null,teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
+ return Response.json({league,method:result.method,minMatches:result.minMatches,from:new Date(seasonStart).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in the '+year+'/'+String(year+1).slice(-2)+' season; coverage incomplete',conflicts:result.conflicts,verifiedMatches:rows.length,teamsWithRecords:(result.groups[league]||[]).length,lastCollectedAt:collection?.lastSuccessfulProcessing||collection?.checkedAt||null,teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
  }catch{return Response.json({error:'Ranking evidence unavailable'},{status:503});}
 }
 

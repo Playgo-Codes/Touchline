@@ -106,7 +106,7 @@ export class PredictionLedger{
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
   allTime[mainState(p,r)]++;
  }
- // Season scope: current 2026/27 season (Aug 1 onward using the season formula).
+ // Season scope: current season (Aug 1 onward using the season formula).
  const seasonD=new Date(now+10800000),seasonYear=seasonD.getUTCFullYear()-(seasonD.getUTCMonth()<6?1:0),seasonStart=Date.UTC(seasonYear,6,1);
  const season=empty();
  for(const row of this.sql.exec("SELECT forecast,result FROM predictions WHERE kickoff>=? AND json_extract(forecast,'$.retroactive') IS NULL",new Date(seasonStart).toISOString()).toArray()){
