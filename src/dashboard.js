@@ -54,7 +54,7 @@ function crest(name,match=null){
  const slug=name.toLowerCase().replaceAll(' ','-'),id=teamIdentity(name,match);
  const image=Object.hasOwn(crestImages,slug)?crestImages[slug]:id?'https://a.espncdn.com/i/teamlogos/soccer/500/'+id+'.png':'';
  const initials=escapeHTML(name.split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase());
- return '<span class="crest-slot" style="display:inline-grid;place-items:center;position:relative;width:26px;height:29px;flex:none"><span aria-hidden="true" style="font-size:10px;color:#65786d">'+initials+'</span>'+(image?'<img class="club-crest" alt="" width="26" height="29" style="position:absolute;inset:0;background:white;object-fit:contain" loading="lazy" src="'+escapeHTML(image)+'" onerror="this.remove()">':'')+'</span>';
+ return '<span class="crest-slot" style="display:inline-grid;place-items:center;position:relative;width:26px;height:29px;flex:none"><span aria-hidden="true" style="font-size:10px;color:#65786d">'+initials+'</span>'+(image?'<img class="club-crest" alt="" width="26" height="29" style="position:absolute;inset:0;object-fit:contain" loading="lazy" src="'+escapeHTML(image)+'" onerror="this.remove()">':'')+'</span>';
 }
 function teamBlock(name,score,match){return '<div class="team">'+crest(name,match)+'<span class="team-name">'+escapeHTML(name)+'</span>'+(Number.isInteger(score)?'<b class="team-score">'+score+'</b>':'')+'</div>'}
 function roundedProbs(probs){const total=probs.reduce((a,b)=>a+b,0);const raw=probs.map(x=>100*x/total),out=raw.map(Math.floor);const order=[0,1,2].sort((a,b)=>(raw[b]-out[b])-(raw[a]-out[a]));for(let i=0;i<100-out.reduce((a,b)=>a+b,0);){const missing=100-out.reduce((a,b)=>a+b,0);for(let j=0;j<missing;j++)out[order[j]]++;break}return out}

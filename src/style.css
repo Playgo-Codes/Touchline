@@ -403,3 +403,17 @@ body>header .top{max-width:1280px;margin-inline:auto}
 }
 
 #newsPanel>.report{margin-bottom:14px}
+
+/* ===== Transparent crests and dark agent tiles ===== */
+.club-crest,.crest-slot,.crest-slot img{background:transparent!important}
+.club-crest{filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+
+.symbol{background:rgba(255,255,255,.06);border:1px solid var(--line);color:#b8e986;box-shadow:none}
+.agent-state{background:rgba(255,255,255,.07);color:var(--muted)}
+.agent-state.state-running,.agent-state.state-completed,.agent-state.state-checked{background:rgba(47,210,138,.14);color:#86f3c4}
+.agent-state.state-failed,.agent-state.state-stale{background:rgba(255,93,93,.14);color:#ff9b9b}
+.agent-state.state-degraded{background:rgba(233,185,73,.14);color:#f1d48a}
+.agent-work-track{background:rgba(255,255,255,.08)}
+.agent-work-track i{background:var(--blue)}
+.agent-work-track.done i{background:var(--green)}
+.agent-work-track.working i{background:linear-gradient(90deg,var(--blue),var(--green))}
