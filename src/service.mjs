@@ -1,3 +1,4 @@
+import {readTeamRank} from './rank-feed.mjs';
 import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
@@ -391,6 +392,7 @@ export default {
     const enabled=Boolean(url?.protocol==='https:'&&!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash&&env.NEWS_AUTH_PUBLIC_KEY);
     return Response.json({enabled},{headers:{'Cache-Control':'no-store'}});
    }
+   if(path==='/team-rank'&&request.method==='GET')return readTeamRank(request,env);
    if(path==='/news'&&request.method==='GET')return readNews(request,env);
    if(path==='/profile-history'&&request.method==='GET')return profileHistory(request,env);
    if(path==='/league-profile'&&request.method==='GET')return leagueProfile(request,env);
