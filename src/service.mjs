@@ -1,3 +1,4 @@
+import {collectExternalNews} from './external-news.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
 import {teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
@@ -97,7 +98,7 @@ export class SyncCoordinator {
   if(path==='/holdout'&&request.method==='GET')return Response.json(this.ledger.holdout());
   if(path==='/caf-ledger-health')return Response.json({competitions:cafLedgerHealth(this.pushSQL)});
   if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
-  if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null},{headers:{'Cache-Control':'no-store'}});}
+  if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
@@ -279,7 +280,23 @@ export class SyncCoordinator {
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
    let news={state:'skipped'};
-   try{if(env.NEWS_DISABLED!=='true'){const feed=await this.agents.storage.get('scoreboard-v1');const age=Date.now()-Date.parse(feed?.checkedAt||'');if(age>=0&&age<120000){const candidates=await matchNews(feed.games);news={state:'completed',...await publishNews(env,candidates)};}}}catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
+   try{
+    if(env.NEWS_DISABLED!=='true'){
+     const candidates=[];let externalState=env.NEWS_FEED_URL?'waiting':'not configured';
+     const feed=await this.agents.storage.get('scoreboard-v1');const age=Date.now()-Date.parse(feed?.checkedAt||'');
+     if(age>=0&&age<120000)candidates.push(...await matchNews(feed.games));
+     if(env.NEWS_FEED_URL){
+      const slot=Math.floor(Date.now()/300000),previous=await this.agents.storage.get('external-news-slot');
+      externalState=previous?.state||'waiting';
+      if(previous?.slot!==slot){
+       try{const result=await collectExternalNews(env);candidates.push(...result.articles);externalState=result.state;}
+       catch{externalState='failed';}
+       await this.agents.storage.put('external-news-slot',{slot,state:externalState});
+      }
+     }
+     news={state:externalState==='failed'?'degraded':'completed',externalState,...await publishNews(env,candidates)};
+    }
+   }catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
    try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}
    const durationMs=Date.now()-started;
    console.log('Agent cycle metrics',JSON.stringify({durationMs,ledger:ledger.state,push:push.state,expanded:expanded.state}));
