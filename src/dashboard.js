@@ -83,7 +83,17 @@ function cardClasses(m){const k=matchStatus(m),cls=['card'];if(scoreChanges.has(
 function evidenceGrade(m){const g=m.confidenceGrade?.grade;return g==='stronger-evidence'?'<span class="evidence-grade grade-strong">stronger evidence</span>':g==='moderate-evidence'?'<span class="evidence-grade grade-moderate">moderate evidence</span>':g==='limited-evidence'?'<span class="evidence-grade grade-limited">limited evidence</span>':''}
 function card(m,_i){const stagger=Math.min(Number.isInteger(_i)?_i:0,12);const style='--i:'+stagger;const cls=cardClasses(m);if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming'){return '<article class="'+cls+'" style="'+style+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0])+teamBlock(m.away,m.score?.[1])+'</div><p>'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></p>'+(m.score?'':matchStatus(m)==='upcoming'?'<p>'+escapeHTML(m.predictionReason||'Awaiting background analysis')+'</p>':'<p>Result not verified</p>')+fixtureEvidenceHTML(m)+predictionResultHTML(m)+marketResultsHTML(m)+'</article>'}return '<article class="'+cls+'" style="'+style+'" data-match="'+data.matches.indexOf(m)+'"><div class="row"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span><span class="time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></span></div><div class="statusline">'+statusBadge(m)+(m.score?' <b>'+m.score.join(' – ')+'</b>':'')+'</div><div class="teams">'+teamBlock(m.home)+teamBlock(m.away)+'</div><div class="row pick"><span>'+escapeHTML(m.pick)+'</span>'+evidenceGrade(m)+'<strong title="Model-estimated win probability, not observed accuracy">'+escapeHTML(m.confidence)+'</strong></div>'+probabilityBar(m)+fixtureEvidenceHTML(m)+'<div class="actions"><button class="analyse" data-analyse="'+escapeHTML(keyOf(m))+'">Analyse</button></div></article>'}
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
-function visible(){const d=chosenDate();return data.matches.filter(m=>(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&(predictionFilter==='all'||matchStatus(m)==='finished'&&predictionVerdict(m)===predictionFilter)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
+let historyLimit=24,historySignature='';
+function inPerformancePeriod(m){
+ if(status!=='finished')return true;
+ const period=$('#performancePeriod')?.value||'allTime',day=dateKey(m.kickoff),today=dateKey(Date.now());
+ if(period==='today')return day===today;
+ if(period==='yesterday')return day===dateKey(Date.now()-86400000);
+ if(period==='monthly')return day.slice(0,7)===today.slice(0,7);
+ if(period==='currentWeek'){const n=(new Date(today+'T00:00:00Z').getUTCDay()+6)%7;return day>=dateKey(Date.now()-n*86400000)&&day<=dateKey(Date.now()+(6-n)*86400000);}
+ return true;
+}
+function visible(){const d=chosenDate();return data.matches.filter(m=>inPerformancePeriod(m)&&(!team||m.home===team||m.away===team)&&(!query||[m.home,m.away].some(n=>normalize(n).includes(normalize(query))))&&(!league||(m.league||'Premier League')===league)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&(predictionFilter==='all'||matchStatus(m)==='finished'&&(predictionFilter==='settled'?['won','lost'].includes(predictionVerdict(m)):predictionVerdict(m)===predictionFilter))).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
 function fillTeams(){
  const select=$('#team'),names=teams();
  select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');
@@ -93,12 +103,17 @@ function fillTeams(){
 function fixtureList(page){
  const candidates=visible();
  const ranked=candidates.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
- const list=page==='overview'&&status==='upcoming'?ranked.slice(0,15):page==='overview'?candidates.slice(0,15):candidates;
+ const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,$('#performancePeriod')?.value]);
+ if(signature!==historySignature){historySignature=signature;historyLimit=24;}
+ const all=page==='overview'&&status==='upcoming'?ranked.slice(0,15):candidates;
+ const list=status==='finished'?all.slice(0,historyLimit):all;
+ const more=status==='finished'?'<p class="match-note">Showing '+list.length+' of '+all.length+' finished matches '+(list.length<all.length?'<button type="button" data-history-more>Load more</button>':'')+'</p>':'';
+
  if(!list.length)return '<p class="empty">'+(page==='overview'&&status==='upcoming'?'No evidence-backed predictions available for these filters. See Fixtures for all matches.':'No matches with the selected status, date, league and team filters.')+'</p>';
- if(page==='overview')return predictionSummary(list)+list.map(card).join('');
+ if(page==='overview')return predictionSummary(all)+list.map(card).join('')+more;
  const groups=[];
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
- return predictionSummary(list)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('');
+ return predictionSummary(all)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('')+more;
 }
 function render(){
  const page=['fixtures','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
@@ -278,6 +293,8 @@ function agentDetail(i){
  if(!$('#matchDetail').open)$('#matchDetail').showModal();
 }
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-history-more]')){historyLimit+=24;render();return;}
+ const metric=e.target.closest('[data-history-filter]');if(metric){team='';query='';league='';date='';shortcut='all';status='finished';predictionFilter=metric.dataset.historyFilter;$('#search').value='';render();$('#cards').scrollIntoView({block:'start'});return;}
  if(e.target.closest('.close'))return $('#matchDetail').close();
  const an=e.target.closest('[data-analyse]');
  if(an)return analyse(an.dataset.analyse);
@@ -297,7 +314,7 @@ async function refresh(){
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';render()});
 $('#team').onchange=()=>{team=$('#team').value;render()};
-$('#date').parentElement.insertAdjacentHTML('afterend','<label>Prediction result<select id="predictionFilter"><option value="all">All predictions</option><option value="won">Won</option><option value="lost">Lost</option><option value="pending">Pending</option><option value="not-recorded">Not recorded</option><option value="conflict">Under review</option><option value="unavailable">Unavailable</option></select></label>');
+$('#date').parentElement.insertAdjacentHTML('afterend','<label>Prediction result<select id="predictionFilter"><option value="all">All predictions</option><option value="settled">Settled</option><option value="won">Won</option><option value="lost">Lost</option><option value="pending">Pending</option><option value="not-recorded">Not recorded</option><option value="conflict">Under review</option><option value="unavailable">Unavailable</option></select></label>');
 $('#predictionFilter').onchange=()=>{predictionFilter=$('#predictionFilter').value;if(predictionFilter!=='all')status='finished';render()};
 $('#clearFilters').onclick=()=>{team='';query='';league='';date='';shortcut='all';status='all';predictionFilter='all';$('#search').value='';$('#league').value='';$('#team').value='';$('#date').value='';render()};
 const performancePanel=document.createElement('section');
@@ -316,7 +333,7 @@ function renderPerformance(){
  const settled=valid?c.won+c.lost:0;
  const rate=n=>settled?(100*n/settled).toFixed(1)+'%':'—';
  const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid?(c.overdue||0):'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
- $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>').join('');
+ $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>{const filter=({'Settled predictions':'settled','Won predictions':'won','Lost predictions':'lost'})[label];return filter?'<button type="button" class="performance-metric '+kind+'" data-history-filter="'+filter+'"><small>'+label+'</small><strong>'+value+'</strong></button>':'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>';}).join('');
  // Compact recommended-pick performance: genuine pre-match picks only,
  // tracked separately from the combined totals above.
  const recommended=performanceData?.recommendedPicks?.genuine?.[period];
@@ -346,7 +363,7 @@ async function refreshPerformance(){
  catch(error){console.error('Touchline performance refresh failed',error);}
  finally{performanceBusy=false;}
 }
-$('#performancePeriod').onchange=renderPerformance;
+$('#performancePeriod').onchange=()=>{renderPerformance();render();};
 function showPerformance(){performancePanel.hidden=['#fixtures','#agents'].includes(location.hash);if(!performancePanel.hidden)refreshPerformance();}
 window.addEventListener('hashchange',showPerformance);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerformance()});
