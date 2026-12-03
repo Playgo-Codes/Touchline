@@ -22,7 +22,7 @@ export async function leagueProfile(request,env){
  const league=new URL(request.url).searchParams.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
  if(!code)return Response.json({error:'Invalid competition'},{status:400});
  const champions=code==='uefa.champions'?uefaSeasonChampions:code==='eng.1'?premierLeagueChampions:code==='ger.1'?bundesligaChampions:(additionalChampions[code==='caf.nations'?'AFCON':league]||[]);
- const key='league-profile:v12:'+code;
+ const key='league-profile:v13:'+code;
  const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);if(cached)return Response.json(cached);
  try{
  const response=await fetch('https://site.api.espn.com/apis/v2/sports/soccer/'+code+'/standings',{signal:AbortSignal.timeout(6500)});
@@ -30,7 +30,8 @@ export async function leagueProfile(request,env){
  const payload=await response.json();
  const groups=(Array.isArray(payload.children)?payload.children:[payload]).map(g=>({name:g.name||league,teams:(g.standings?.entries||[]).filter(e=>e.team?.id).map(e=>({id:String(e.team.id),name:e.team.displayName||e.team.name,stats:Object.fromEntries((e.stats||[]).filter(s=>typeof s.name==='string'&&Number.isFinite(s.value)).map(s=>[s.name,s.value]))}))})).filter(g=>g.teams.length);
  if(!groups.length)throw Error('No standings returned');
- const result={league,groups,champions,historicalHonours:code==='uefa.champions'?uefaHonours:[],honoursScope:code==='uefa.champions'?'All-time title counts; not season-by-season champions':'Unavailable',source:'ESPN',retrievedAt:new Date().toISOString()};
+ const scoring=await competitionScorers(code);
+ const result={league,groups,scoring,champions,historicalHonours:code==='uefa.champions'?uefaHonours:[],honoursScope:code==='uefa.champions'?'All-time title counts; not season-by-season champions':'Unavailable',source:'ESPN',retrievedAt:new Date().toISOString()};
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:900}).catch(()=>{});return Response.json(result);
  }catch{if(champions.length)return Response.json({league,groups:[],standingsUnavailable:true,champions,historicalHonours:code==='uefa.champions'?uefaHonours:[],honoursScope:'Listed historical seasons only',source:'Historical registry',retrievedAt:new Date().toISOString()});return Response.json({error:'Provider standings unavailable'},{status:503});}
 }
@@ -66,3 +67,11 @@ export function historicalTeamForm(matches,id){
  function summarize(items){const result={played:0,won:0,draw:0,lost:0,goalsFor:0,goalsAgainst:0,points:0};for(const m of items){if(!Number.isInteger(m.homeGoals)||!Number.isInteger(m.awayGoals)||m.homeGoals<0||m.awayGoals<0)continue;const home=String(m.homeProviderTeamId)===String(id),gf=home?m.homeGoals:m.awayGoals,ga=home?m.awayGoals:m.homeGoals;result.played++;result.goalsFor+=gf;result.goalsAgainst+=ga;if(gf>ga){result.won++;result.points+=3;}else if(gf===ga){result.draw++;result.points++;}else result.lost++;}return result;}
  return {last5:summarize(rows.slice(0,5)),last10:summarize(rows.slice(0,10)),last20:summarize(rows.slice(0,20)),home:summarize(rows.filter(m=>String(m.homeProviderTeamId)===String(id))),away:summarize(rows.filter(m=>String(m.awayProviderTeamId)===String(id)))};
 }
+
+export function parseCompetitionScorers(payload){
+ const categories=Array.isArray(payload?.leaders)?payload.leaders:[];
+ const category=categories.find(x=>['goals','totalGoals'].includes(x.name));
+ const rows=(category?.leaders||[]).flatMap(x=>{const athlete=x.athlete,club=x.team?.displayName||athlete?.team?.displayName;return athlete?.id&&athlete?.displayName&&club&&Number.isInteger(x.value)&&x.value>=0?[{id:String(athlete.id),name:athlete.displayName,club,goals:x.value}]:[];});
+ return rankScorers(rows).slice(0,20);
+}
+async function competitionScorers(code){try{const response=await fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/leaders',{signal:AbortSignal.timeout(4000)});if(!response.ok)return null;const payload=await response.json(),rows=parseCompetitionScorers(payload);return rows.length?{rows,season:payload.season?.year??null,source:'ESPN',scope:'Provider leaderboard; completeness not confirmed'}:null;}catch{return null;}}
