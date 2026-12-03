@@ -157,10 +157,10 @@ function renderTeamProfile(id,name){
  const finals=matches.filter(m=>matchStatus(m)==='finished'&&m.score?.length===2&&m.score.every(Number.isInteger));
  let won=0,draw=0,lost=0,gf=0,ga=0;
  for(const m of finals){const home=id?String(m.homeProviderTeamId)===id:m.home===name;const [a,b]=home?m.score:[m.score[1],m.score[0]];gf+=a;ga+=b;if(a>b)won++;else if(a===b)draw++;else lost++;}
- const leagues=[...new Set(matches.map(m=>m.league))];
+ const leagues=[...new Set([...matches.map(m=>m.league),...[...leagueCache.entries()].filter(([n,p])=>p.groups?.some(g=>g.teams.some(t=>t.id===id))).map(([n])=>n)])];
  $('#title').textContent=name;$('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
- panel.innerHTML='<p><a href="#fixtures">← Fixtures</a></p><div class="hero" style="margin:16px 0"><h2>'+crest(name)+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p></div><h2>Team summary</h2><p class="match-note">Statistics from available Touchline fixtures, not full-season totals.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><div class="sectionhead"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(card).join('')+'</div><div class="sectionhead"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3>Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Honours</h3><p class="match-note">Verified historical honours are not yet available.</p>';
+ panel.innerHTML='<p><a href="#fixtures">← Fixtures</a></p><div class="hero" style="margin:16px 0"><h2>'+crest(name)+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p></div><h2>Team summary</h2><p class="match-note">Statistics from available Touchline fixtures, not full-season totals.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><div class="sectionhead"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div><div class="sectionhead"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3>Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Honours</h3><p class="match-note">Verified historical honours are not yet available.</p>';
 }
 function leagueLink(name){return '<a href="#league/'+encodeURIComponent(name).replace(/'/g,'%27')+'" data-league-profile>'+escapeHTML(name)+'</a>';}
 const leagueCache=new Map(),leaguePending=new Set();
@@ -441,7 +441,7 @@ async function refreshPerformance(){
  finally{performanceBusy=false;}
 }
 $('#performancePeriod').onchange=()=>{renderPerformance();render();};
-function showPerformance(){performancePanel.hidden=['#fixtures','#agents'].includes(location.hash);if(!performancePanel.hidden)refreshPerformance();}
+function showPerformance(){performancePanel.hidden=!['','#overview'].includes(location.hash);if(!performancePanel.hidden)refreshPerformance();}
 window.addEventListener('hashchange',showPerformance);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerformance()});
 renderPerformance();showPerformance();setInterval(refreshPerformance,60000);
