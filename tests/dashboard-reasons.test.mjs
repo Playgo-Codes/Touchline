@@ -79,3 +79,14 @@ test('top five orders unique upcoming team wins by probability across current an
  const rows=topWinPicks([...matches,matches[3],original,{...original,home:'Expired',kickoff:new Date(now).toISOString()},{...original,home:'Conflict',fixtureCorroboration:{state:'conflict'}}],now);
  assert.deepEqual(rows.map(x=>x.probability),[.94,.9,.8,.7,.6]);assert.equal(rows[0].recorded,true);assert.equal(rows[1].team,'Away');
 });
+
+test('fixture cards show the stronger team probability, draw, equal chances and recorded forecasts',async()=>{
+ const {fixtureWinLabel}=await import('../src/dashboard-reasons.mjs');
+ const m={home:'Home',away:'Away',verification:{passed:true},probs:[.2,.21,.59]};
+ assert.equal(fixtureWinLabel(m),'Away · 59% win chance');
+ assert.equal(fixtureWinLabel({...m,probs:[.33,.42,.25]}),'Draw 42% · Home · 33% win chance');
+ assert.equal(fixtureWinLabel({...m,probs:[.4,.2,.4]}),'Either team · 40% win chance each');
+ assert.equal(fixtureWinLabel({...m,analysisPending:true,recordedWinForecast:{probs:[.65,.2,.15]}}),'Recorded · Home · 65% win chance');
+ assert.equal(fixtureWinLabel({...m,stale:true}),null);
+ assert.equal(fixtureWinLabel({...m,probs:[2,-1,0]}),null);
+});

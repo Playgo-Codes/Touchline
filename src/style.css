@@ -170,7 +170,7 @@ button.performance-metric{cursor:pointer}
 #cards .compact-match .team-score{min-width:32px;padding:3px 6px;text-align:center;font-size:19px}
 #cards .compact-match .match-card-time{margin:0;font-size:11px;line-height:20px;white-space:nowrap}
 .match-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #e2e7e4;padding-top:8px;font-size:12px;color:#52616c;min-width:0}
-.match-card-footer strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match-card-footer strong{white-space:normal;overflow-wrap:anywhere}
 .match-card-footer span{font-size:20px;line-height:1}
 .match-card-footer.verdict-won{color:#167344}
 .match-card-footer.verdict-lost{color:#b42318}
