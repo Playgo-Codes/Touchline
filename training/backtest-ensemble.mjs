@@ -322,7 +322,21 @@ const recommendedReport={
  }
 };
 
+// Diagnostic only: rejected candidates are never promoted by this analysis.
+const rejectionAudit={};
+for(const r of test){
+ const rec=r.recommendation;
+ if(!rec||rec.recommendedPick)continue;
+ const reasons=rec.eligibilityReasons||[];
+ const hit=rec.teamIndex!==null&&rec.teamIndex===r.actual;
+ for(const key of new Set([...reasons.map(x=>'reason: '+x),'combination: '+reasons.slice().sort().join(' | ')])){
+  const v=rejectionAudit[key]??={count:0,won:0};
+  v.count++;v.won+=Number(hit);
+ }
+}
+const rejectionDiagnostics=Object.entries(rejectionAudit).map(([reason,v])=>({reason,...v,lost:v.count-v.won,accuracy:v.won/v.count,coverage:v.count/test.length})).sort((a,b)=>b.count-a.count);
 const report={
+ rejectionDiagnostics,
  model:'ensemble-v2 + recommendation-v2',
  method:'Walk-forward chronological; strictly prior evidence only; temperature, draw recalibration and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)',
  dataSources:['football-data.co.uk'],
@@ -370,5 +384,6 @@ console.log(JSON.stringify({
  tunedWeights,
  globalTemperature,
  recommended:{settled:recommendedReport.settled,accuracy:recommendedReport.accuracy,coverage:recommendedReport.coverage,confidence95:recommendedReport.confidence95},
- thresholdSweep:report.thresholdSweep
+ thresholdSweep:report.thresholdSweep,
+ rejectionDiagnostics:rejectionDiagnostics.slice(0,30)
 },null,2));
