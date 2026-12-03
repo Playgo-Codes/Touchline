@@ -417,3 +417,28 @@ body>header .top{max-width:1280px;margin-inline:auto}
 .agent-work-track i{background:var(--blue)}
 .agent-work-track.done i{background:var(--green)}
 .agent-work-track.working i{background:linear-gradient(90deg,var(--blue),var(--green))}
+
+/* ===== Compact agent cards and detail dialog ===== */
+#agents .agent{min-height:0;width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;align-items:center;padding:14px}
+#agents .agent-live{min-height:0;align-items:center}
+#agents .agent b{font-size:15px;margin-bottom:6px}
+#agents .agent .agent-body{gap:6px}
+#agents .agent-receipt{font-size:12px}
+#agents .agent:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.agent-dialog{width:min(640px,calc(100% - 24px));padding:20px;max-height:90dvh;overflow:auto;border-radius:18px}
+.agent-detail-head{display:flex;gap:14px;align-items:center;padding-right:44px}
+.agent-detail-head .symbol{width:44px;height:44px;font-size:20px;flex:none}
+.agent-detail-head h2{margin:0;font-size:22px}
+.agent-detail-head p{margin:4px 0 0}
+.agent-detail-status{margin:14px 0 6px}
+.agent-progress{margin:12px 0 16px}
+.agent-progress p{margin-top:8px}
+.agent-progress .agent-work-track{height:8px;border-radius:999px}
+.agent-dialog h3{font-size:15px;margin:18px 0 8px}
+.agent-dialog .agent-event{padding:10px 4px}
+.agent-dialog .agent-activity{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.agent-dialog .agent-receipt{display:block;font-size:13px}
+@media (max-width:560px){.agent-dialog{padding:16px}.agent-detail-head h2{font-size:19px}}
+
+.agent-event{border-bottom-color:var(--line);color:var(--text)}
+.agent-event strong{color:#f4f7fa}

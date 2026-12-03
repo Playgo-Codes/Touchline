@@ -317,24 +317,74 @@ function activityHTML(record){
  return '<span class="agent-receipt">Last completed work: '+(record?.lastSuccess?escapeHTML(dayLong(record.lastSuccess)+' '+time(record.lastSuccess)):'Not recorded')+'</span>'+(rows.length?'<span class="agent-activity">'+escapeHTML(rows.join(' · '))+'</span>':'');
 }
 let newsHealth=null,rankHealth=null;
+const onDemandRoles=[2,6,7,8,9,10,11,12];
+const extraAgents=[['news','News & Editorial Agent','▤'],['team','Team Monitoring Agent','⌕'],['player','Player Monitoring Agent','♙'],['competition','Competition Strength Monitoring Agent','▥']];
+let openAgent=null;
+function agentState(i){const key=roles[i][3];return key?(telemetry?.[key]?.state||'waiting'):(onDemandRoles.includes(i)?'on-demand analysis':'not configured')}
+function extraRecord(k){return k==='news'?newsHealth:rankHealth?.[k]}
+function statePill(state){return '<span class="agent-state state-'+String(state).replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'}
+function agentCardHTML(i){
+ const [name,icon]=roles[i],key=roles[i][3],state=agentState(i),r=key?telemetry?.[key]:null;
+ const hint=key?(r?.finishedAt?'Last run '+escapeHTML(time(r.finishedAt)):'No completed run'):(state==='not configured'?'Provider required':'Runs on request');
+ return '<button type="button" class="agent agent-live'+(state==='running'&&agentConnection==='online'?' sync-active':'')+'" data-agent-open="'+i+'"><span class="symbol" aria-hidden="true">'+icon+'</span><span class="agent-body"><b>'+escapeHTML(name)+' Agent</b>'+statePill(state)+'<span class="agent-receipt">'+hint+'</span></span></button>';
+}
+function extraCardHTML([k,name,icon]){
+ const r=extraRecord(k),state=r?.state||'waiting';
+ return '<button type="button" class="agent agent-live" data-agent-open="'+k+'"><span class="symbol" aria-hidden="true">'+icon+'</span><span class="agent-body"><b>'+escapeHTML(name)+'</b>'+statePill(state)+'<span class="agent-receipt">'+(r?.checkedAt?'Checked '+escapeHTML(time(r.checkedAt)):'Not checked yet')+'</span></span></button>';
+}
+function progressHTML(state,active,done){
+ const cls=active?'working':done?'done':'';
+ const label=active?'Running now · refreshes every few seconds':done?'Completed':state==='not configured'?'Provider required':state==='on-demand analysis'||state==='waiting'&&!active?'Waiting for next run':'Idle';
+ return '<div class="agent-progress"><div class="agent-work-track '+cls+'" role="progressbar" aria-label="Agent progress" aria-valuetext="'+escapeHTML(label)+'"><i></i></div><p class="meta">'+escapeHTML(label)+'</p></div>';
+}
+function factsHTML(rows){return '<dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'}
+function logsHTML(logs){
+ if(!logs.length)return '<p class="match-note">No runs recorded yet.</p>';
+ return logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.state||'unknown')+'</strong><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('');
+}
+function agentDetailHTML(id){
+ if(/^\d+$/.test(id)){
+  const i=Number(id),[name,icon,desc]=roles[i],key=roles[i][3],state=agentState(i),r=key?telemetry?.[key]:null;
+  const active=state==='running'&&agentConnection==='online',done=['checked','completed'].includes(state);
+  const logs=key?(r?.logs||[]).slice(0,8):[];
+  return '<div class="agent-detail-head"><span class="symbol" aria-hidden="true">'+icon+'</span><div><h2>'+escapeHTML(name)+' Agent</h2><p class="meta">'+escapeHTML(desc)+'</p></div></div>'
+   +'<div class="agent-detail-status">'+statePill(state)+'</div>'
+   +progressHTML(state,active,done)
+   +factsHTML([['Last run',r?.finishedAt?dayLong(r.finishedAt)+' '+time(r.finishedAt):'No completed run'],['Duration',Number.isFinite(r?.durationMs)?r.durationMs+' ms':'—'],['Last completed work',r?.lastSuccess?dayLong(r.lastSuccess)+' '+time(r.lastSuccess):'Not recorded']])
+   +(key?'<h3>Activity</h3>'+activityHTML(r):'<p class="match-note">This agent runs on request and has no scheduled telemetry.</p>')
+   +(key?'<h3>Recent runs</h3>'+logsHTML(logs):'');
+ }
+ const entry=extraAgents.find(([k])=>k===id);if(!entry)return '<p class="match-note">Agent unavailable.</p>';
+ const [k,name,icon]=entry,r=extraRecord(k),state=r?.state||'waiting';
+ const rows=k==='news'
+  ?[['Last cycle',r?.checkedAt?dayLong(r.checkedAt)+' '+time(r.checkedAt):'Unavailable'],['Published',String(r?.published??'—')],['Retained',String(r?.retained??'—')]]
+  :[['Last check',r?.checkedAt?dayLong(r.checkedAt)+' '+time(r.checkedAt):'Unavailable'],['Competition',r?.league||'No competition checked'],['Ranked',String(r?.ranked??'—')],['Cross-league matches',String(r?.matchedRecords??'—')],['Club memberships',String(r?.membershipRecords??'—')]];
+ return '<div class="agent-detail-head"><span class="symbol" aria-hidden="true">'+icon+'</span><div><h2>'+escapeHTML(name)+'</h2></div></div>'
+  +'<div class="agent-detail-status">'+statePill(state)+'</div>'
+  +progressHTML(state,state==='running',['checked','completed','ok'].includes(state))
+  +factsHTML(rows);
+}
+function openAgentDetail(id){
+ openAgent=String(id);const d=$('#agentDetail');
+ $('#agentDetailBody').innerHTML=agentDetailHTML(openAgent);
+ if(!d.open)d.showModal();
+}
 function renderAgents(){
- const rc=$('#roleCount');if(rc)rc.textContent=roles.length+' roles';
+ const rc=$('#roleCount');if(rc)rc.textContent=(roles.length+extraAgents.length)+' roles';
  const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=agentConnection==='online'?records.filter(([,r])=>r.state==='running').length:0,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
- $('#agentSummary').innerHTML='<div class="agent-summary command-center"><div class="command-heading"><strong>Central orchestrator</strong><span class="connection '+(agentConnection==='online'?'connected':'')+'">'+escapeHTML(agentConnection)+'</span></div><div class="command-metrics"><div><b>'+reporting+' / '+records.length+'</b><span>Reporting</span></div><div><b>'+running+'</b><span>Running</span></div><div><b>'+attention+'</b><span>Attention</span></div></div><div class="poll-caption"><span id="agentClock"></span><span>'+ (agentReceivedAt?'Last received '+time(agentReceivedAt):'Awaiting telemetry')+'</span></div><div class="poll-track"><i id="agentPollProgress"></i></div></div>';
+ $('#agentSummary').innerHTML='<div class="agent-summary command-center"><div class="command-heading"><strong>Central orchestrator</strong><span class="connection '+(agentConnection==='online'?'connected':'')+'">'+escapeHTML(agentConnection)+'</span></div><div class="command-metrics"><div><b>'+reporting+' / '+records.length+'</b><span>Reporting</span></div><div><b>'+running+'</b><span>Running</span></div><div><b>'+attention+'</b><span>Attention</span></div></div><div class="poll-caption"><span id="agentClock"></span><span>'+(agentReceivedAt?'Last received '+time(agentReceivedAt):'Awaiting telemetry')+'</span></div><div class="poll-track"><i id="agentPollProgress"></i></div></div>';
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
  $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
- $('#agents').innerHTML=roles.map(([name,icon,desc],i)=>{
- const key=roles[i][3],record=telemetry?.[key],state=key?(record?.state||'waiting'):[2,6,7,8,9,10,11,12].includes(i)?'on-demand analysis':'not configured';
- const active=state==='running'&&agentConnection==='online',done=['checked','completed'].includes(state);
- return '<button class="agent agent-live '+(active?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span class="agent-body"><b>'+name+' Agent</b><span class="agent-description">'+desc+'</span><span class="agent-state state-'+state.replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'+(key?'<span class="agent-work-track '+(active?'working':done?'done':'')+'"><i></i></span><span class="agent-receipt">'+(record?.finishedAt?'Last run '+escapeHTML(time(record.finishedAt)):'No completed run')+(Number.isFinite(record?.durationMs)?' · '+record.durationMs+' ms':'')+'</span>'+activityHTML(record):'<span class="agent-receipt">'+(state==='not configured'?'Provider required':'Runs on request')+'</span>')+'</span></button>';
- }).join('');
- const host=$('#agents');const card=document.createElement('article');card.className='agent agent-live';const body=document.createElement('span');body.className='agent-body';const title=document.createElement('b');title.textContent='News & Editorial Agent';const status=document.createElement('span');status.className='agent-state';status.textContent=newsHealth?.state||'waiting';const detail=document.createElement('span');detail.className='agent-receipt';detail.textContent='Last cycle: '+(newsHealth?.checkedAt?time(newsHealth.checkedAt):'Unavailable')+' · Published: '+(newsHealth?.published??'—')+' · Retained: '+(newsHealth?.retained??'—');body.append(title,status,detail);const sym=document.createElement('span');sym.className='symbol';sym.textContent='▤';card.append(sym,body);host.append(card);
- for(const [name,key] of [['Team Monitoring Agent','team'],['Player Monitoring Agent','player'],['Competition Strength Monitoring Agent','competition']]){
- const r=rankHealth?.[key];const item=document.createElement('article');item.className='agent agent-live';const b=document.createElement('span');b.className='agent-body';const title=document.createElement('b');title.textContent=name;const state=document.createElement('span');state.className='agent-state';state.textContent=r?.state||'waiting';const receipt=document.createElement('span');receipt.className='agent-receipt';receipt.textContent=key==='competition' ? 'Last evaluation: '+(r?.checkedAt?dayLong(r.checkedAt)+' '+time(r.checkedAt):'Unavailable')+' · Cross-league matches: '+(r?.matchedRecords??'—')+' · Club memberships: '+(r?.membershipRecords??'—') : (r?.league||'No competition checked')+' · Ranked: '+(r?.ranked??'—')+' · Last check: '+(r?.checkedAt?time(r.checkedAt):'Unavailable');b.append(title,state,receipt);const sym=document.createElement('span');sym.className='symbol';sym.textContent={team:'⌕',player:'♙',competition:'▥'}[key]||'◉';item.append(sym,b);host.append(item);
- }
- if(rc)rc.textContent=(roles.length+4)+' roles';
+ $('#agents').innerHTML=roles.map((_,i)=>agentCardHTML(i)).join('')+extraAgents.map(extraCardHTML).join('');
+ if(openAgent!==null&&$('#agentDetail')?.open)$('#agentDetailBody').innerHTML=agentDetailHTML(openAgent);
  updateAgentClock();
 }
+document.addEventListener('click',e=>{
+ const card=e.target.closest('[data-agent-open]');
+ if(card){openAgentDetail(card.dataset.agentOpen);return;}
+ if(e.target.closest('#agentDetail .close'))$('#agentDetail').close();
+});
+$('#agentDetail').addEventListener('close',()=>{openAgent=null});
 async function refreshAgents(){
  if(telemetryBusy||document.hidden||location.hash!=='#agents')return;
  telemetryBusy=true;updateAgentClock();
