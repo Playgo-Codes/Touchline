@@ -1,0 +1,14 @@
+import {feedLeagues} from './live.mjs';
+import {rankTeams} from './team-rank.mjs';
+export async function readTeamRank(request,env,now=Date.now()){
+ const league=new URL(request.url).searchParams.get('league');
+ if(!feedLeagues.some(([name])=>name===league))return Response.json({error:'Invalid competition'},{status:400});
+ const year=new Date(now).getUTCFullYear(),from=now-365*86400000;
+ const keys=['expanded-history:'+league,...[year,year-1,year-2].map(y=>'history:'+league+':'+y)];
+ try{
+ const sources=await Promise.all(keys.map(k=>env.LIVE_CACHE.get(k,'json')));
+ const rows=sources.flatMap(s=>Array.isArray(s?.matches)?s.matches:[]).filter(m=>m.league===league&&Date.parse(m.date)>=from&&Date.parse(m.date)<now&&m.provenance?.provider==='ESPN'&&m.provenance?.recordId);
+ const result=rankTeams(rows);
+ return Response.json({league,method:result.method,minMatches:result.minMatches,from:new Date(from).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in trailing 365 days; coverage incomplete',conflicts:result.conflicts,teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
+ }catch{return Response.json({error:'Ranking evidence unavailable'},{status:503});}
+}
