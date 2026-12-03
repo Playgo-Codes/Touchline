@@ -67,7 +67,7 @@ async function schedule(request,env){
  const snapshot=readSnapshot(raw);
  const now=Date.now();
  // Public schedule is a rolling window; the immutable ledger retains older results.
- const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
+ const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false},predictionReason:'Kickoff passed — awaiting final status'}:m);
  const finished=matches.filter(m=>['finished','live'].includes(m.status)&&m.providerId);
  let reviews=null;
  try{

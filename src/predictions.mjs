@@ -25,27 +25,33 @@ const historyFreshness=(stamp,now,expectedIntervalSeconds)=>{
 export async function syncHistory(env,now=new Date()){
  const year=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);
  const leagues=Object.keys(historicalLeagues);
- // Scan cached metadata, but fetch at most one due league per minute.
+ // Scan cached metadata. Under cold-start (many empty caches) hydrate several leagues in parallel.
  const candidates=await Promise.all(leagues.map(async league=>{
  const key='history:'+league+':'+year,statusKey='history-status:'+league;
  const [priorStatus,old]=await Promise.all([env.LIVE_CACHE.get(statusKey,'json'),env.LIVE_CACHE.get(key,'json')]);
  return {league,key,statusKey,priorStatus,old};
  }));
  const selected=selectHistoryRefresh(candidates,now.getTime());
- if(!selected)return {state:'cached',skipReason:'history-cache-fresh-or-provider-backoff'};
- const {league,key,statusKey,priorStatus,old}=selected;
- try {
- const data=await fetchHistorical(league,year,{now:now.getTime()});
- await env.LIVE_CACHE.put(key,JSON.stringify(data),{expirationTtl:604800});
- await recordHistoryRevision(env,league,String(year),data.retrievedAt);
- await env.LIVE_CACHE.put(statusKey,JSON.stringify({league,season:year,state:'ready',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulCheck:now.toISOString(),lastSuccessfulProcessing:now.toISOString(),processedRecords:data.matches.length,matches:data.matches.length,source:data.source,failureReason:null,retryAt:null,consecutiveFailures:0,recoveryState:priorStatus?.consecutiveFailures?'recovered':null}),{expirationTtl:604800});
- console.log('Historical sync ready',league,data.matches.length);
- return {state:'completed',processedCount:data.matches.length,league};
- } catch(error){
- const failureReason=String(error?.message||error).slice(0,200),consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryAt=new Date(now.getTime()+Math.min(24*3600000,30*60000*2**Math.min(consecutiveFailures-1,5))).toISOString();
- await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,season:year,state:'failed',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,processedRecords:0,error:failureReason,failureReason,consecutiveFailures,retryAt,nextScheduledAt:retryAt,recoveryState:'retry-scheduled'}),{expirationTtl:604800});
- throw Error(league+': '+error.message);
- }
+ if(!selected||!selected.length)return {state:'cached',skipReason:'history-cache-fresh-or-provider-backoff'};
+ const results=await Promise.allSettled(selected.map(async ({league,key,statusKey,priorStatus,old})=>{
+  try{
+   const data=await fetchHistorical(league,year,{now:now.getTime()});
+   await env.LIVE_CACHE.put(key,JSON.stringify(data),{expirationTtl:604800});
+   await recordHistoryRevision(env,league,String(year),data.retrievedAt);
+   await env.LIVE_CACHE.put(statusKey,JSON.stringify({league,season:year,state:'ready',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulCheck:now.toISOString(),lastSuccessfulProcessing:now.toISOString(),processedRecords:data.matches.length,matches:data.matches.length,source:data.source,failureReason:null,retryAt:null,consecutiveFailures:0,recoveryState:priorStatus?.consecutiveFailures?'recovered':null}),{expirationTtl:604800});
+   console.log('Historical sync ready',league,data.matches.length);
+   return {league,processedCount:data.matches.length};
+  }catch(error){
+   const failureReason=String(error?.message||error).slice(0,200),consecutiveFailures=(priorStatus?.consecutiveFailures||0)+1,retryAt=new Date(now.getTime()+Math.min(24*3600000,30*60000*2**Math.min(consecutiveFailures-1,5))).toISOString();
+   await env.LIVE_CACHE.put(statusKey,JSON.stringify({...priorStatus,league,season:year,state:'failed',checkedAt:now.toISOString(),lastCheck:now.toISOString(),lastSuccessfulProcessing:priorStatus?.lastSuccessfulProcessing||old?.retrievedAt||null,processedRecords:0,error:failureReason,failureReason,consecutiveFailures,retryAt,nextScheduledAt:retryAt,recoveryState:'retry-scheduled'}),{expirationTtl:604800});
+   throw Error(league+': '+failureReason);
+  }
+ }));
+ const completed=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
+ const failures=results.filter(r=>r.status==='rejected').map(r=>String(r.reason?.message||r.reason).slice(0,120));
+ if(!completed.length)throw Error(failures[0]||'Historical sync failed');
+ if(failures.length)return {state:'degraded',processedCount:completed.reduce((s,c)=>s+(c.processedCount||0),0),leagues:completed.map(c=>c.league),failureReason:failures.join('; ')};
+ return {state:'completed',processedCount:completed.reduce((s,c)=>s+(c.processedCount||0),0),leagues:completed.map(c=>c.league)};
 }
 // Cached strength books keyed by history object identity (rebuilt when the
 // history payload changes). One book per league per cycle keeps forecasts O(1).
@@ -176,24 +182,38 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  return matches.map(m=>{try{
   if(m.status!=='upcoming')return m;
   const status=forecastStatus(m.league);
-  if(status==='unsupported')return m;
+  if(status==='unsupported')return {...baselineForecast(m,now),predictionReason:'Competition unsupported by forecast policy — baseline prior applied',evidenceTier:'tier-3-baseline'};
   // Pool competitions (Saudi, UEFA cups, CAF, AFCON, FA Cup) always forecast
   // through the pooled cross-competition book — whether their policy status
   // is verified (UCL, FA Cup, Saudi) or experimental — because their teams
   // are rated from pooled evidence, not a single domestic league history.
   if(POOL_COMPETITIONS.includes(m.league)){
    const pooled=poolForecast(m);
-   if(pooled)return pooled;
+   if(pooled)return {...pooled,evidenceTier:pooled.ensembleMode==='pool'?'tier-2-pool':'tier-1-full'};
+   // Tier 2/3: never leave pool fixtures as analysisPending with empty board.
+   // Prefer shadow probabilities when available, else baseline prior.
    if(m.league==='Saudi Pro League'){
     const saudiHistory=histories.get('Saudi Pro League');
     const shadow=cafProbabilities(m,saudiHistory,now);
-    return {...m,analysisPending:true,verification:{passed:false},eligibleForRanking:false,predictionReason:'Saudi historical collection: insufficient current-season results',cafShadow:shadow};
+    if(shadow&&Array.isArray(shadow.probs)&&shadow.probs.length===3){
+     return {...m,...shadow,analysisPending:false,predictionReason:null,verification:{passed:false,reasons:['Saudi shadow model — experimental'],checkedAt:new Date(now).toISOString()},eligibleForRanking:false,mode:'shadow',evidenceTier:'tier-2-form',forecastStatus:'experimental'};
+    }
+    return {...baselineForecast(m,now),predictionReason:'Saudi historical collection: insufficient current-season results — baseline prior',cafShadow:shadow};
    }
    const shadow=cafLeagues.includes(m.league)?cafProbabilities(m,histories.get(m.league),now):cupShadow(m,histories.get(m.league),now);
-   return {...m,analysisPending:true,verification:{passed:false},eligibleForRanking:false,predictionReason:'Insufficient pooled evidence for competition forecast',cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow};
+   if(shadow&&Array.isArray(shadow.probs)&&shadow.probs.length===3){
+    return {...m,...shadow,analysisPending:false,predictionReason:null,verification:{passed:false,reasons:['Competition shadow model — experimental'],checkedAt:new Date(now).toISOString()},eligibleForRanking:false,mode:'shadow',evidenceTier:'tier-2-form',forecastStatus:status,cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow};
+   }
+   return {...baselineForecast(m,now),predictionReason:'Insufficient pooled evidence — baseline prior applied',cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow};
   }
-  return attachForecast(m,histories.get(m.league),now,archives.get(m.league),lineupStates.get(m.league+'|'+String(m.providerId))||null);
- }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
+  const attached=attachForecast(m,histories.get(m.league),now,archives.get(m.league),lineupStates.get(m.league+'|'+String(m.providerId))||null);
+  // If attachForecast still left the match pending (cache missing/expired/thin sample), apply baseline so the board is never empty.
+  if(attached?.analysisPending===true||!Array.isArray(attached?.probs)||attached.probs.length!==3){
+   const reason=attached?.predictionReason||'Historical cache unavailable or thin sample';
+   return {...baselineForecast(m,now),predictionReason:reason+' — baseline prior applied',identityDiagnostics:attached?.identityDiagnostics||null,evidenceTier:'tier-3-baseline'};
+  }
+  return {...attached,evidenceTier:attached.model==='ensemble-v2'?'tier-1-full':'tier-1-venue'};
+ }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...baselineForecast(m,now),predictionReason:'Forecast calculation failed — baseline prior applied: '+String(error?.message||error).slice(0,80)}}});
 }
 
 export async function historyHealth(env,now=new Date()){
@@ -226,5 +246,66 @@ export async function syncArchive(env,now=new Date()){
 
 export function selectHistoryRefresh(candidates,now){
  const age=c=>{const t=Date.parse(c.old?.retrievedAt);return Number.isFinite(t)&&t<=now?now-t:Infinity;};
- return candidates.filter(c=>!(Date.parse(c.priorStatus?.retryAt)>now)&&age(c)>=21600000).sort((a,b)=>age(a)===age(b)?a.league.localeCompare(b.league):age(a)>age(b)?-1:1)[0]||null;
+ const due=candidates.filter(c=>!(Date.parse(c.priorStatus?.retryAt)>now)&&age(c)>=21600000).sort((a,b)=>age(a)===age(b)?a.league.localeCompare(b.league):age(a)>age(b)?-1:1);
+ // Cold-start / recovery: when many leagues have no usable cache, hydrate several in parallel
+ // instead of 1/minute so the prediction board is not left at 0 predicted for hours.
+ const empty=due.filter(c=>!c.old?.matches?.length || age(c)===Infinity);
+ if(empty.length>=3)return empty.slice(0,Math.min(6,empty.length));
+ return due[0]?[due[0]]:null;
+}
+
+/** Simple Tier-3 baseline when historical / pooled evidence is missing. Always produces probabilities. */
+export function baselineForecast(match,now=Date.now()){
+ // Standard football home-advantage prior (approx. long-run European top-flight rates).
+ const home=0.46, draw=0.27, away=0.27;
+ const probs=[home,draw,away];
+ const pct=x=>Math.round(x*100)+'%';
+ const team=match.home;
+ const winProbability=home;
+ return {
+  ...match,
+  analysisPending:false,
+  predictionReason:null,
+  probs,
+  display:[46,27,27],
+  homeGoals:1.45,
+  awayGoals:1.15,
+  btts:0.52,
+  over15:0.74,
+  over25:0.48,
+  over35:0.26,
+  exactScore:'1-1',
+  exactProbability:0.12,
+  model:'baseline-prior-v1',
+  ensembleMode:'baseline',
+  historySource:'prior',
+  historyDate:new Date(now).toISOString(),
+  pick:team+' · baseline prior (limited evidence)',
+  confidence:pct(winProbability),
+  goals:['1.45','1.15'],
+  games:[0,0],
+  outcomes:[['Winner','Baseline home edge'],['Strongest team',team],['Draw',pct(draw)],['Both teams to score',pct(0.52)],['BTTS No',pct(0.48)],['Total expected goals','2.60'],['Over 2.5 goals',pct(0.48)],['Under 2.5 goals',pct(0.52)],['Most probable exact score','1-1']],
+  recommendation:{
+   team,
+   winProbability,
+   qualifies:false,
+   drawMostLikely:false,
+   recommendedPick:false,
+   confidenceBand:'limited-evidence',
+   confidenceLabel:'baseline prior',
+   calibratedProbs:probs,
+   threshold:null,
+   eligibilityReasons:['Insufficient historical sample — baseline home-advantage prior applied'],
+   riskLevel:'high',
+   riskReasons:['No venue/history sample; prior only'],
+   temperature:null,
+   displayLabel:team+' · baseline prior'
+  },
+  risk:{level:'high',reasons:['No venue/history sample; prior only']},
+  forecastStatus:'experimental',
+  verification:{passed:false,reasons:['Baseline prior — not independently validated'],checkedAt:new Date(now).toISOString(),scope:'Prior only; not historical model'},
+  eligibleForRanking:false,
+  mode:'baseline',
+  evidenceTier:'tier-3-baseline'
+ };
 }
