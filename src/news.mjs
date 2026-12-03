@@ -8,8 +8,9 @@ export async function readNews(request,env){
  if(!['news','rumor'].includes(category))return Response.json({error:'Invalid category'},{status:400});
  try{
  const raw=await env.LIVE_CACHE.get(key,'json');
+ const id=q.get('id');if(id&&!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return Response.json({error:'Invalid article ID'},{status:400});
  const seen=new Set();
- const articles=(Array.isArray(raw)?raw:[]).filter(a=>validArticle(a)&&a.category===category&&!a.retracted).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).filter(a=>{if(seen.has(a.id))return false;seen.add(a.id);return true;}).slice(0,50).map(({id,category,title,summary,sourceName,sourceUrl,publishedAt})=>({id,category,title,summary,sourceName,sourceUrl,publishedAt}));
+ const articles=(Array.isArray(raw)?raw:[]).filter(a=>validArticle(a)&&a.category===category&&!a.retracted&&(!id||a.id===id)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).filter(a=>{if(seen.has(a.id))return false;seen.add(a.id);return true;}).slice(0,50).map(({id,category,title,summary,sourceName,sourceUrl,publishedAt})=>({id,category,title,summary,sourceName,sourceUrl,publishedAt}));
  return Response.json({category,articles},{headers:{'Cache-Control':'public, max-age=30'}});
  }catch{return Response.json({error:'News temporarily unavailable'},{status:503});}
 }
