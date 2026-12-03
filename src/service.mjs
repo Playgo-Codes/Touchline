@@ -1,3 +1,4 @@
+import {topWinPicks} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
 import {readTeamRank,monitorTeamRank,readCompetitionRanks,monitorCompetitionStrength} from './rank-feed.mjs';
 import {verifyNewsUser} from './news-auth.mjs';
@@ -76,9 +77,13 @@ async function schedule(request,env){
   if(r.ok)reviews=await r.json();
  }catch{}
  const publicMatches=matches.map(({identityDiagnostics,...match})=>{
-  if(!['finished','live'].includes(match.status))return match;
   const r=reviews?.[JSON.stringify([match.league,String(match.providerId)])];
   const same=r&&r.home===match.home&&r.away===match.away&&r.kickoff===match.kickoff;
+  if(match.status==='upcoming'){
+   const original=same&&r.state==='pending'&&!r.retroactive&&r.forecastStatus!=='experimental'&&Date.parse(r.recordedAt)<Date.parse(match.kickoff)&&Date.parse(r.recordedAt)<=now;
+   return original?{...match,recordedWinForecast:{probs:r.probs,recordedAt:r.recordedAt}}:match;
+  }
+  if(!['finished','live'].includes(match.status))return match;
   if(match.status==='live')return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||r.retroactive?'conflict':r.state,predictedTeam:same&&!r.retroactive?r.team:null,originalProbability:same&&!r.retroactive?r.winProbability:null};
   return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,retroactive:same&&r.retroactive===true,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
  });
@@ -168,10 +173,10 @@ export class SyncCoordinator {
    return Response.json(this.ledger.performanceSummary(Date.now()));
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
-   const rows=this.ledger.sql.exec("SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))",new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
+   const rows=this.ledger.sql.exec("SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))",new Date(Date.now()-7*86400000).toISOString(),new Date(Date.now()+14*86400000).toISOString()).toArray();
    return Response.json(Object.fromEntries(rows.map(row=>{
     const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,team=p.recommendation?.team||null;
-    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,winProbability:p.recommendation?.winProbability??null,score:r?.score,markets:r?.markets||null,retroactive:p.retroactive===true,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
+    return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,recordedAt:p.recordedAt,forecastStatus:p.forecastStatus,probs:p.probs,team,winProbability:p.recommendation?.winProbability??null,score:r?.score,markets:r?.markets||null,retroactive:p.retroactive===true,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
    })));
   }
   if(path==='/match-review'&&request.method==='GET'){
@@ -313,9 +318,16 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
-   try{await monitorTeamRank(env,this.agents.storage);}catch{console.warn('Team rank monitoring unavailable');}
-   try{await monitorCompetitionStrength(env,this.agents.storage);}catch{console.warn('Competition strength monitoring unavailable');}
-   try{await monitorPlayerRank(env,this.agents.storage);}catch{console.warn('Player rank monitoring unavailable');}
+   await this.agents.run('ranking',async()=>{
+    const now=Date.now(),results=[];
+    for(const [name,monitor] of [['Teams',monitorTeamRank],['Players',monitorPlayerRank],['Competitions',monitorCompetitionStrength]]){
+     try{results.push({name,receipt:await monitor(env,this.agents.storage,now)});}
+     catch(error){results.push({name,error:String(error?.message||error)});}
+    }
+    const failures=results.filter(r=>r.error||r.receipt.state==='failed'||r.receipt.collection?.state==='failed');
+    const evaluated=results.filter(r=>Date.parse(r.receipt?.checkedAt)===now);
+    return {state:failures.length===3?'failed':failures.length?'degraded':evaluated.length?'completed':'skipped',processedCount:evaluated.length,source:'Team, player and competition rankings',skipReason:'Rank evaluations already ran for this interval',failureReason:failures.map(r=>r.name+' '+(r.error||'evaluation failed')).join(', ')};
+   }).catch(error=>console.warn('Ranking Agent unavailable',error?.message));
    let news={state:'skipped'};
    try{
     if(env.NEWS_DISABLED!=='true'){
@@ -503,7 +515,7 @@ export default {
     if(state==='denied')return new Response('Unauthorized',{status:401,headers:{'WWW-Authenticate':'Bearer realm="touchline-sync"','Cache-Control':'no-store'}});
     const feed=await coordinatedSync(env);return Response.json({feed},{status:feed.busy?409:200,headers:{'Cache-Control':'no-store'}});
    }
-   if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/top-predictions'){const response=await schedule(new Request(new URL('/schedule',request.url)),env);if(!response.ok)return response;const data=await response.json();return Response.json({matches:rankPredictions(data.matches),topFive:topWinPicks(data.matches).map(({match,team,probability,recorded})=>({league:match.league,providerId:match.providerId,home:match.home,away:match.away,kickoff:match.kickoff,team,probability,recorded})),generatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
    const data={matches:[],feed:{state:'waiting',online:false},analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};

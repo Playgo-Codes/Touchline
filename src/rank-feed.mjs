@@ -10,10 +10,18 @@ export async function readTeamRank(request,env,now=Date.now()){
  const keys=['expanded-history:'+league,...[year,year-1].map(y=>'history:'+league+':'+y)];
  try{
  const sources=await Promise.all(keys.map(k=>env.LIVE_CACHE.get(k,'json')));
- const rows=sources.flatMap(s=>Array.isArray(s?.matches)?s.matches:[]).filter(m=>m.league===league&&Date.parse(m.date)>=seasonStart&&Date.parse(m.date)<now&&m.provenance?.provider==='ESPN'&&m.provenance?.recordId);
- const result=rankTeams(rows);
+ const history=sources.flatMap(s=>Array.isArray(s?.matches)?s.matches:[]).filter(m=>m.league===league&&Date.parse(m.date)>=seasonStart&&Date.parse(m.date)<now&&m.provenance?.recordId);
+ let provider='ESPN',rows=history.filter(m=>m.provenance.provider===provider);
+ let result=rankTeams(rows);
+ if(!result.groups[league]?.some(team=>team.rank!==null)){
+  const domestic=history.filter(m=>m.provenance.provider==='football-data.co.uk'&&m.season===year&&m.home&&m.away).map(m=>({...m,providerId:m.provenance.recordId,homeProviderTeamId:'football-data:'+m.home,awayProviderTeamId:'football-data:'+m.away}));
+  const alternative=rankTeams(domestic);
+  if(alternative.groups[league]?.some(team=>team.rank!==null)){
+   provider='football-data.co.uk';rows=domestic;result=alternative;
+  }
+ }
  const collection=await env.LIVE_CACHE.get('expanded-history-status:'+league,'json').catch(()=>null);
- return Response.json({league,method:result.method,minMatches:result.minMatches,from:new Date(seasonStart).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in the '+year+'/'+String(year+1).slice(-2)+' season; coverage incomplete',conflicts:result.conflicts,verifiedMatches:rows.length,teamsWithRecords:(result.groups[league]||[]).length,lastCollectedAt:collection?.lastSuccessfulProcessing||collection?.checkedAt||null,teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
+ return Response.json({league,provider,method:provider==='ESPN'?result.method:result.method+':football-data',minMatches:result.minMatches,from:new Date(seasonStart).toISOString(),to:new Date(now).toISOString(),scope:'Available verified-provider records in the '+year+'/'+String(year+1).slice(-2)+' season; coverage incomplete',conflicts:result.conflicts,verifiedMatches:rows.length,teamsWithRecords:(result.groups[league]||[]).length,lastCollectedAt:provider==='ESPN'?(collection?.lastSuccessfulProcessing||collection?.checkedAt||null):(sources[1]?.retrievedAt||null),teams:result.groups[league]||[]},{headers:{'Cache-Control':'public, max-age=300'}});
  }catch{return Response.json({error:'Ranking evidence unavailable'},{status:503});}
 }
 
