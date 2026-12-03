@@ -52,11 +52,17 @@ export async function profileHistory(request,env){
  for(const key of conflicts)rows.delete(key);
  const matches=[...rows.values()].sort((a,b)=>b.date.localeCompare(a.date));
  const years={};for(const m of matches){const y=m.date.slice(0,4);years[y]=(years[y]||0)+1;}
- return Response.json({league,id,scope:'Available provenance-bearing historical matches, grouped by calendar year; not complete seasons',years,matchCount:matches.length,conflicts:conflicts.size,recent:matches.slice(0,20).map(({date,home,away,homeGoals,awayGoals})=>({date,home,away,homeGoals,awayGoals}))});
+ return Response.json({league,id,form:id?historicalTeamForm(matches,id):null,scope:'Available provenance-bearing historical matches, grouped by calendar year; not complete seasons',years,matchCount:matches.length,conflicts:conflicts.size,recent:matches.slice(0,20).map(({date,home,away,homeGoals,awayGoals})=>({date,home,away,homeGoals,awayGoals}))});
 }
 
 export function rankScorers(rows){
  const players=new Map();
  for(const row of Array.isArray(rows)?rows:[]){if(!row?.id||!row.name||!row.club||!Number.isInteger(row.goals)||row.goals<0)continue;const key=String(row.id);const previous=players.get(key);if(previous&&previous.goals!==row.goals){players.set(key,{conflict:true});continue;}if(!previous)players.set(key,row);}
  return [...players.values()].filter(x=>!x.conflict).sort((a,b)=>b.goals-a.goals||a.name.localeCompare(b.name));
+}
+
+export function historicalTeamForm(matches,id){
+ const rows=matches.filter(m=>String(m.homeProviderTeamId)===String(id)||String(m.awayProviderTeamId)===String(id));
+ function summarize(items){const result={played:0,won:0,draw:0,lost:0,goalsFor:0,goalsAgainst:0,points:0};for(const m of items){if(!Number.isInteger(m.homeGoals)||!Number.isInteger(m.awayGoals)||m.homeGoals<0||m.awayGoals<0)continue;const home=String(m.homeProviderTeamId)===String(id),gf=home?m.homeGoals:m.awayGoals,ga=home?m.awayGoals:m.homeGoals;result.played++;result.goalsFor+=gf;result.goalsAgainst+=ga;if(gf>ga){result.won++;result.points+=3;}else if(gf===ga){result.draw++;result.points++;}else result.lost++;}return result;}
+ return {last5:summarize(rows.slice(0,5)),last10:summarize(rows.slice(0,10)),last20:summarize(rows.slice(0,20)),home:summarize(rows.filter(m=>String(m.homeProviderTeamId)===String(id))),away:summarize(rows.filter(m=>String(m.awayProviderTeamId)===String(id)))};
 }
