@@ -6,6 +6,8 @@ export const NEWS_FEEDS=[
  {id:'sky',name:'Sky Sports',url:'https://www.skysports.com/rss/12040'},
  {id:'espn',name:'ESPN',url:'https://www.espn.com/espn/rss/soccer/news'},
  {id:'guardian',name:'The Guardian',url:'https://www.theguardian.com/football/rss'},
+ {id:'sportsmole',name:'Sports Mole',url:'https://www.sportsmole.co.uk/football/rss.xml'},
+ {id:'nyt',name:'NYT Soccer',url:'https://rss.nytimes.com/services/xml/rss/nyt/Soccer.xml'},
 ];
 const MAX_BYTES=524288,MAX_AGE=259200000,PER_FEED=25;
 const LEAGUES=[['Premier League',/premier league|\bEPL\b/i],['La Liga',/la liga|laliga/i],['Serie A',/serie a\b/i],['Bundesliga',/bundesliga/i],['Ligue 1',/ligue 1/i],['Champions League',/champions league/i],['Europa League',/europa league/i],['World Cup',/world cup/i],['AFCON',/afcon|africa cup of nations/i]];
