@@ -23,6 +23,7 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  if(!ids.length)return {state:'insufficient teams',rows:0};
  const cursorKey='player-collector-cursor:'+league,cursor=(await storage.get(cursorKey)||0)%ids.length,id=ids[cursor];
  const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/'+id+'/roster';
+ await storage.put(cursorKey,(cursor+1)%ids.length);
  const response=await fetch(url,{signal:AbortSignal.timeout(5000)});
  if(!response.ok)return {state:'provider unavailable',rows:0};
  const payload=await response.json();
@@ -38,11 +39,19 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  });
  await storage.put('player-observed:'+league+':'+id,{league,teamId:id,season:payload.season??null,scope:'Provider roster totals; competition scope and minutes not established',rows:observed,checkedAt:new Date(now).toISOString(),source:url});
  const observations=parseRosterObservations(payload,league,code,id,url,now);
+ const verifiedNames={'eng.1':'English Premier League','eng.fa':'English FA Cup','uefa.champions':'UEFA Champions League'};
+ const expected=verifiedNames[code];
+ const team=snapshot.teams.find(t=>String(t.id)===id);
+ const eligible=expected&&payload.season?.displayName===String(payload.season.year)+'-'+String(payload.season.year+1).slice(-2)+' '+expected&&Number.isInteger(team?.played)?observations.filter(r=>r.stats.appearances<=team.played).map(r=>({...r,position:({G:'GK',F:'FW'})[r.position],scope:'experimental competition roster totals',competitionCode:code})).filter(r=>r.position):[];
+ const appearanceKey='player-appearance-evidence:v1:'+league;
+ const oldEvidence=await env.LIVE_CACHE.get(appearanceKey,'json');
+ const retainedAppearance=(oldEvidence?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);
+ await env.LIVE_CACHE.put(appearanceKey,JSON.stringify({rows:[...retainedAppearance,...eligible]}),{expirationTtl:604800});
  await env.LIVE_CACHE.put('player-roster-observations:v1:'+league+':'+id,JSON.stringify({rows:observations}),{expirationTtl:604800});
  const key='player-rank-evidence:v1:'+league,previous=await env.LIVE_CACHE.get(key,'json');
  if(rows.length){const retained=(previous?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);await env.LIVE_CACHE.put(key,JSON.stringify({rows:[...retained,...rows],checkedAt:new Date(now).toISOString()}),{expirationTtl:604800});}
- await storage.put(cursorKey,(cursor+1)%ids.length);
- return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema,observedPlayers:observations.length};
+ 
+ return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema,observedPlayers:observations.length,appearanceEligible:eligible.length};
 }
 
 export function parseRosterObservations(payload,league,code,teamId,url,now=Date.now()){
