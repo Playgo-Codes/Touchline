@@ -3,7 +3,7 @@ import {readTeamRank,monitorTeamRank,readCompetitionRanks,monitorCompetitionStre
 import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
-import {collectFeedNews} from './news-feeds.mjs';
+import {collectFeedNews,NEWS_FEEDS,BREAKING_FEEDS,RUMOR_FEEDS} from './news-feeds.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
 import {teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
@@ -342,17 +342,28 @@ export class SyncCoordinator {
        await this.agents.storage.put('external-news-slot',{slot,state:externalState});
       }
      }
-     let feedState='skipped';
-     if(env.NEWS_RSS_DISABLED!=='true'){
-      const rssSlot=Math.floor(Date.now()/600000),rssPrevious=await this.agents.storage.get('rss-news-slot');
-      feedState=rssPrevious?.state||'waiting';
-      if(rssPrevious?.slot!==rssSlot){
-       try{const result=await collectFeedNews(env);candidates.push(...result.articles);feedState=result.state;}
-       catch{feedState='failed';}
-       await this.agents.storage.put('rss-news-slot',{slot:rssSlot,state:feedState});
-      }
-     }
-     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,...await publishNews(env,candidates)};
+     // Three dedicated news agents collect RSS at distinct cadences and source
+     // sets so the News Room publishes frequently and stays busy. Each is a
+     // real registry agent (visible in /agent-status) with its own slot guard.
+     const feedSubset=ids=>NEWS_FEEDS.filter(f=>ids.includes(f.id));
+     const newsAgent=(id,storageKey,ms,feeds,label)=>this.agents.run(id,async()=>{
+      if(env.NEWS_RSS_DISABLED==='true')return {state:'skipped',skipReason:'RSS collection disabled'};
+      const slot=Math.floor(Date.now()/ms),prev=await this.agents.storage.get(storageKey);
+      if(prev?.slot===slot)return {state:'skipped',skipReason:'Next '+label+' sweep not due',nextScheduledAt:new Date((slot+1)*ms).toISOString()};
+      try{const result=await collectFeedNews(env,Date.now(),feeds);await this.agents.storage.put(storageKey,{slot,state:result.state});return {state:result.state==='completed'?'completed':'degraded',processedCount:result.articles.length,source:'rss',failureReason:result.state==='failed'?'One or more feeds unavailable':null,articles:result.articles,feedStatus:result.feedStatus};}
+      catch(error){return {state:'failed',failureReason:String(error?.message||error).slice(0,160),articles:[],feedStatus:{}};}
+     });
+     const [breakingRes,newsRes,rumorsRes]=env.NEWS_RSS_DISABLED==='true'?[{state:'skipped'},{state:'skipped'},{state:'skipped'}]:await Promise.all([
+      newsAgent('breaking','breaking-news-slot',120000,feedSubset(BREAKING_FEEDS),'breaking'),
+      newsAgent('news','rss-news-slot',300000,NEWS_FEEDS,'news'),
+      newsAgent('rumors','rumors-news-slot',900000,feedSubset(RUMOR_FEEDS),'rumors'),
+     ]);
+     for(const r of [breakingRes,newsRes,rumorsRes])if(Array.isArray(r?.articles))candidates.push(...r.articles);
+     const agentFailed=breakingRes?.state==='failed'||newsRes?.state==='failed'||rumorsRes?.state==='failed';
+     const agentDegraded=breakingRes?.state==='degraded'||newsRes?.state==='degraded'||rumorsRes?.state==='degraded';
+     const agentCompleted=breakingRes?.state==='completed'||newsRes?.state==='completed'||rumorsRes?.state==='completed';
+     const feedState=agentFailed?'failed':agentDegraded?'degraded':agentCompleted?'completed':'skipped';
+     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,breaking:breakingRes?.state,rumors:rumorsRes?.state,...await publishNews(env,candidates)};
     }
    }catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
    try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}
