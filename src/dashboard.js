@@ -43,12 +43,19 @@ function valid(next){
  });
  return true;
 }
-function crest(name){
- const slug=name.toLowerCase().replaceAll(' ','-');
- const image=Object.hasOwn(crestImages,slug)?crestImages[slug]:'';
- return image?'<img class="club-crest" alt="" width="26" height="29" src="'+image+'">':'';
+function teamIdentity(name,match=null){
+ const rows=match?[match]:data.matches;
+ const ids=new Set();for(const m of rows){if(m.home===name&&/^\d+$/.test(m.homeProviderTeamId||''))ids.add(String(m.homeProviderTeamId));if(m.away===name&&/^\d+$/.test(m.awayProviderTeamId||''))ids.add(String(m.awayProviderTeamId));}
+ if(!ids.size&&match)return teamIdentity(name);
+ return ids.size===1?[...ids][0]:null;
 }
-function teamBlock(name,score){return '<div class="team">'+crest(name)+'<span class="team-name">'+escapeHTML(name)+'</span>'+(Number.isInteger(score)?'<b class="team-score">'+score+'</b>':'')+'</div>'}
+function crest(name,match=null){
+ const slug=name.toLowerCase().replaceAll(' ','-'),id=teamIdentity(name,match);
+ const image=Object.hasOwn(crestImages,slug)?crestImages[slug]:id?'https://a.espncdn.com/i/teamlogos/soccer/500/'+id+'.png':'';
+ const initials=escapeHTML(name.split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase());
+ return '<span class="crest-slot" style="display:inline-grid;place-items:center;position:relative;width:26px;height:29px;flex:none"><span aria-hidden="true" style="font-size:10px;color:#65786d">'+initials+'</span>'+(image?'<img class="club-crest" alt="" width="26" height="29" style="position:absolute;inset:0;background:white;object-fit:contain" loading="lazy" src="'+escapeHTML(image)+'" onerror="this.remove()">':'')+'</span>';
+}
+function teamBlock(name,score,match){return '<div class="team">'+crest(name,match)+'<span class="team-name">'+escapeHTML(name)+'</span>'+(Number.isInteger(score)?'<b class="team-score">'+score+'</b>':'')+'</div>'}
 function roundedProbs(probs){const total=probs.reduce((a,b)=>a+b,0);const raw=probs.map(x=>100*x/total),out=raw.map(Math.floor);const order=[0,1,2].sort((a,b)=>(raw[b]-out[b])-(raw[a]-out[a]));for(let i=0;i<100-out.reduce((a,b)=>a+b,0);){const missing=100-out.reduce((a,b)=>a+b,0);for(let j=0;j<missing;j++)out[order[j]]++;break}return out}
 function probabilityBar(m){const p=roundedProbs(m.probs),names=['Home','Draw','Away'];return '<div class="prob-labels">'+names.map((n,i)=>'<span><i class="prob-dot prob-'+i+'"></i>'+escapeHTML(n)+'<b>'+p[i]+'%</b></span>').join('')+'</div><div class="prob-track">'+p.map((v,i)=>'<i class="prob-'+i+'" style="width:'+v+'%"></i>').join('')+'</div>'}
 function fixtureEvidenceHTML(m){
@@ -85,7 +92,7 @@ function card(m,_i){
  const state=matchStatus(m),verdict=predictionVerdict(m),finished=state==='finished';
  const labels={won:'WON',lost:'LOST',pending:'Pending','not-recorded':'Not recorded',conflict:'Under review',unavailable:'Unavailable'};
  const result=finished?(labels[verdict]||'Unavailable'):state==='upcoming'?(m.analysisPending||m.predictionReason?'Analysis pending':m.recommendation?.team?'Pick: '+m.recommendation.team:'View prediction'):state==='live'?(m.predictedTeam?'Pick: '+m.predictedTeam:'Prediction pending'):'View details';
- return '<article class="'+cardClasses(m)+' compact-match" tabindex="0" role="button" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+result+', view details')+'" data-match="'+data.matches.indexOf(m)+'"><div class="row match-card-top"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0])+teamBlock(m.away,m.score?.[1])+'</div><p class="match-card-time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></p><div class="match-card-footer '+(finished?'verdict-'+verdict:'')+'"><strong>'+escapeHTML(result)+'</strong><span aria-hidden="true">›</span></div></article>';
+ return '<article class="'+cardClasses(m)+' compact-match" tabindex="0" role="button" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+result+', view details')+'" data-match="'+data.matches.indexOf(m)+'"><div class="row match-card-top"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0],m)+teamBlock(m.away,m.score?.[1],m)+'</div><p class="match-card-time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></p><div class="match-card-footer '+(finished?'verdict-'+verdict:'')+'"><strong>'+escapeHTML(result)+'</strong><span aria-hidden="true">›</span></div></article>';
 }
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
 let historyPage=1,historySignature='';const historyPageSize=20;
@@ -209,7 +216,7 @@ function changeHTML(ch){
  const lean=a.pick!==b.pick?'<p>Lean changed from '+escapeHTML(a.pick)+' to '+escapeHTML(b.pick)+'.</p>':'';
  return '<h3>Changes since previous analysis</h3>'+lean+'<dl class="outcomes">'+rows.map(([k,x,y])=>{const d=Math.round(100*(y-x));return '<div><dt>'+k+'</dt><dd>'+pct(x)+' → '+pct(y)+(d?' ('+(d>0?'+':'')+d+' pts)':' (no change)')+'</dd></div>'}).join('')+'</dl>';
 }
-function matchHeader(m){const score=m.score?.every(Number.isInteger)?m.score.join(' – '):'vs';return '<div class="match-centre"><div class="match-centre-meta">'+escapeHTML(m.league||'Football')+' · '+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</div>'+statusBadge(m)+'<div class="match-centre-score"><div>'+crest(m.home)+'<b>'+escapeHTML(m.home)+'</b></div><strong>'+escapeHTML(score)+'</strong><div>'+crest(m.away)+'<b>'+escapeHTML(m.away)+'</b></div></div></div>'}
+function matchHeader(m){const score=m.score?.every(Number.isInteger)?m.score.join(' – '):'vs';return '<div class="match-centre"><div class="match-centre-meta">'+escapeHTML(m.league||'Football')+' · '+dayLong(m.kickoff)+' · '+time(m.kickoff)+'</div>'+statusBadge(m)+'<div class="match-centre-score"><div>'+crest(m.home,m)+'<b>'+escapeHTML(m.home)+'</b></div><strong>'+escapeHTML(score)+'</strong><div>'+crest(m.away,m)+'<b>'+escapeHTML(m.away)+'</b></div></div></div>'}
 function cafDetail(m){const p=m.cafShadow;if(!p||p.mode!=='shadow'||m.stale||matchStatus(m)!=='upcoming'||Date.parse(m.kickoff)<=Date.now()||!Array.isArray(p.probs)||p.probs.length!==3||!p.probs.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||Math.abs(p.probs.reduce((a,b)=>a+b,0)-1)>1e-6)return '';const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'Unavailable';const rows=[['Home win',pct(p.probs[0])],['Draw',pct(p.probs[1])],['Away win',pct(p.probs[2])],['BTTS Yes',pct(p.btts)],['BTTS No',pct(1-p.btts)],['Over 1.5',pct(p.over15)],['Over 2.5',pct(p.over25)],['Over 3.5',pct(p.over35)],['Expected goals',Number(p.homeGoals).toFixed(2)+' – '+Number(p.awayGoals).toFixed(2)],['Most probable score',p.exactScore],['Strongest team',p.recommendation?.team||'None'],['Historical matches',p.leagueMatches],['Team samples',p.games?.join(' / ')||'Unavailable']];return '<section class="prematch-content"><h3>Experimental '+escapeHTML(m.league)+' analysis</h3><p class="match-note">Uncalibrated regulation-time estimates. '+(m.league==='Saudi Pro League'?'Venue-based model awaiting league validation.':'Venue unverified; no home advantage assumed.')+' Not eligible for verified rankings.</p><dl>'+rows.map(([k,v])=>'<dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(String(v))+'</dd>').join('')+'</dl></section>';}
 function headToHeadHTML(m){
  const rows=(Array.isArray(m.headToHead)?m.headToHead:[]).filter(r=>Array.isArray(r.score)&&r.score.length===2&&r.score.every(Number.isInteger)).slice(0,10);
