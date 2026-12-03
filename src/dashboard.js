@@ -105,15 +105,24 @@ function filterSummary(){
   else if(m.verification?.passed===true&&m.recommendation?.team)byPrediction.verified++;
   else if(m.cafShadow||m.competitionShadow||m.mode==='shadow')byPrediction.shadow++;
  }
- const chips=[];
- if(byStatus.live)chips.push('<span class="summary-chip chip-live"><i></i>Live '+byStatus.live+'</span>');
- if(byDate.today)chips.push('<span class="summary-chip chip-today">Today '+byDate.today+'</span>');
- if(byDate.tomorrow)chips.push('<span class="summary-chip chip-tomorrow">Tomorrow '+byDate.tomorrow+'</span>');
- if(byStatus.upcoming)chips.push('<span class="summary-chip chip-upcoming">Upcoming '+byStatus.upcoming+'</span>');
- if(byStatus.finished)chips.push('<span class="summary-chip chip-finished">Finished '+byStatus.finished+'</span>');
- if(byPrediction.verified)chips.push('<span class="summary-chip chip-verified">Verified predictions '+byPrediction.verified+'</span>');
- if(byPrediction.pending)chips.push('<span class="summary-chip chip-pending">Awaiting analysis '+byPrediction.pending+'</span>');
- return chips.length?'<div class="filter-summary" role="status" aria-live="polite">'+chips.join('')+'</div>':'';
+ const chip=(cls,label,count,filterAction)=>count?'<button type="button" class="summary-chip '+cls+'" data-summary-filter="'+filterAction+'"><i></i>'+label+' <b>'+count+'</b></button>':'';
+ return (byStatus.live||byDate.today||byDate.tomorrow||byStatus.upcoming||byStatus.finished||byPrediction.verified||byPrediction.pending)?'<div class="filter-summary" role="status" aria-live="polite">'
+ +chip('chip-live','Live',byStatus.live,'live')
+ +chip('chip-today','Today',byDate.today,'today')
+ +chip('chip-tomorrow','Tomorrow',byDate.tomorrow,'tomorrow')
+ +chip('chip-upcoming','Upcoming',byStatus.upcoming,'upcoming')
+ +chip('chip-finished','Finished',byStatus.finished,'finished')
+ +chip('chip-verified','Verified',byPrediction.verified,'')
+ +chip('chip-pending','Awaiting',byPrediction.pending,'')
+ +'</div>':'';
+}
+function countdown(kickoff){
+ const ms=Date.parse(kickoff)-Date.now();
+ if(!Number.isFinite(ms)||ms<=0)return null;
+ const days=Math.floor(ms/86400000),hours=Math.floor(ms/3600000)%24,mins=Math.floor(ms/60000)%60;
+ if(days>=1)return '◷ In '+days+'d '+(hours>0?hours+'h':'');
+ if(hours>=1)return '◷ In '+hours+'h '+mins+'m';
+ return '◷ In '+mins+'m';
 }
 function cardClasses(m){const k=matchStatus(m),cls=['card'];if(scoreChanges.has(keyOf(m)))cls.push('score-changed');if(k==='live')cls.push('is-live');if(k==='finished'&&predictionVerdict(m)==='won')cls.push('won');if(k==='finished'&&predictionVerdict(m)==='lost')cls.push('lost');if(k==='upcoming'&&(m.analysisPending||m.predictionReason))cls.push('is-pending');return cls.join(' ')}
 function evidenceGrade(m){const g=m.confidenceGrade?.grade;return g==='stronger-evidence'?'<span class="evidence-grade grade-strong">stronger evidence</span>':g==='moderate-evidence'?'<span class="evidence-grade grade-moderate">moderate evidence</span>':g==='limited-evidence'?'<span class="evidence-grade grade-limited">limited evidence</span>':''}
@@ -121,7 +130,9 @@ function card(m,_i){
  const state=matchStatus(m),verdict=predictionVerdict(m),finished=state==='finished';
  const labels={won:'WON',lost:'LOST',pending:'Pending','not-recorded':'Not recorded',conflict:'Under review',unavailable:'Unavailable'};
  const result=finished?(labels[verdict]||'Unavailable'):state==='upcoming'?(m.analysisPending||m.predictionReason?'Analysis pending':m.recommendation?.team?'Pick: '+m.recommendation.team:'View prediction'):state==='live'?(m.predictedTeam?'Pick: '+m.predictedTeam:'Prediction pending'):'View details';
- return '<article class="'+cardClasses(m)+' compact-match" tabindex="0" role="button" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+result+', view details')+'" data-match="'+data.matches.indexOf(m)+'"><div class="row match-card-top"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0],m)+teamBlock(m.away,m.score?.[1],m)+'</div><p class="match-card-time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong></p><div class="match-card-footer '+(finished?'verdict-'+verdict:'')+'"><strong>'+escapeHTML(result)+'</strong><span aria-hidden="true">›</span></div></article>';
+ const cd=state==='upcoming'?countdown(m.kickoff):null;
+ const cdPill=cd?(Date.parse(m.kickoff)-Date.now()<3600000?'<span class="countdown-pill urgent">'+escapeHTML(cd)+'</span>':'<span class="countdown-pill">'+escapeHTML(cd)+'</span>'):'';
+ return '<article class="'+cardClasses(m)+' compact-match" tabindex="0" role="button" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+result+', view details')+'" data-match="'+data.matches.indexOf(m)+'" data-kickoff="'+(state==='upcoming'?m.kickoff:'')+'"><div class="row match-card-top"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0],m)+teamBlock(m.away,m.score?.[1],m)+'</div><p class="match-card-time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong>'+cdPill+'</p><div class="match-card-footer '+(finished?'verdict-'+verdict:'')+'"><strong>'+escapeHTML(result)+'</strong><span aria-hidden="true">›</span></div></article>';
 }
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
 let historyPage=1,historySignature='';const historyPageSize=20;
@@ -150,7 +161,7 @@ function fixtureList(page){
  const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,$('#performancePeriod')?.value]);
  if(signature!==historySignature){historySignature=signature;historyPage=1;}
  const all=page==='overview'&&status==='upcoming'?(ranked.length?ranked.slice(0,15):(candidates.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000).slice(0,15))):candidates;
- const fallbackBanner=page==='overview'&&status==='upcoming'&&!ranked.length&&candidates.some(m=>m.status==='upcoming')?'<div class="empty-state" style="margin-bottom:12px"><p>No verified predictions in this window — showing upcoming fixtures without ranking. Open Fixtures for the full list.</p></div>':'';
+ const fallbackBanner=page==='overview'&&status==='upcoming'&&!ranked.length&&candidates.some(m=>m.status==='upcoming')?'<div class="info-banner">Showing upcoming fixtures without ranking — verified predictions will appear as evidence accumulates.</div>':'';
  const pages=Math.max(1,Math.ceil(all.length/historyPageSize));
  historyPage=Math.min(historyPage,pages);
  const offset=(historyPage-1)*historyPageSize;
@@ -161,7 +172,7 @@ function fixtureList(page){
  const more=status==='finished'?'<div class="match-note" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span>Showing '+(all.length?offset+1:0)+'–'+(offset+list.length)+' of '+all.length+' finished matches · Page '+historyPage+' of '+pages+'</span><div role="navigation" aria-label="Finished match pages" style="display:flex;flex-wrap:wrap;gap:6px">'+pageButton(1,'First',historyPage===1)+pageButton(historyPage-1,'Previous',historyPage===1)+numbers+pageButton(historyPage+1,'Next',historyPage===pages)+pageButton(pages,'Last',historyPage===pages)+'</div></div>':'';
 
 
- if(!list.length){const next=nextMatchdayKey();const msg=page==='overview'&&status==='upcoming'?'No upcoming matches in the next 14 days. Try All dates or a different filter.':'No matches for this status, date, league or team.';return filterSummary()+'<div class="empty-state"><p>'+msg+'</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
+ if(!list.length){const next=nextMatchdayKey();return filterSummary()+'<div class="empty-state"><p>No matches for this status, date, league or team.</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
  if(page==='overview')return filterSummary()+fallbackBanner+predictionSummary(all)+list.map(card).join('')+more;
  const groups=[];
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
@@ -604,6 +615,7 @@ function agentDetail(i){
 }
 document.addEventListener('keydown',e=>{const card=e.target.closest('.compact-match');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();card.click();}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-team-profile],[data-league-profile]')){$('#matchDetail')?.close();return;}
+ const summaryChip=e.target.closest('[data-summary-filter]');if(summaryChip){const f=summaryChip.dataset.summaryFilter;if(f==='live'||f==='upcoming'||f==='finished'){status=f;predictionFilter='all';render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='today'){shortcut='today';date='';status='all';predictionFilter='all';render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='tomorrow'){shortcut='tomorrow';date='';status='all';predictionFilter='all';render();$('#cards').scrollIntoView({block:'start'});return;}}
  const pageControl=e.target.closest('[data-history-page]');if(pageControl&&!pageControl.disabled){historyPage=Math.max(1,Number(pageControl.dataset.historyPage)||1);render();document.getElementById('cards')?.scrollIntoView({block:'start'});return;}
  const metric=e.target.closest('[data-history-filter]');if(metric){team='';query='';league='';date='';shortcut='all';status='finished';predictionFilter=metric.dataset.historyFilter;$('#search').value='';render();$('#cards').scrollIntoView({block:'start'});return;}
  if(e.target.closest('.close'))return $('#matchDetail').close();
@@ -680,7 +692,7 @@ window.addEventListener('hashchange',showPerformance);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerformance()});
 renderPerformance();showPerformance();setInterval(refreshPerformance,60000);
 remember();render();refresh();
-setInterval(()=>{if(!document.hidden&&(!$('#matchDetail').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');},1000);
+setInterval(()=>{if(!document.hidden&&(!$('#matchDetail').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');document.querySelectorAll('[data-kickoff]').forEach(el=>{const ko=el.dataset.kickoff;if(!ko)return;const pill=el.querySelector('.countdown-pill');if(!pill)return;const cd=countdown(ko);if(cd){pill.textContent=cd;pill.classList.toggle('urgent',Date.parse(ko)-Date.now()<3600000);}else{pill.remove();}});},1000);
 
 refreshAgents();setInterval(()=>{if(location.hash==='#agents'&&!document.hidden){updateAgentClock();if(Date.now()>=nextAgentPoll)refreshAgents()}},250);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgents()});
 
