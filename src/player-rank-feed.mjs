@@ -15,11 +15,12 @@ export async function readPlayerRank(request,env){
 export async function monitorPlayerRank(env,storage,now=Date.now()){
  const slot=Math.floor(now/300000),prior=await storage.get('player-rank-monitor');
  if(prior?.slot===slot)return prior;
- const league=feedLeagues[slot%feedLeagues.length][0];
+ const rotation=['All competitions',...feedLeagues.map(([name])=>name)];
+ const league=rotation[slot%rotation.length];
  const response=await readPlayerRank(new Request('https://internal/player-rank?league='+encodeURIComponent(league)),env);
  const result=await response.json();
  const receipt={slot,league,state:response.ok?result.state:'failed',ranked:response.ok?result.groups.flat().length:null,checkedAt:new Date(now).toISOString()};
- if(response.ok){await storage.put('player-rank-snapshot:'+league,result);for(const group of result.groups){if(group.length)await saveRankHistory(storage,'player:'+JSON.stringify([league,group[0].season,group[0].position]),result.method,group,now);}}
+ if(response.ok){await storage.put('player-rank-snapshot:'+league,result);for(const group of result.groups){if(group.length){const scope=JSON.stringify([league,group[0].season,group[0].position]);const history=await saveRankHistory(storage,'player:'+scope,result.method,group,now);await storage.put('player-rank-movement:'+scope,history);}}}
 
  await storage.put('player-rank-monitor',receipt);return receipt;
 }
