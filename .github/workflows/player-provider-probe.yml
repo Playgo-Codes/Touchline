@@ -21,10 +21,10 @@ jobs:
                   with urllib.request.urlopen(url,timeout=20) as r: p=json.load(r)
                   if 'roster' in url:
                       athletes=[a for g in p.get('athletes',[]) for a in g.get('items',[g])]
-                      print(json.dumps({'url':url,'keys':list(p),'athletes':len(athletes),'sample':[{k:a.get(k) for k in ['id','position','statistics']} for a in athletes[:3]]})[:16000])
+                      print(json.dumps({'url':url,'keys':list(p),'season':p.get('season'),'athletes':len(athletes),'sample':[{k:a.get(k) for k in ['id','position','statistics']} for a in athletes[:3]]})[:16000])
                   else:
                       print(json.dumps({'url':url,'state':p.get('state'),'coveredCompetitions':p.get('coveredCompetitions'),'ranked':sum(len(g) for g in p.get('groups',[])),'player':p.get('player')})[:8000])
               except Exception as e:
                   print(url,type(e).__name__,str(e))
-                  raise
+                  continue
           PY
