@@ -18,7 +18,7 @@ import {manifest,icon,worker,pngIcon} from './pwa.mjs';
 import {adminPage} from './admin-page.mjs';
 import {adminHistoryProgressScript} from './admin-history-progress.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
-import {scheduleCacheKey,readSnapshot,publishSnapshot} from './schedule-cache.mjs';
+import {scheduleCacheKey,readSnapshot,publishSnapshot,publicSnapshot} from './schedule-cache.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
@@ -65,14 +65,7 @@ function authorised(request,env){return _authAuthorised(request,env)}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed,fixtures]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env),fixtureFeed(env).catch(()=>({games:[]}))]);
- let snapshot=readSnapshot(raw);
- if(snapshot.state==='waiting'&&env.SYNC_COORDINATOR){
-  try{
-   const coordinator=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
-   const response=await coordinator.fetch('https://internal/published-forecast');
-   if(response.ok)snapshot=readSnapshot(await response.json());
-  }catch(error){console.warn('Published forecast unavailable',error?.message);}
- }
+ const snapshot=await publicSnapshot(raw,env);
  const now=Date.now();
  // Public schedule is a rolling window; the immutable ledger retains older results.
  const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false},predictionReason:'Kickoff passed — awaiting final status'}:m);
