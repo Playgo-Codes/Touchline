@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,expandedHistoryHealth,parseCompetitionHistory,historyLookbackDays,historyCollectionPolicy} from '../src/competition-history.mjs';
+import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,expandedHistoryHealth,parseCompetitionHistory,historyLookbackDays,historyCollectionPolicy,nextLeagueSlot} from '../src/competition-history.mjs';
 import {feedLeagues} from '../src/live.mjs';
 import {scheduleCacheKey} from '../src/schedule-cache.mjs';
 
-const leagueFor=now=>expandedHistory[Math.floor(now/300000)%expandedHistory.length];
+const leagueFor=now=>expandedHistory[Math.floor(Math.floor(now/300000)/4)%expandedHistory.length];
 
 test('competition history preserves unknown venue evidence',()=>{
  const rows=parseCompetitionHistory({events:[{id:'1',date:'2026-11-29T00:00:00Z',season:{year:2026,slug:'league-phase'},competitions:[{status:{type:{name:'STATUS_FINAL',state:'post',completed:true}},competitors:[{homeAway:'home',team:{id:'10',displayName:'Home'},score:'1'},{homeAway:'away',team:{id:'20',displayName:'Away'},score:'0'}]}]}]},'UEFA Champions League',Date.parse('2026-12-01T00:00:00Z'));
@@ -77,10 +77,11 @@ test('fresh legacy history initializes its persistent backfill queue',async()=>{
  const result=await syncExpandedHistory(env,now,async()=>{calls++;return Response.json({events:[]})});
  const status=JSON.parse(store.get('expanded-history-status:'+league)),data=JSON.parse(store.get('expanded-history:'+league));
  assert.equal(result.state,'completed');
- assert.equal(calls,1);
+ assert.equal(calls,3);
  assert.ok(status.backfillDatesTotal>0);
- assert.equal(status.backfillDatesProcessed,1);
- assert.equal(status.backfillDatesRemaining,status.backfillDatesTotal-1);
+ assert.equal(status.backfillDatesProcessed,3);
+ assert.equal(status.backfillDatesRemaining,status.backfillDatesTotal-3);
+ assert.equal(status.requestBudget,3);
  assert.deepEqual(data.matches[0].provenance,{provider:'ESPN',url:historicalScoreboardURL(league,'20261129','20261129'),recordId:'legacy-1',retrievedAt:new Date(now-60000).toISOString()});
 });
 
@@ -110,8 +111,8 @@ test('recent collection catches up missed dates in a bounded window',async()=>{
  const result=await syncExpandedHistory(env,now,async url=>{dates.push(new URL(url).searchParams.get('dates'));return Response.json({events:[]})});
  const data=JSON.parse(store.get('expanded-history:'+league));
  assert.equal(result.state,'completed');
- assert.deepEqual(dates,['20261129']);
- assert.equal(data.latestCollected,'2026-11-29');
+ assert.deepEqual(dates,['20261129','20261130','20261201']);
+ assert.equal(data.latestCollected,'2026-12-01');
  assert.equal(data.nextBackfillDate,'2026-11-28');
 });
 
@@ -190,6 +191,38 @@ test('upcoming evidence gaps prioritize the competition and adapt its request bu
   assert.doesNotThrow(()=>historicalScoreboardURL(league,'20261129','20261129'),league+' needs an ESPN scoreboard URL');
  }
  assert.equal(historicalScoreboardURL('Premier League','20261129','20261129'),'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261129&limit=500');
+});
+
+test('every league is scheduled within one rotation even with active priorities',()=>{
+ const priorities=['UEFA Champions League','UEFA Europa League','FA Cup','CAF Champions League'];
+ const now=Date.UTC(2026,11,3);
+ for(const league of expandedHistory){
+  const next=Date.parse(nextLeagueSlot(league,now,priorities));
+  assert.ok(Number.isFinite(next)&&next>now,league+' needs a next slot');
+  assert.ok(next-now<=(expandedHistory.length*4+priorities.length*4)*300000,league+' must be scheduled within one background rotation');
+ }
+});
+
+test('fresh competitions use the full bounded request budget for initial backfill',async()=>{
+ const now=Date.parse('2026-12-02T00:00:00Z'),store=new Map(),league=leagueFor(now);
+ store.set('expanded-history:'+league,JSON.stringify({league,matches:[],latestCollected:'2026-12-01',backfillStartDate:'2024-12-02',backfillEndDate:'2026-11-30',backfillDatesTotal:729,backfillDatesRemaining:728}));
+ const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
+ const dates=[];
+ const result=await syncExpandedHistory(env,now,async url=>{dates.push(new URL(url).searchParams.get('dates'));return Response.json({events:[]})});
+ assert.equal(result.state,'completed');
+ assert.deepEqual(dates.sort(),['20261128','20261129','20261130']);
+ const status=JSON.parse(store.get('expanded-history-status:'+league));
+ assert.equal(status.requestBudget,3);
+});
+
+test('near-complete competitions keep their ordinary request budget',async()=>{
+ const now=Date.parse('2026-12-02T00:00:00Z'),store=new Map(),league=leagueFor(now);
+ store.set('expanded-history:'+league,JSON.stringify({league,matches:[],latestCollected:'2026-12-01',nextBackfillDate:'2026-11-28',backfillStartDate:'2026-11-01',backfillEndDate:'2026-11-30',backfillDatesTotal:30,backfillDatesRemaining:2}));
+ const env={LIVE_CACHE:{get:async key=>store.has(key)?JSON.parse(store.get(key)):null,put:async(key,value)=>store.set(key,value)}};
+ const dates=[];
+ await syncExpandedHistory(env,now,async url=>{dates.push(new URL(url).searchParams.get('dates'));return Response.json({events:[]})});
+ const status=JSON.parse(store.get('expanded-history-status:'+league));
+ assert.equal(status.requestBudget,1);
 });
 
 test('sparse UEFA calendar requests only due dates within the budget',async()=>{

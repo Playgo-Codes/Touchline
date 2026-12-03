@@ -19,17 +19,16 @@ const daysInclusive=(start,end)=>Math.max(0,Math.floor((Date.parse(end)-Date.par
 const addDays=(value,count)=>isoDay(Date.parse(value)+count*day);
 const seasonStartYear=value=>{const [year,month]=value.split('-').map(Number);return month>=7?year:year-1};
 
-function nextLeagueSlot(league,now,priorities=null){
+export function nextLeagueSlot(league,now,priorities=null){
  let slot=Math.floor(now/slotDuration)+1;
- if(priorities){
-  const searchLimit=expandedHistory.length*4+priorities.length*4;
-  for(let offset=0;offset<searchLimit;offset++,slot++){
-   const background=expandedHistory[slot%expandedHistory.length],selected=priorities.length&&slot%4!==3?priorities[slot%priorities.length]:background;
-   if(selected===league)return new Date(slot*slotDuration).toISOString();
-  }
+ // Background slots (slot%4===3, or every slot when no priorities) rotate through
+ // every league: the index advances once per four slots so each competition is
+ // guaranteed a visit even while cup fixtures hold the priority slots.
+ const searchLimit=expandedHistory.length*4+4*(priorities?priorities.length:1)+8;
+ for(let offset=0;offset<searchLimit;offset++,slot++){
+  const background=expandedHistory[Math.floor(slot/4)%expandedHistory.length],selected=priorities&&priorities.length&&slot%4!==3?priorities[slot%priorities.length]:background;
+  if(selected===league)return new Date(slot*slotDuration).toISOString();
  }
- const index=expandedHistory.indexOf(league),offset=(index-slot%expandedHistory.length+expandedHistory.length)%expandedHistory.length;
- slot+=offset;
  return new Date(slot*slotDuration).toISOString();
 }
 
@@ -71,7 +70,7 @@ async function collectionPriority(env,slot,now){
   deadlines.set(match.league,Math.min(deadlines.get(match.league)||Infinity,deadline));
  }
  const priorities=[...counts.keys()].sort((a,b)=>deadlines.get(a)-deadlines.get(b)||(counts.get(b)-counts.get(a))||a.localeCompare(b));
- const background=expandedHistory[slot%expandedHistory.length],priorityTurn=priorities.length>0&&slot%4!==3;
+ const background=expandedHistory[Math.floor(slot/4)%expandedHistory.length],priorityTurn=priorities.length>0&&slot%4!==3;
  const league=priorityTurn?priorities[slot%priorities.length]:background;
  const pendingFixtures=counts.get(league)||0;
  const budget=league==='Africa Cup of Nations'?1:pendingFixtures>=10?3:pendingFixtures>0?2:1;
@@ -214,12 +213,18 @@ function dateRetryAt(result,prior,now){
 export async function syncExpandedHistory(env,now=Date.now(),fetcher=fetch){
  const minuteSlot=Math.floor(now/60000);
  if(minuteSlot%historyCollectionPolicy.slotMinutes!==0)return {state:'waiting',skipReason:'not-collection-slot',nextScheduledAt:new Date((Math.floor(now/slotDuration)+1)*slotDuration).toISOString()};
- const slot=Math.floor(now/slotDuration),priority=await collectionPriority(env,slot,now),league=priority.league,budget=priority.budget,key='expanded-history:'+league,nextScheduledAt=nextLeagueSlot(league,now,priority.priorities);
+ const slot=Math.floor(now/slotDuration),priority=await collectionPriority(env,slot,now),league=priority.league,key='expanded-history:'+league,nextScheduledAt=nextLeagueSlot(league,now,priority.priorities);
  const statusKey='expanded-history-status:'+league,priorStatus=await env.LIVE_CACHE.get(statusKey,'json'),old=await env.LIVE_CACHE.get(key,'json');
  const today=isoDay(now),yesterday=addDays(today,-1),lookbackDays=historyLookbackDays[league],checkedAt=new Date(now).toISOString(),started=performance.now();
  const backfillStartDate=validDay(old?.backfillStartDate)?old.backfillStartDate:addDays(today,-lookbackDays);
  const backfillEndDate=validDay(old?.backfillEndDate)?old.backfillEndDate:addDays(yesterday,-1);
  const backfillDatesTotal=daysInclusive(backfillStartDate,backfillEndDate);
+ let budget=priority.budget;
+ // Fresh competitions with a large unscanned window use the full bounded budget
+ // so the initial two-year backfill completes weeks sooner; still at most three
+ // ESPN requests per visit. AFCON keeps its single-request policy.
+ const unscannedDates=Number.isFinite(old?.backfillDatesRemaining)?old.backfillDatesRemaining:backfillDatesTotal;
+ if(league!=='Africa Cup of Nations'&&budget<3&&unscannedDates>200)budget=3;
  const coverage={...(old?.dateCoverage||{})},calendars={...(old?.calendars||{})};
  const recentStart=validDay(old?.latestCollected)?addDays(old.latestCollected,1):yesterday;
  let dates=Date.parse(recentStart)<=Date.parse(yesterday)?chooseDates(coverage,calendars,recentStart,yesterday,budget,now,true):[];
