@@ -6,7 +6,7 @@ import {h2hModel} from './h2h-model.mjs';
 import {consensus} from './model-comparison.mjs';
 import {challenger} from './challenger.mjs';
 import {historicalLeagues,fetchHistorical} from './historical.mjs';
-import {headToHead,verifyForecast} from './evidence.mjs';
+import {headToHead,verifyForecast,HISTORY_FRESHNESS_MS} from './evidence.mjs';
 import {estimateGoals,teamKey,identitySuggestions} from './multi-league.mjs';
 import {resolveHistoricalTeam,teamProviders} from './team-identity.mjs';
 import {cupCompetitions,cupShadow} from './cup-model.mjs';
@@ -66,7 +66,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null,lineupS
  if(match.stale||!Number.isFinite(Date.parse(match.kickoff))||Date.parse(match.kickoff)<=now)return pending('Fixture not fresh or kickoff passed');
  if(!Object.hasOwn(historicalLeagues,match.league)&&match.league!=='Saudi Pro League')return pending('Historical competition not supported');
  if(!history||history.league!==match.league||!Array.isArray(history.matches))return pending('Historical cache unavailable');
- const age=now-Date.parse(history.retrievedAt);if(!Number.isFinite(age)||age<0||age>86400000)return pending('Historical cache expired');
+ const age=now-Date.parse(history.retrievedAt);if(!Number.isFinite(age)||age<0||age>HISTORY_FRESHNESS_MS)return pending('Historical cache expired');
  if(match.league==='Saudi Pro League'){const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);history={...history,matches:history.matches.filter(m=>Date.parse(m.date)>=Date.UTC(year,6,1))};if(history.matches.length<40)return pending('Saudi historical collection: insufficient current-season results');}
  const fixtureProvider=String(match.provider||'ESPN').toLowerCase()==='espn'?teamProviders.espn:teamProviders.footballData;
  const estimate=estimateGoals(history.matches,match.home,match.away,new Date(now).toISOString(),{fixtureProvider,homeProviderTeamId:match.homeProviderTeamId,awayProviderTeamId:match.awayProviderTeamId});if(!estimate){

@@ -2,7 +2,7 @@
 ======================================================================
 TOUCHLINE PREDICTION PIPELINE DIAGNOSTIC
 ======================================================================
-Date: 2026-12-03T14:41:51.351Z
+Date: 2026-12-03T15:19:31.475Z
 
 
 ======================================================================
@@ -103,12 +103,12 @@ attachForecast requires:
   3. Date.parse(match.kickoff) > now
   4. match.league is in historicalLeagues OR is "Saudi Pro League"
   5. history cache exists for the league (history:<league>:<year>)
-  6. history.retrievedAt is within 24 hours of now
+  6. history.retrievedAt is within 7 days of now (HISTORY_FRESHNESS_MS, aligned with the KV TTL; the 6-hourly sync keeps it fresh in steady state)
   7. estimateGoals() returns a valid estimate (needs >= 4 venue samples)
   8. Team identity must resolve (provider team ID → historical team name)
 
 POTENTIAL BLOCKERS:
-  - History cache may be stale (>24h old) → "Historical cache expired"
+  - History cache may be stale (>7 days old, beyond HISTORY_FRESHNESS_MS / KV TTL) → "Historical cache expired"
   - History cache may not exist → "Historical cache unavailable"
   - Team identity may not resolve → "Team identity unresolved"
   - Insufficient venue samples (<4) → "Insufficient venue history"
@@ -254,7 +254,7 @@ C. For UEFA Europa League, Conference League, CAF competitions:
      as "Analysis pending" in the UI because verification.passed=false.
 
 D. For domestic leagues WITH history (Premier League, La Liga, etc.):
-   - If the football-data.co.uk history cache is >24h old → "expired".
+   - If the football-data.co.uk history cache is >7 days old (beyond HISTORY_FRESHNESS_MS / KV TTL) → "expired".
    - If the team identity cannot resolve → "Team identity unresolved".
    - If there are <4 venue samples → "Insufficient venue history".
    - These all produce analysisPending=true with no verified forecast.

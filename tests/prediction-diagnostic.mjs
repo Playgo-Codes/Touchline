@@ -54,12 +54,12 @@ try{
  log('  3. Date.parse(match.kickoff) > now');
  log('  4. match.league is in historicalLeagues OR is "Saudi Pro League"');
  log('  5. history cache exists for the league (history:<league>:<year>)');
- log('  6. history.retrievedAt is within 24 hours of now');
+ log('  6. history.retrievedAt is within 7 days of now (HISTORY_FRESHNESS_MS, aligned with the KV TTL; the 6-hourly sync keeps it fresh in steady state)');
  log('  7. estimateGoals() returns a valid estimate (needs >= 4 venue samples)');
  log('  8. Team identity must resolve (provider team ID → historical team name)');
  log('');
  log('POTENTIAL BLOCKERS:');
- log('  - History cache may be stale (>24h old) → "Historical cache expired"');
+ log('  - History cache may be stale (>7 days old, beyond HISTORY_FRESHNESS_MS / KV TTL) → "Historical cache expired"');
  log('  - History cache may not exist → "Historical cache unavailable"');
  log('  - Team identity may not resolve → "Team identity unresolved"');
  log('  - Insufficient venue samples (<4) → "Insufficient venue history"');
@@ -177,7 +177,7 @@ log('   - Shadow forecasts ARE recorded (forecastStatus="experimental") but show
 log('     as "Analysis pending" in the UI because verification.passed=false.');
 log('');
 log('D. For domestic leagues WITH history (Premier League, La Liga, etc.):');
-log('   - If the football-data.co.uk history cache is >24h old → "expired".');
+log('   - If the football-data.co.uk history cache is >7 days old (beyond HISTORY_FRESHNESS_MS / KV TTL) → "expired".');
 log('   - If the team identity cannot resolve → "Team identity unresolved".');
 log('   - If there are <4 venue samples → "Insufficient venue history".');
 log('   - These all produce analysisPending=true with no verified forecast.');
