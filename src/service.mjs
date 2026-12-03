@@ -1,3 +1,4 @@
+import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
@@ -91,13 +92,14 @@ async function schedule(request,env){
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
- constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
+ constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.newsSocial=new NewsSocial(ctx.storage.sql);this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
   if(path==='/scoreboard'&&request.method==='GET')return Response.json(await liveFeed(this.env,false,this.agents.storage));
   if(path==='/holdout'&&request.method==='GET')return Response.json(this.ledger.holdout());
   if(path==='/caf-ledger-health')return Response.json({competitions:cafLedgerHealth(this.pushSQL)});
   if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
+  if(path==='/news-engagement'&&request.method==='GET')return this.newsSocial.read(new URL(request.url).searchParams.get('id'));
   if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
@@ -403,6 +405,7 @@ export default {
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/news-engagement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement?id='+encodeURIComponent(new URL(request.url).searchParams.get('id')||''));}
    if(path==='/news-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-health');}
    if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,finishedAt:v.finishedAt,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,dataSource:v.dataSource??v.lastActivity?.source??null,healthState:v.healthState??(['failed','stale','degraded'].includes(v.state)?'degraded':v.state==='completed'?'healthy':'waiting'),logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,consecutiveFailures:v.consecutiveFailures,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
