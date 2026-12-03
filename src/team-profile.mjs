@@ -31,7 +31,7 @@ export async function leagueProfile(request,env){
  if(!groups.length)throw Error('No standings returned');
  const result={league,groups,historicalHonours:code==='uefa.champions'?uefaHonours:[],honoursScope:code==='uefa.champions'?'All-time title counts; not season-by-season champions':'Unavailable',source:'ESPN',retrievedAt:new Date().toISOString()};
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:900}).catch(()=>{});return Response.json(result);
- }catch{return Response.json({error:'Provider standings unavailable'},{status:503});}
+ }catch{if(code==='uefa.champions')return Response.json({league,groups:[],standingsUnavailable:true,historicalHonours:uefaHonours,honoursScope:'All-time title counts; not season-by-season champions',source:'UEFA',retrievedAt:new Date().toISOString()});return Response.json({error:'Provider standings unavailable'},{status:503});}
 }
 
 export async function profileHistory(request,env){
