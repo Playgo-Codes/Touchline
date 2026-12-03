@@ -47,8 +47,20 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  const observations=parseRosterObservations(payload,league,code,id,url,now);
  const verifiedNames={'eng.1':'English Premier League','eng.fa':'English FA Cup','uefa.champions':'UEFA Champions League'};
  const expected=verifiedNames[code];
- const team=(snapshot?.teams||[]).find(t=>String(t.id)===id);
- const eligible=expected&&payload.season?.displayName===String(payload.season.year)+'-'+String(payload.season.year+1).slice(-2)+' '+expected&&Number.isInteger(team?.played)?observations.filter(r=>r.stats.appearances<=team.played).map(r=>({...r,position:({G:'GK',F:'FW'})[r.position],scope:'experimental competition roster totals',competitionCode:code})).filter(r=>r.position):[];
+ let completedMatches=null;
+ if(expected&&Number.isInteger(payload.season?.year)){
+ try{
+ const scheduleUrl='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/'+id+'/schedule?season='+payload.season.year;
+ const scheduleResponse=await fetch(scheduleUrl,{signal:AbortSignal.timeout(5000)});
+ if(scheduleResponse.ok){
+ const schedule=await scheduleResponse.json();
+ const events=Array.isArray(schedule.events)?schedule.events:[];
+ const completed=new Set(events.filter(e=>e.season?.year===payload.season.year&&e.competitions?.some(c=>c.status?.type?.completed===true&&c.competitors?.some(t=>String(t.team?.id)===id))).map(e=>String(e.id||'')).filter(Boolean));
+ if(completed.size)completedMatches=completed.size;
+ }
+ }catch{}
+ }
+ const eligible=expected&&payload.season?.displayName===String(payload.season.year)+'-'+String(payload.season.year+1).slice(-2)+' '+expected&&Number.isInteger(completedMatches)?observations.filter(r=>r.stats.appearances<=completedMatches).map(r=>({...r,position:({G:'GK',F:'FW'})[r.position],scope:'experimental competition roster totals',competitionCode:code})).filter(r=>r.position):[];
  const appearanceKey='player-appearance-evidence:v1:'+league;
  const oldEvidence=await env.LIVE_CACHE.get(appearanceKey,'json');
  const retainedAppearance=(oldEvidence?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);
@@ -57,7 +69,7 @@ export async function collectPlayerEvidence(env,storage,league,now=Date.now()){
  const key='player-rank-evidence:v1:'+league,previous=await env.LIVE_CACHE.get(key,'json');
  if(rows.length){const retained=(previous?.rows||[]).filter(r=>r.teamId!==id&&Date.parse(r.provenance?.retrievedAt)>now-7*86400000);await env.LIVE_CACHE.put(key,JSON.stringify({rows:[...retained,...rows],checkedAt:new Date(now).toISOString()}),{expirationTtl:604800});}
  
- return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema,observedPlayers:observations.length,appearanceEligible:eligible.length};
+ return {state:rows.length?'collected':'unsupported or incomplete provider schema',rows:rows.length,teamId:id,schema,observedPlayers:observations.length,appearanceEligible:eligible.length,completedMatches};
 }
 
 export function parseRosterObservations(payload,league,code,teamId,url,now=Date.now()){
