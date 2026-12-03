@@ -153,7 +153,10 @@ const leagueRows=new Map(Object.keys(historicalLeagues).map(league=>[league,[]])
 const stream=[];
 for(const [league,matches] of Object.entries(leaguesData))for(const m of matches)stream.push({...m,league});
 stream.sort((a,b)=>a.date.localeCompare(b.date)||a.league.localeCompare(b.league)||a.home.localeCompare(b.home));
+let pendingDate=null,pendingResults=[];
+function flushResults(){for(const m of pendingResults){books.get(m.league).add(m);leagueRows.get(m.league).push(m);}pendingResults=[];}
 for(const m of stream){
+ if(pendingDate!==m.date){flushResults();pendingDate=m.date;}
  const book=books.get(m.league),rowsSoFar=leagueRows.get(m.league);
  const cutoff=m.date;
  const champion=estimateGoals(rowsSoFar,m.home,m.away,cutoff)||null;
@@ -174,9 +177,9 @@ for(const m of stream){
    strengthProbs:f.components.strength?f.components.strength.probs:null
   });
  }
- book.add(m);
- rowsSoFar.push(m);
+ pendingResults.push(m);
 }
+flushResults();
 
 console.error(`walk-forward predictions: ${rows.length}`);
 const tuneStart=Math.floor(rows.length*TUNE_START),testStart=Math.floor(rows.length*TUNE_END);
