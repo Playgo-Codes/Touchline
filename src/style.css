@@ -458,3 +458,19 @@ body>header .top{max-width:1280px;margin-inline:auto}
 .chip-pending{background:#fff4d9;border-color:#e8d49a;color:#875d12}.chip-pending i{background:#d4a017}
 @media(max-width:560px){.filter-summary{gap:6px;padding:10px}.summary-chip{font-size:12px;padding:5px 10px}}
 @media(prefers-reduced-motion:reduce){.chip-live i{animation:none}}
+
+/* Standardized status badges, history W/D/L pills, FT tags, competition badges */
+.ft-tag{font-size:.6em;font-weight:700;letter-spacing:1px;color:#64748b;vertical-align:middle;margin-right:4px;text-transform:uppercase}
+.comp-badge{display:inline-block;font:700 10px/1.4 Arial,monospace;letter-spacing:.3px;padding:2px 8px;border-radius:999px;background:#f1f5f3;color:#52616c;border:1px solid #e1e8e3;white-space:nowrap}
+.result-pill{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:6px;font:700 11px Arial;letter-spacing:.5px;flex:none}
+.result-w{background:rgba(22,131,74,.16);color:#167344}
+.result-d{background:rgba(148,98,0,.16);color:#946200}
+.result-l{background:rgba(180,35,24,.16);color:#b42318}
+.h2h-row{padding:10px 0;border-bottom:1px solid #e4e9e6}
+.h2h-row:last-child{border-bottom:0}
+.h2h-meta{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px;color:#52616c;flex-wrap:wrap}
+.h2h-meta time{font-variant-numeric:tabular-nums;font-weight:600}
+.outcomes dd{font-variant-numeric:tabular-nums}
+.status.finished{font-weight:700;letter-spacing:.5px}
+.status.upcoming{font-weight:600}
+@media(max-width:560px){.h2h-meta{font-size:10px;gap:5px}.comp-badge{font-size:9px;padding:2px 6px}}
