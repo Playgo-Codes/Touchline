@@ -43,8 +43,7 @@ function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))basel
 function valid(next){
  if(!next||!Array.isArray(next.matches)||!next.evaluation)return false;
  next.matches=next.matches.filter(m=>m&&typeof m.home==='string'&&typeof m.away==='string'&&Number.isFinite(Date.parse(m.kickoff))).map(m=>{
- const forecast=typeof m.ai==='boolean'&&Array.isArray(m.goals)&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.probs.some(p=>p>0)&&Array.isArray(m.outcomes)&&m.outcomes.length>=13;
- return forecast?m:{...m,analysisPending:true,verification:{passed:false}};
+ return validWinProbabilities(m.probs)?m:{...m,analysisPending:true,verification:{passed:false}};
  });
  return true;
 }
@@ -163,7 +162,7 @@ function matchesPrediction(m){
 function updateBoardCounts(){
  const days={all:0,today:0,tomorrow:0},statuses={all:0};
  const today=dateKey(Date.now()),tomorrow=dateKey(Date.now()+86400000),selectedDay=chosenDate();
- let verified=0,awaiting=0;
+ let verified=0,estimates=0,awaiting=0;
  for(const m of data.matches){
   if(!matchesBoardScope(m))continue;
   const day=dateKey(m.kickoff),state=matchStatus(m);
@@ -175,8 +174,9 @@ function updateBoardCounts(){
   if(selectedDay&&day!==selectedDay)continue;
   statuses.all++;statuses[state]=(statuses[state]||0)+1;
   if(state!=='upcoming'||(status!=='all'&&status!=='upcoming'))continue;
-  if(m.analysisPending||m.predictionReason)awaiting++;
-  else if(m.verification?.passed&&m.recommendation?.team)verified++;
+  if(!fixtureWinLabel(m))awaiting++;
+  else if(m.verification?.passed&&!m.stale&&!m.analysisPending&&!m.predictionReason)verified++;
+  else estimates++;
  }
  for(const badge of document.querySelectorAll('.filter-count')){
   const {day,status}=badge.parentElement.dataset;
@@ -184,7 +184,7 @@ function updateBoardCounts(){
  }
  const selectedExtra=document.querySelector('.status-more-menu [aria-pressed="true"]');
  $('.status-more summary').textContent=selectedExtra?selectedExtra.firstChild.textContent.trim():'More';
- $('#boardPrediction').textContent=[verified&&verified+' verified',awaiting&&awaiting+' awaiting analysis'].filter(Boolean).join(' · ');
+ $('#boardPrediction').textContent=[verified&&verified+' verified',estimates&&estimates+' estimated or recorded',awaiting&&awaiting+' awaiting analysis'].filter(Boolean).join(' · ');
 }
 function countdown(kickoff){
  const ms=Date.parse(kickoff)-Date.now();
@@ -694,9 +694,9 @@ function headToHeadHTML(m){
  function summary(n){const subset=rows.slice(0,n);let w=0,d=0,l=0,btts=0,over=0,total=0;for(const r of subset){const [a,b]=norm(r.home)===home?r.score:[r.score[1],r.score[0]];if(a>b)w++;else if(a===b)d++;else l++;if(a>0&&b>0)btts++;if(a+b>2)over++;total+=a+b;}return [subset.length,w,d,l,btts,over,subset.length?(total/subset.length).toFixed(2):'—'];}
  return '<section class="h2h-results"><h3>Head to head</h3><p class="meta">Last '+rows.length+' recorded meetings before kickoff · descriptive statistics only</p>'+(rows.length?'<p class="meta">Wins and losses from '+esc(m.home)+' perspective. BTTS and Over 2.5 are counts.</p><div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Window</th><th>P</th><th>W</th><th>D</th><th>L</th><th>BTTS</th><th>O2.5</th><th>Avg goals</th></tr></thead><tbody>'+[5,10,20].map(n=>'<tr><td>Last '+n+'</td>'+summary(n).map(v=>'<td>'+esc(String(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+rows.map(r=>{const [hg,ag]=norm(r.home)===home?r.score:[r.score[1],r.score[0]];const outcome=hg>ag?'W':hg===ag?'D':'L';const comp=r.competition?'<span class="comp-badge">'+esc(r.competition)+'</span>':'';return '<div class="h2h-row"><div class="h2h-meta">'+comp+'<time datetime="'+esc(r.date)+'">'+esc(dayLong(r.date))+'</time><span class="result-pill result-'+outcome.toLowerCase()+'">'+outcome+'</span></div><div class="stat-row"><span>'+esc(r.home)+'</span><b><span class="ft-tag">FT</span> '+esc(r.score.join(' – '))+'</b><span>'+esc(r.away)+'</span></div></div>';}).join(''):'<p class="match-note">No recorded meetings available.</p>')+'</section>';
 }
-function details(m){if((m.cafShadow||m.mode==='shadow')&&matchStatus(m)==='upcoming'){const detail=cafDetail(m.mode==='shadow'?{...m,cafShadow:m}:m);if(detail)return matchHeader(m)+detail+headToHeadHTML(m);}if(matchStatus(m)==='finished'||matchStatus(m)==='live')return matchHeader(m)+predictionResultHTML(m)+marketResultsHTML(m)+fixtureEvidenceHTML(m)+headToHeadHTML(m);if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming')return matchHeader(m)+'<p class="match-note">'+(matchStatus(m)==='upcoming'?escapeHTML(m.predictionReason||'Awaiting background analysis'):'Pre-match forecast not displayed for this match status.')+'</p>'+headToHeadHTML(m);
+function details(m){if((m.cafShadow||m.mode==='shadow')&&matchStatus(m)==='upcoming'){const detail=cafDetail(m.mode==='shadow'?{...m,cafShadow:m}:m);if(detail)return matchHeader(m)+detail+headToHeadHTML(m);}if(matchStatus(m)==='finished'||matchStatus(m)==='live')return matchHeader(m)+predictionResultHTML(m)+marketResultsHTML(m)+fixtureEvidenceHTML(m)+headToHeadHTML(m);if(m.analysisPending||m.predictionReason||matchStatus(m)!=='upcoming')return matchHeader(m)+(matchStatus(m)==='upcoming'&&fixtureWinLabel(m)?'<p><strong>'+escapeHTML(fixtureWinLabel(m))+'</strong></p>':'')+'<p class="match-note">'+(matchStatus(m)==='upcoming'?escapeHTML(m.predictionReason||'Awaiting background analysis'):'Pre-match forecast not displayed for this match status.')+'</p>'+headToHeadHTML(m);
  const key=keyOf(m),[ph,pd,pa]=m.probs;
- const rows=[...m.outcomes,['Over 2.5 goals',pct(m.over25)]];
+ const rows=(Array.isArray(m.outcomes)?m.outcomes:[]).filter(row=>Array.isArray(row)&&row.length===2);
  return matchHeader(m)+'<div class="prematch-content">'
   +''+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
   +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'

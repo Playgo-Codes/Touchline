@@ -39,7 +39,7 @@ import {liveFeed,feedLeagues} from './live.mjs';
 import {healthSummary} from './health.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
 import {rankPredictions} from './ranking.mjs';
-import {syncHistory,syncArchive,enrichForecasts,historyHealth} from './predictions.mjs';
+import {syncHistory,syncArchive,enrichForecasts,historyHealth,baselineForecast} from './predictions.mjs';
 
 async function published(url,parse){
  const response=await fetch(url,{signal:AbortSignal.timeout(4500),headers:{'Accept':'text/html,text/csv,*/*'}});
@@ -85,7 +85,12 @@ async function schedule(request,env){
   const r=reviews?.[JSON.stringify([match.league,String(match.providerId)])];
   const same=r&&r.home===match.home&&r.away===match.away&&r.kickoff===match.kickoff;
   if(same)Object.assign(match,recordedForecast(r,now));
-  if(match.status==='upcoming')return match;
+  if(match.status==='upcoming'){
+   if(!match.probs&&!match.recordedWinForecast&&!match.predictionReason&&match.home&&match.away&&match.providerId){
+    return {...baselineForecast(match,now),predictionReason:'Team-specific forecast pending — home-advantage baseline'};
+   }
+   return match;
+  }
   if(!['finished','live'].includes(match.status))return match;
   if(match.status==='live')return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||r.retroactive?'conflict':r.state,predictedTeam:same&&!r.retroactive?r.team:null,originalProbability:same&&!r.retroactive?r.winProbability:null};
   return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,retroactive:same&&r.retroactive===true,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};

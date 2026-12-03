@@ -65,15 +65,20 @@ export function topWinPicks(matches,now=Date.now()){
  }).slice(0,10);
 }
 
+export function validWinProbabilities(probs){
+ return Array.isArray(probs)&&probs.length===3&&probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(probs.reduce((a,b)=>a+b,0)-1)<=1e-6;
+}
+
 export function fixtureWinLabel(match){
  if(match.fixtureCorroboration?.state==='conflict')return null;
- const current=!match.stale&&!match.analysisPending&&!match.predictionReason;
+ const baseline=match.model==='baseline-prior-v1';
+ const current=!match.stale&&!match.analysisPending&&!match.predictionReason&&!baseline;
  const recorded=match.recordedWinForecast?.probs;
- const probs=current&&Array.isArray(match.probs)?match.probs:recorded;
- if(!Array.isArray(probs)||probs.length!==3||!probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(probs.reduce((a,b)=>a+b,0)-1)>1e-6)return null;
+ const probs=current&&validWinProbabilities(match.probs)?match.probs:validWinProbabilities(recorded)?recorded:baseline?match.probs:null;
+ if(!validWinProbabilities(probs))return null;
  const [home,draw,away]=probs;
  const percent=p=>Math.round(p*100)+'%';
- const prefix=probs===recorded?'Recorded · ':match.verification?.passed===true?'':'Estimate · ';
+ const prefix=probs===recorded?'Recorded · ':baseline?'Home-advantage baseline · ':match.verification?.passed===true?'':'Estimate · ';
  const team=home>=away?match.home:match.away;
  const win=Math.max(home,away);
  const label=home===away?'Either team · '+percent(win)+' win chance each':team+' · '+percent(win)+' win chance';
