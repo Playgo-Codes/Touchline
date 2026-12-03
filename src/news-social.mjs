@@ -21,6 +21,16 @@ export class NewsSocial {
  this.sql.exec('INSERT INTO news_comments(id,article_id,user_id,parent_id,body,created_at,state) VALUES(?,?,?,?,?,?,?)',id,articleId,userId,parentId,body.trim(),Date.now(),'pending');
  return {id,state:'pending'};
  }
+ moderate(id,state){
+ if(typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id)||!['published','removed'].includes(state))throw Error('Invalid moderation');
+ const row=this.sql.exec('SELECT id FROM news_comments WHERE id=?',id).toArray()[0];
+ if(!row)return null;
+ this.sql.exec('UPDATE news_comments SET state=? WHERE id=?',state,id);
+ return {id,state};
+ }
+ pending(){
+ return this.sql.exec("SELECT id,article_id AS articleId,parent_id AS parentId,body,created_at AS createdAt FROM news_comments WHERE state='pending' ORDER BY created_at LIMIT 100").toArray();
+ }
  counts(id){
  const likes=this.sql.exec('SELECT COUNT(*) AS n FROM news_likes WHERE article_id=?',id).toArray()[0].n;
  const comments=this.sql.exec("SELECT COUNT(*) AS n FROM news_comments WHERE article_id=? AND state='published'",id).toArray()[0].n;
