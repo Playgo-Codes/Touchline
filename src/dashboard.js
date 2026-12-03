@@ -1,6 +1,6 @@
 let telemetry=null,telemetryBusy=false;
 const roles=[
- ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit',' inspec','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank']
+ ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit',' inspec','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank'],['News Desk','✉','Free football RSS aggregation — 8 feeds','news'],['Breaking','⚡','Priority headline sweep every 2 min','breaking'],['Rumors','✱','Transfer gossip curation every 15 min','rumors']
 ];
 const $=s=>document.querySelector(s);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -386,17 +386,29 @@ function newsMediaBlock(a){
  if(a.image)return '<div class="news-media-16x9">'+fallback+'<img src="'+escapeHTML(a.image)+'" alt="" loading="lazy" onerror="this.remove()"></div>';
  return '<div class="news-media-16x9 no-media">'+fallback+'</div>';
 }
+function newsTagBadge(a){const tagLabel=({transfers:'Transfers',report:'Match Report',video:'Video',general:'News'})[a.tag]||a.tag;return a.tag?'<span class="news-tag news-tag-'+escapeHTML(a.tag)+'">'+escapeHTML(tagLabel)+'</span>':''}
 function newsCardHTML(a){
- const tagLabel=({transfers:'Transfers',report:'Match Report',video:'Video',general:'News'})[a.tag]||a.tag;
- const badge=a.tag?'<span class="news-tag news-tag-'+escapeHTML(a.tag)+'">'+escapeHTML(tagLabel)+'</span>':'';
  const videoMark=a.video?'<span class="news-video-mark" aria-hidden="true">▶</span>':'';
  return '<article class="news-card'+(a.video?' has-video':'')+'">'
   +'<a class="news-card-media" href="'+newsHref(a)+'" aria-label="'+escapeHTML(a.title)+'">'+newsFallback(a)+(a.image?'<img src="'+escapeHTML(a.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+videoMark+'</a>'
-  +'<div class="news-card-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(day(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-card-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+badge+'</div></article>';
+  +'<div class="news-card-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(day(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-card-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+newsTagBadge(a)+'</div></article>';
+}
+function newsFeaturedHTML(a){
+ const videoMark=a.video?'<span class="news-video-mark large" aria-hidden="true">▶</span>':'';
+ return '<article class="news-featured'+(a.video?' has-video':'')+'"><span class="news-featured-flag">Featured</span>'
+  +'<a class="news-featured-media" href="'+newsHref(a)+'" aria-label="'+escapeHTML(a.title)+'">'+newsFallback(a)+(a.image?'<img src="'+escapeHTML(a.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+videoMark+'</a>'
+  +'<div class="news-featured-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(dayLong(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-featured-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+(a.summary?'<p class="news-featured-summary">'+escapeHTML(a.summary)+'</p>':'')+'<div class="news-featured-badges">'+newsTagBadge(a)+(a.league?'<span class="news-league-pill">'+escapeHTML(a.league)+'</span>':'')+'</div></div></article>';
+}
+function newsTickerHTML(items){
+ return '<div class="news-ticker" role="region" aria-label="Latest headlines"><span class="news-ticker-label" aria-hidden="true">Latest</span><div class="news-ticker-track">'+items.map(a=>'<a class="news-ticker-item" href="'+newsHref(a)+'"><span class="news-ticker-time">'+escapeHTML(time(a.publishedAt))+'</span><span class="news-ticker-source">'+escapeHTML(a.sourceName)+'</span><span class="news-ticker-headline">'+escapeHTML(a.title)+'</span></a>').join('')+'</div></div>';
+}
+function newsSection(title,items,moreTag){
+ return '<div class="news-section"><div class="news-section-head"><h3>'+escapeHTML(title)+'</h3>'+(moreTag?'<button type="button" class="news-section-more" data-news-tag-link="'+moreTag+'">View all</button>':'')+'</div><div class="news-grid">'+items.map(newsCardHTML).join('')+'</div></div>';
 }
 function newsReadingView(a){
- const source='News credit: '+a.sourceName+' · '+format(a.publishedAt,{day:'numeric',month:'short',year:'numeric'})+' · '+time(a.publishedAt)+' EAT';
- return '<article class="news-story news-article">'+newsMediaBlock(a)+'<h3>'+escapeHTML(a.title)+'</h3><p class="meta">'+escapeHTML(source)+'</p><p class="news-summary">'+escapeHTML(a.summary)+'</p><div class="news-actions" id="newsArticleActions"></div></article>';
+ const source='News credit: '+a.sourceName+(a.author?' · '+a.author:'')+' · '+format(a.publishedAt,{day:'numeric',month:'short',year:'numeric'})+' · '+time(a.publishedAt)+' EAT';
+ const keyPoints=Array.isArray(a.keyPoints)&&a.keyPoints.length?'<h4>Key points</h4><ul class="news-keypoints">'+a.keyPoints.map(p=>'<li>'+escapeHTML(p)+'</li>').join('')+'</ul>':'';
+ return '<article class="news-story news-article">'+newsMediaBlock(a)+'<h3>'+escapeHTML(a.title)+'</h3><p class="meta">'+escapeHTML(source)+'</p><div class="news-article-badges">'+newsTagBadge(a)+(a.league?'<span class="news-league-pill">'+escapeHTML(a.league)+'</span>':'')+'</div><p class="news-summary">'+escapeHTML(a.summary)+'</p>'+keyPoints+'<div class="news-actions" id="newsArticleActions"></div><p class="meta news-disclaimer">Excerpt aggregated from the publisher\'s public feed. Read the original for the full report.</p></article>';
 }
 function wireNewsActions(panel,a){
  const actions=panel.querySelector('#newsArticleActions');if(!actions)return;
@@ -427,6 +439,7 @@ function renderNews(route){
  panel.innerHTML=catToggle+(selectedId?'<p class="news-back"><a href="#news'+(rumors?'/rumors':'')+'">← Back to '+(rumors?'rumors':'news')+'</a></p>':'<div class="news-filters" role="group" aria-label="News categories">'+pills+'</div>')+header+'<div id="newsFeed" aria-live="polite"></div>';
  renderNewsHealthLine(route);
  panel.querySelectorAll('[data-news-tag]').forEach(b=>b.onclick=()=>{newsTag=b.dataset.newsTag;renderNews(route);});
+ panel.querySelectorAll('[data-news-tag-link]').forEach(b=>b.onclick=e=>{e.preventDefault();newsTag=b.dataset.newsTagLink;renderNews(route);});
  const feed=$('#newsFeed');
  if(state.loading){feed.innerHTML=selectedId?skeleton(4):newsCardSkeleton(6);return;}
  if(state.error){feed.textContent='News temporarily unavailable. Please try again shortly.';return;}
@@ -439,8 +452,24 @@ function renderNews(route){
   fetchNewsHealth().then(h=>{if(location.hash!=='#'+route||!$('#newsFeed'))return;const reason=newsEmptyReason(h,rumors?'rumors':'articles');feed.innerHTML='<div class="empty-state"><strong>'+escapeHTML(reason.headline)+'</strong><p>'+escapeHTML(reason.detail)+'</p></div>';});
   return;
  }
- if(selectedId){feed.innerHTML=articles.map(newsReadingView).join('');wireNewsActions(panel,articles[0]);}
- else feed.innerHTML=articles.map(newsCardHTML).join('');
+ if(selectedId){feed.innerHTML=articles.map(newsReadingView).join('');wireNewsActions(panel,articles[0]);return;}
+ // Busy list view: featured hero + latest ticker + dense grid + tag sections.
+ if(newsTag==='all'&&articles.length>4){
+  const featured=articles.find(a=>a.image||a.video)||articles[0];
+  const rest=articles.filter(a=>a!==featured);
+  const ticker=rest.slice(0,8);const tickerIds=new Set(ticker.map(a=>a.id));
+  const gridItems=rest.filter(a=>!tickerIds.has(a.id));
+  const sectionFor=(tag,label)=>{const items=gridItems.filter(a=>a.tag===tag);return items.length?{items,label}:null};
+  const transfers=sectionFor('transfers','Transfers'),reports=sectionFor('report','Match Reports'),video=sectionFor('video','Video & Highlights');
+  const usedIds=new Set([...(transfers?.items||[]),...(reports?.items||[]),...(video?.items||[])].map(a=>a.id));
+  const general=gridItems.filter(a=>!usedIds.has(a.id)).slice(0,12);
+  const sectionHTML=s=>s?newsSection(s.label+' ('+s.items.length+')',s.items.slice(0,6),s.items[0].tag):'';
+  feed.innerHTML='<div class="news-top">'+newsFeaturedHTML(featured)+'</div>'+newsTickerHTML(ticker)
+   +(general.length?'<div class="news-section"><div class="news-section-head"><h3>Latest stories ('+general.length+')</h3></div><div class="news-grid">'+general.map(newsCardHTML).join('')+'</div></div>':'')
+   +sectionHTML(transfers)+sectionHTML(reports)+sectionHTML(video);
+  return;
+ }
+ feed.innerHTML='<div class="news-grid">'+articles.map(newsCardHTML).join('')+'</div>';
 }
 let rankLeague='Premier League',playerRankLeague='All competitions';
 let rankRequest=0;
@@ -538,7 +567,7 @@ function activityHTML(record){
 }
 let newsHealth=null,rankHealth=null;
 const onDemandRoles=[2,6,7,8,9,10,11,12];
-const extraAgents=[['news','News & Editorial Agent','▤'],['team','Team Monitoring Agent','⌕'],['player','Player Monitoring Agent','♙'],['competition','Competition Strength Monitoring Agent','▥']];
+const extraAgents=[['team','Team Monitoring Agent','⌕'],['player','Player Monitoring Agent','♙'],['competition','Competition Strength Monitoring Agent','▥']];
 let openAgent=null;
 function agentState(i){const key=roles[i][3];return key?(telemetry?.[key]?.state||'waiting'):(onDemandRoles.includes(i)?'on-demand analysis':'not configured')}
 function extraRecord(k){return k==='news'?newsHealth:rankHealth?.[k]}
