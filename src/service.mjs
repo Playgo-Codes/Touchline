@@ -118,8 +118,8 @@ export class SyncCoordinator {
   if(path==='/news-engagement'&&request.method==='GET')return this.newsSocial.read(new URL(request.url).searchParams.get('id'));
   if(path==='/rank-movement'&&request.method==='GET'){
  const q=new URL(request.url).searchParams,league=q.get('league'),type=q.get('type')||'team',season=q.get('season'),position=q.get('position');
- if(!league||league.length>100||!['team','player'].includes(type)||(type==='player'&&(!season||season.length>30||!['GK','DF','MF','FW'].includes(position))))return Response.json({error:'Invalid scope'},{status:400});
- const key=type==='team'?'rank-movement:'+league:'player-rank-movement:'+JSON.stringify([league,season,position]);
+ if(!league||league.length>100||!['team','player','appearance'].includes(type)||(type!=='team'&&(!season||season.length>30||!['GK','DF','MF','FW'].includes(position))))return Response.json({error:'Invalid scope'},{status:400});
+ const key=type==='team'?'rank-movement:'+league:(type==='appearance'?'appearance-rank-movement:':'player-rank-movement:')+JSON.stringify([league,season,position]);
  const result=await this.agents.storage.get(key);
  return Response.json(result||{state:'waiting',movement:[]},{headers:{'Cache-Control':'no-store'}});
  }
