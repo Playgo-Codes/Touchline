@@ -77,7 +77,7 @@ test('daily picks order unique team wins by probability across current and recor
  const matches=[.6,.8,.5,.9,.7,.55].map((p,i)=>({home:'Home '+i,away:'Away',league:'Test',kickoff,status:'upcoming',verification:{passed:true},probs:[1-p-.05,.05,p]}));
  const original={...matches[0],home:'Original',analysisPending:true,recordedWinForecast:{probs:[.94,.04,.02]}};
  const rows=topWinPicks([...matches,matches[3],original,{...original,home:'Expired',kickoff:new Date(now).toISOString()},{...original,home:'Conflict',fixtureCorroboration:{state:'conflict'}}],now);
- assert.deepEqual(rows.map(x=>x.probability),[.94,.9,.8,.7,.6,.55,.5]);assert.equal(rows[0].recorded,true);assert.equal(rows[1].team,'Away');
+ assert.deepEqual(rows.map(x=>x.probability),[.94,.9,.8,.7,.6]);assert.equal(rows[0].recorded,true);assert.equal(rows[1].team,'Away');
 });
 
 test('fixture cards show the stronger team probability, draw, equal chances and recorded forecasts',async()=>{
@@ -107,4 +107,11 @@ test('probabilities survive missing optional display fields and baseline reasons
  const m={home:'Monterrey',away:'Guadalajara',probs:[.46,.27,.27],model:'baseline-prior-v1',predictionReason:'Insufficient pooled evidence'};
  assert.ok(validWinProbabilities(m.probs));assert.equal(fixtureWinLabel(m),'Home-advantage baseline · Monterrey · 46% win chance');
  assert.equal(fixtureWinLabel({...m,recordedWinForecast:{probs:[.2,.3,.5]}}),'Recorded · Guadalajara · 50% win chance');
+});
+
+test('daily qualification uses the unrounded team win probability including exactly 60 percent',async()=>{
+ const {topWinPicks}=await import('../src/dashboard-reasons.mjs');
+ const now=Date.UTC(2026,11,4,9),kickoff=new Date(now+3600000).toISOString();
+ const games=[.5999,.60,.6001].map((p,i)=>({home:'Home '+i,away:'Away',status:'upcoming',kickoff,probs:[p,.2,.8-p],verification:{passed:true}}));
+ assert.deepEqual(topWinPicks(games,now).map(p=>p.probability),[.6001,.60]);
 });
