@@ -1,13 +1,14 @@
 import {feedLeagues} from './live.mjs';
-import {rankPlayers} from './player-rank.mjs';
+import {rankPlayers,rankGlobalPlayers} from './player-rank.mjs';
 export async function readPlayerRank(request,env){
- const league=new URL(request.url).searchParams.get('league');
- if(!feedLeagues.some(([name])=>name===league))return Response.json({error:'Invalid competition'},{status:400});
+ const league=new URL(request.url).searchParams.get('league')||'All competitions';
+ if(league!=='All competitions'&&!feedLeagues.some(([name])=>name===league))return Response.json({error:'Invalid competition'},{status:400});
  try{
- const evidence=await env.LIVE_CACHE.get('player-rank-evidence:v1:'+league,'json');
- const rows=(Array.isArray(evidence?.rows)?evidence.rows:[]).filter(r=>r.league===league&&r.provenance?.provider==='ESPN');
- const result=rankPlayers(rows);
- return Response.json({league,...result,state:result.groups.length?'experimental':'insufficient evidence',scope:'Position and season specific; provider coverage not established'},{headers:{'Cache-Control':'public, max-age=300'}});
+ const leagues=league==='All competitions'?feedLeagues.map(([name])=>name):[league];
+ const sources=await Promise.all(leagues.map(async name=>({name,evidence:await env.LIVE_CACHE.get('player-rank-evidence:v1:'+name,'json')})));
+ const rows=sources.flatMap(({name,evidence})=>(Array.isArray(evidence?.rows)?evidence.rows:[]).filter(r=>r.league===name&&r.provenance?.provider==='ESPN'));
+ const result=league==='All competitions'?rankGlobalPlayers(rows):rankPlayers(rows);
+ return Response.json({league,...result,coveredCompetitions:sources.filter(s=>s.evidence?.rows?.length).length,requestedCompetitions:leagues.length,state:result.groups.length?'experimental':'insufficient evidence',scope:'Position and season specific; provider coverage not established'},{headers:{'Cache-Control':'public, max-age=300'}});
  }catch{return Response.json({error:'Player evidence unavailable'},{status:503});}
 }
 export async function monitorPlayerRank(env,storage,now=Date.now()){
