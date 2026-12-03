@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {dirname,join} from 'node:path';
+import {newsFeedSummary,newsEmptyReason,rankEvidenceGap} from '../src/dashboard-reasons.mjs';
+const here=dirname(fileURLToPath(import.meta.url));
+const read=name=>readFileSync(join(here,'..','src',name),'utf8');
+
+test('newsFeedSummary labels each feed state honestly',()=>{
+ assert.deepEqual(newsFeedSummary(null),{known:false});
+ assert.equal(newsFeedSummary({state:'completed',externalState:'not configured',published:0,retained:16}).feedLabel,'not configured');
+ assert.equal(newsFeedSummary({state:'completed',externalState:'completed',published:2,retained:20}).feedLabel,'connected');
+ assert.equal(newsFeedSummary({state:'degraded',externalState:'failed'}).feedLabel,'unavailable');
+ assert.equal(newsFeedSummary({state:'stale',externalState:'completed'}).stale,true);
+ assert.equal(newsFeedSummary({state:'waiting',externalState:'waiting'}).feedLabel,'starting');
+ const disabled=newsFeedSummary({state:'disabled',externalState:'not configured',published:0,retained:4});
+ assert.equal(disabled.disabled,true);
+ assert.equal(disabled.feedLabel,'disabled');
+});
+
+test('newsEmptyReason explains the exact reason a feed has no articles',()=>{
+ assert.equal(newsEmptyReason(null).state,'unknown');
+ assert.equal(newsEmptyReason({state:'disabled'}).state,'disabled');
+ assert.equal(newsEmptyReason({state:'completed',externalState:'not configured'}).state,'not-configured');
+ assert.match(newsEmptyReason({state:'completed',externalState:'not configured'}).detail,/NEWS_FEED_URL/);
+ assert.equal(newsEmptyReason({state:'degraded',externalState:'failed'}).state,'unavailable');
+ assert.equal(newsEmptyReason({state:'failed',externalState:'completed'}).state,'unavailable');
+ assert.equal(newsEmptyReason({state:'stale',externalState:'completed'}).state,'stale');
+ assert.equal(newsEmptyReason({state:'waiting',externalState:'waiting'}).state,'waiting');
+ const fresh=newsEmptyReason({state:'completed',externalState:'completed'},'rumors');
+ assert.equal(fresh.state,'no-recent');
+ assert.match(fresh.headline,/rumors/);
+});
+
+test('rankEvidenceGap quantifies what is missing instead of one sentence',()=>{
+ const empty=rankEvidenceGap({minMatches:10,verifiedMatches:0,teams:[]},{windowLabel:'3 Dec 2025 – 3 Dec 2026',monitorLabel:'insufficient evidence · 12:10 EAT'});
+ assert.equal(empty.state,'no-evidence');
+ assert.match(empty.headline,/No verified ranking evidence yet/);
+ assert.equal(empty.lines.length,5);
+ assert.match(empty.lines[0],/Teams with verified records: 0/);
+ assert.match(empty.lines[1],/Minimum for a rank: 10 verified matches per team/);
+ assert.match(empty.lines[2],/Verified matches in window: 0/);
+ assert.match(empty.lines[3],/3 Dec 2025 – 3 Dec 2026/);
+ assert.match(empty.lines[4],/Last rank monitor: insufficient evidence/);
+
+ const partial=rankEvidenceGap({minMatches:10,verifiedMatches:54,teams:[{rank:null},{rank:null},{rank:1}]});
+ assert.equal(partial.state,'ranked');
+ assert.match(partial.lines[0],/3 · 1 ranked/);
+ assert.equal(partial.headline,null);
+
+ const unranked=rankEvidenceGap({minMatches:10,verifiedMatches:18,teams:[{rank:null},{rank:null}]});
+ assert.equal(unranked.state,'insufficient');
+ assert.match(unranked.headline,/Not enough verified matches/);
+ assert.equal(unranked.lines.length,4);
+
+ assert.equal(rankEvidenceGap({}).state,'no-evidence');
+ assert.match(rankEvidenceGap({}).lines[1],/Minimum for a rank: 10/);
+});
+
+test('the dashboard wires the reason builders into the bundle',()=>{
+ const build=read('build.mjs');
+ assert.ok(build.includes("read('dashboard-reasons.mjs')"),'build.mjs must inline the reason builders');
+ const js=read('dashboard.js');
+ assert.ok(js.includes('rankEvidenceGap('),'renderRank must use rankEvidenceGap');
+ assert.ok(js.includes('newsEmptyReason('),'renderNews must use newsEmptyReason');
+ assert.ok(js.includes('newsFeedSummary('),'the news health line must use newsFeedSummary');
+ assert.ok(js.includes("fetch('/rank-health'"),"the rank page must read the monitor state");
+ assert.ok(js.includes("fetch('/news-health'"),"the news page must read the collection status");
+ const reasons=read('dashboard-reasons.mjs');
+ assert.ok(!/^export .*[^fn{(\s]/m.test(reasons.replace(/^export (function|const)\b/gm,'')),'only export function/const lines may be stripped by the build');
+});

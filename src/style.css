@@ -391,7 +391,9 @@ body>header .top{max-width:1280px;margin-inline:auto}
 
 /* News: article grid on wide screens, comfortable reading width per card */
 #newsFeed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px;align-items:start}
-#newsFeed .news-story{margin:0;justify-self:start;width:100%;max-width:68ch}
+#newsFeed .news-story{margin:0;justify-self:stretch;width:100%;max-width:none}
+/* A single article (permalink view) spans the row but keeps the 68ch reading width */
+#newsFeed .news-story:only-child{grid-column:1/-1;justify-self:start;max-width:68ch}
 
 /* Agents: the page title already says "Agent lineup"; keep the count only */
 #agentsPanel>.sectionhead>h2{display:none}

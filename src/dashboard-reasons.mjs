@@ -1,0 +1,42 @@
+// Presentation logic for the News and Touchline Rank empty states.
+// Pure functions only: no DOM, no fetch, no dates. The dashboard formats
+// timestamps before calling, so these builders stay unit-testable.
+// src/build.mjs inlines this file into the dashboard bundle; tests import it
+// directly from tests/dashboard-reasons.test.mjs.
+
+export function newsFeedSummary(health){
+ if(!health||typeof health!=='object')return {known:false};
+ if(health.state==='disabled')return {known:true,disabled:true,feedLabel:'disabled',stale:false,published:health.published??null,retained:health.retained??null,checkedAt:health.checkedAt||null};
+ const external=typeof health.externalState==='string'?health.externalState:'unknown';
+ const feedLabel={'not configured':'not configured',completed:'connected',failed:'unavailable',waiting:'starting'}[external]||(health.state==='stale'?'behind':external);
+ return {known:true,disabled:false,feedLabel,stale:health.state==='stale',published:health.published??null,retained:health.retained??null,checkedAt:health.checkedAt||null};
+}
+
+export function newsEmptyReason(health,categoryLabel){
+ const label=categoryLabel||'articles';
+ if(!health||typeof health!=='object')return {state:'unknown',headline:'News status unavailable',detail:'The news service status could not be read. Match reports publish automatically when finals are verified.'};
+ if(health.state==='disabled')return {state:'disabled',headline:'News collection is disabled',detail:'The operator has disabled collection with NEWS_DISABLED. Match reports are not being published.'};
+ if(health.externalState==='not configured')return {state:'not-configured',headline:'No licensed news feed configured',detail:'Verified match reports publish automatically when finals are recorded. An operator-approved licensed feed can be connected with the NEWS_FEED_URL and NEWS_FEED_HOST settings.'};
+ if(health.externalState==='failed'||health.state==='failed'||health.state==='degraded')return {state:'unavailable',headline:'News feed unavailable',detail:'The configured feed did not respond on the last collection attempt. Collection retries automatically every five minutes.'};
+ if(health.state==='stale')return {state:'stale',headline:'News collection is behind',detail:'The last completed collection is more than three minutes old. The next attempt runs automatically.'};
+ if(health.state==='waiting'||health.externalState==='waiting')return {state:'waiting',headline:'News collection is starting',detail:'The first collection pass runs within a minute of the worker starting.'};
+ return {state:'no-recent',headline:'No '+label+' in the last 48 hours',detail:'The feed is connected but nothing qualified for publication within the 48-hour retention window.'};
+}
+
+export function rankEvidenceGap(p,{windowLabel='trailing 365 days',monitorLabel=null}={}){
+ const teams=Array.isArray(p?.teams)?p.teams:[];
+ const withRecords=teams.length;
+ const ranked=teams.filter(t=>t&&t.rank!==null&&t.rank!==undefined).length;
+ const minMatches=Number.isFinite(p?.minMatches)?p.minMatches:10;
+ const verifiedMatches=Number.isFinite(p?.verifiedMatches)?p.verifiedMatches:0;
+ const lines=[
+  'Teams with verified records: '+withRecords+(ranked<withRecords?' · '+ranked+' ranked':''),
+  'Minimum for a rank: '+minMatches+' verified matches per team',
+  'Verified matches in window: '+verifiedMatches,
+  'Evidence window: '+windowLabel
+ ];
+ if(monitorLabel)lines.push('Last rank monitor: '+monitorLabel);
+ const state=!withRecords?'no-evidence':ranked?'ranked':'insufficient';
+ const headline=state==='no-evidence'?'No verified ranking evidence yet':state==='insufficient'?'Not enough verified matches to rank teams':null;
+ return {state,headline,lines};
+}
