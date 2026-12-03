@@ -1,0 +1,30 @@
+name: Player Provider Probe
+on:
+  push:
+    paths:
+      - '.github/workflows/player-provider-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect provider schema and production health
+        run: |
+          python - <<'PY'
+          import urllib.request,json
+          urls=['https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/360/roster','https://touchline.mgyf97n49t.workers.dev/rank-health','https://touchline.mgyf97n49t.workers.dev/player-rank']
+          for url in urls:
+              try:
+                  with urllib.request.urlopen(url,timeout=20) as r: p=json.load(r)
+                  if 'roster' in url:
+                      athletes=[a for g in p.get('athletes',[]) for a in g.get('items',[g])]
+                      print(json.dumps({'url':url,'keys':list(p),'athletes':len(athletes),'sample':[{k:a.get(k) for k in ['id','position','statistics']} for a in athletes[:3]]})[:16000])
+                  else:
+                      print(json.dumps({'url':url,'state':p.get('state'),'coveredCompetitions':p.get('coveredCompetitions'),'ranked':sum(len(g) for g in p.get('groups',[])),'player':p.get('player')})[:8000])
+              except Exception as e:
+                  print(url,type(e).__name__,str(e))
+                  raise
+          PY
