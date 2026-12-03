@@ -302,7 +302,7 @@ function activityHTML(record){
  if(activity.snapshotPublished===true)rows.unshift('Snapshot published');
  return '<span class="agent-receipt">Last completed work: '+(record?.lastSuccess?escapeHTML(dayLong(record.lastSuccess)+' '+time(record.lastSuccess)):'Not recorded')+'</span>'+(rows.length?'<span class="agent-activity">'+escapeHTML(rows.join(' · '))+'</span>':'');
 }
-let newsHealth=null;
+let newsHealth=null,rankHealth=null;
 function renderAgents(){
  const rc=$('#roleCount');if(rc)rc.textContent=roles.length+' roles';
  const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=agentConnection==='online'?records.filter(([,r])=>r.state==='running').length:0,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
@@ -315,14 +315,18 @@ function renderAgents(){
  return '<button class="agent agent-live '+(active?'sync-active':'')+'" data-agent="'+i+'"><span class="symbol">'+icon+'</span><span class="agent-body"><b>'+name+' Agent</b><span class="agent-description">'+desc+'</span><span class="agent-state state-'+state.replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'+(key?'<span class="agent-work-track '+(active?'working':done?'done':'')+'"><i></i></span><span class="agent-receipt">'+(record?.finishedAt?'Last run '+escapeHTML(time(record.finishedAt)):'No completed run')+(Number.isFinite(record?.durationMs)?' · '+record.durationMs+' ms':'')+'</span>'+activityHTML(record):'<span class="agent-receipt">'+(state==='not configured'?'Provider required':'Runs on request')+'</span>')+'</span></button>';
  }).join('');
  const host=$('#agents');const card=document.createElement('article');card.className='agent agent-live';const body=document.createElement('span');body.className='agent-body';const title=document.createElement('b');title.textContent='News & Editorial Agent';const status=document.createElement('span');status.className='agent-state';status.textContent=newsHealth?.state||'waiting';const detail=document.createElement('span');detail.className='agent-receipt';detail.textContent='Last cycle: '+(newsHealth?.checkedAt?time(newsHealth.checkedAt):'Unavailable')+' · Published: '+(newsHealth?.published??'—')+' · Retained: '+(newsHealth?.retained??'—');body.append(title,status,detail);card.append(body);host.append(card);
- if(rc)rc.textContent=(roles.length+1)+' roles';
+ for(const [name,key] of [['Team Monitoring Agent','team'],['Player Monitoring Agent','player']]){
+ const r=rankHealth?.[key];const item=document.createElement('article');item.className='agent agent-live';const b=document.createElement('span');b.className='agent-body';const title=document.createElement('b');title.textContent=name;const state=document.createElement('span');state.className='agent-state';state.textContent=r?.state||'waiting';const receipt=document.createElement('span');receipt.className='agent-receipt';receipt.textContent=(r?.league||'No competition checked')+' · Ranked: '+(r?.ranked??'—')+' · Last check: '+(r?.checkedAt?time(r.checkedAt):'Unavailable');b.append(title,state,receipt);item.append(b);host.append(item);
+ }
+ if(rc)rc.textContent=(roles.length+3)+' roles';
  updateAgentClock();
 }
 async function refreshAgents(){
  if(telemetryBusy||document.hidden||location.hash!=='#agents')return;
  telemetryBusy=true;updateAgentClock();
+ const rankRequest=fetch('/rank-health',{signal:AbortSignal.timeout(8000),cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(v=>{rankHealth=v}).catch(()=>{rankHealth={team:{state:'unavailable'},player:{state:'unavailable'}}});
  const newsRequest=fetch('/news-health',{signal:AbortSignal.timeout(8000),cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(v=>{newsHealth=v}).catch(()=>{newsHealth={state:'unavailable'}});
- try{const r=await fetch('/agent-status',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');const result=await r.json();if(!result.tasks||typeof result.tasks!=='object')throw Error('Invalid telemetry');telemetry=result.tasks;agentReceivedAt=Date.now();agentConnection='online';}catch{agentConnection='offline';}finally{await newsRequest;telemetryBusy=false;nextAgentPoll=Date.now()+5000;renderAgents();}
+ try{const r=await fetch('/agent-status',{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('Unavailable');const result=await r.json();if(!result.tasks||typeof result.tasks!=='object')throw Error('Invalid telemetry');telemetry=result.tasks;agentReceivedAt=Date.now();agentConnection='online';}catch{agentConnection='offline';}finally{await Promise.all([newsRequest,rankRequest]);telemetryBusy=false;nextAgentPoll=Date.now()+5000;renderAgents();}
 }
 function aiText(m){
  if(m.model==='venue-poisson-v1')return 'Venue-specific Poisson model using historical league scoring and recent form. Player availability is not included.';
