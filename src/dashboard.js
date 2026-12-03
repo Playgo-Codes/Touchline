@@ -159,6 +159,20 @@ function profileHistoryHTML(league,id){
  const form=p.form?'<h3>Historical team form</h3><p class="match-note">Available completed matches in this competition only.</p><div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>Period</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th></tr></thead><tbody>'+[['Last 5',p.form.last5],['Last 10',p.form.last10],['Last 20',p.form.last20],['Home',p.form.home],['Away',p.form.away]].map(([label,v])=>'<tr><td>'+esc(label)+'</td>'+['played','won','draw','lost','goalsFor','goalsAgainst'].map(k=>'<td>'+esc(v[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'';
  return form+'<p class="match-note">'+esc(p.scope)+' · '+esc(p.matchCount)+' matches · '+esc(p.conflicts)+' conflicting records excluded</p><div class="performance-metrics">'+Object.entries(p.years).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,n])=>'<div class="performance-metric"><small>'+esc(y)+'</small><strong>'+esc(n)+'</strong></div>').join('')+'</div><div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>Date</th><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>'+p.recent.map(m=>'<tr><td>'+esc(m.date)+'</td><td>'+esc(m.home)+'</td><td>'+esc(m.homeGoals)+' – '+esc(m.awayGoals)+'</td><td>'+esc(m.away)+'</td></tr>').join('')+'</tbody></table></div>';
 }
+const profileRanks=new Map();
+function teamRankSection(id,leagues){
+ if(!id||!leagues.length)return '<p class="meta">Touchline Rank: Not ranked — competition or identity unavailable.</p>';
+ return leagues.slice(0,5).map(league=>{
+ const cached=profileRanks.get(league);
+ if(!cached||cached.expires<Date.now()){
+ profileRanks.set(league,{loading:true,expires:Date.now()+30000});
+ fetch('/team-rank?league='+encodeURIComponent(league),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>profileRanks.set(league,{teams:p.teams,expires:Date.now()+300000})).catch(()=>profileRanks.set(league,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash.startsWith('#team/'))render()});
+ return '<p class="meta">Loading Touchline Rank…</p>';
+ }
+ const t=cached.teams?.find(t=>String(t.id)===String(id));
+ return '<p class="meta"><a href="#rank">Touchline Rank</a> · '+escapeHTML(league)+' · '+(cached.loading?'Loading':cached.error?'Unavailable':t?.rank?'#'+Number(t.rank)+' · '+(100*t.winRate).toFixed(1)+'% wins · '+t.played+' matches':'Not ranked')+'</p>';
+ }).join('');
+}
 function renderTeamProfile(id,name){
  const matches=data.matches.filter(m=>id?(String(m.homeProviderTeamId)===id||String(m.awayProviderTeamId)===id):m.home===name||m.away===name);
  const finals=matches.filter(m=>matchStatus(m)==='finished'&&m.score?.length===2&&m.score.every(Number.isInteger));
@@ -167,7 +181,7 @@ function renderTeamProfile(id,name){
  const leagues=[...new Set([...matches.map(m=>m.league),...[...leagueCache.entries()].filter(([n,p])=>p.groups?.some(g=>g.teams.some(t=>t.id===id))).map(([n])=>n)])];
  $('#title').textContent=name;$('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
- panel.innerHTML='<p><a href="#fixtures">← Fixtures</a></p><div class="hero" style="margin:16px 0"><h2>'+crest(name)+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p></div><h2>Team summary</h2><p class="match-note">Statistics from available Touchline fixtures, not full-season totals.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><div class="sectionhead"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div><div class="sectionhead"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3>Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Trophy cabinet</h3>'+honoursHTML(teamProfileCache.get(leagues[0]+'|'+id)?.honours)+'';
+ panel.innerHTML='<p><a href="#fixtures">← Fixtures</a></p><div class="hero" style="margin:16px 0"><h2>'+crest(name)+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p>'+teamRankSection(id,leagues)+'</div><h2>Team summary</h2><p class="match-note">Statistics from available Touchline fixtures, not full-season totals.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><div class="sectionhead"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div><div class="sectionhead"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3>Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Trophy cabinet</h3>'+honoursHTML(teamProfileCache.get(leagues[0]+'|'+id)?.honours)+'';
 }
 function leagueLink(name){return '<a href="#league/'+encodeURIComponent(name).replace(/'/g,'%27')+'" data-league-profile>'+escapeHTML(name)+'</a>';}
 const leagueCache=new Map(),leaguePending=new Set();
