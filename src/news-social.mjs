@@ -26,6 +26,11 @@ export class NewsSocial {
  const comments=this.sql.exec("SELECT COUNT(*) AS n FROM news_comments WHERE article_id=? AND state='published'",id).toArray()[0].n;
  return {likes,comments};
  }
+ batch(ids){
+ const list=[...new Set(String(ids||'').split(','))];
+ if(list.length>50||!list.every(id=>/^[a-zA-Z0-9_-]{1,100}$/.test(id)))return Response.json({error:'Invalid article IDs'},{status:400});
+ return Response.json({articles:list.map(id=>({id,...this.counts(id)}))},{headers:{'Cache-Control':'no-store'}});
+ }
  read(id){
  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id||''))return Response.json({error:'Invalid article ID'},{status:400});
  const comments=this.sql.exec("SELECT id,parent_id AS parentId,body,created_at AS createdAt FROM news_comments WHERE article_id=? AND state='published' ORDER BY created_at DESC LIMIT 100",id).toArray();
