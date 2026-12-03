@@ -126,7 +126,7 @@ export class SyncCoordinator {
   if(path==='/rank-health'&&request.method==='GET'){
  const receipts=await Promise.all(['rank-monitor','player-rank-monitor'].map(k=>this.agents.storage.get(k)));
  const clean=v=>({state:!v?'waiting':Date.now()-Date.parse(v.checkedAt)>600000?'stale':v.state,league:v?.league??null,ranked:v?.ranked??null,checkedAt:v?.checkedAt??null});
- return Response.json({team:clean(receipts[0]),player:clean(receipts[1])},{headers:{'Cache-Control':'no-store'}});
+ return Response.json({team:clean(receipts[0]),player:{...clean(receipts[1]),collection:receipts[1]?.collection??null}},{headers:{'Cache-Control':'no-store'}});
  }
   if(path==='/competition-rank'&&request.method==='GET')return readCompetitionRanks(this.agents.storage);
   if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
