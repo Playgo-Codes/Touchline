@@ -1,3 +1,4 @@
+import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
 import {matchNews} from './match-news.mjs';
@@ -99,6 +100,18 @@ export class SyncCoordinator {
   if(path==='/holdout'&&request.method==='GET')return Response.json(this.ledger.holdout());
   if(path==='/caf-ledger-health')return Response.json({competitions:cafLedgerHealth(this.pushSQL)});
   if(path==='/push-subscription')return subscriptionRequest(request,this.pushSQL);
+  if(path==='/news-engagement'&&request.method==='POST'){
+   const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+   const user=await verifyNewsUser(request,this.env);if(user.status!==200)return reply({error:user.error},user.status);
+   let input;try{const reader=request.body.getReader();let size=0,raw='';const decoder=new TextDecoder();try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192)return reply({error:'Request too large'},413);raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}finally{await reader.cancel().catch(()=>{});}input=JSON.parse(raw);}catch{return reply({error:'Invalid request'},400);}
+   if(!input||typeof input.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(input.id)||!['news','rumor'].includes(input.category))return reply({error:'Invalid article'},400);
+   const article=await readNews(new Request('https://internal/news?category='+input.category+'&id='+encodeURIComponent(input.id)),this.env);
+   if(!article.ok)return reply({error:'News unavailable'},503);
+   if(!(await article.json()).articles.length)return reply({error:'Article not found'},404);
+   try{if(input.action==='like'&&typeof input.liked==='boolean')return reply(this.newsSocial.setLike(input.id,user.userId,input.liked));
+   if(input.action==='comment')return reply(this.newsSocial.submitComment(input.id,user.userId,input.body,input.parentId??null),201);
+   return reply({error:'Invalid action'},400);}catch(error){return reply({error:'Interaction rejected'},String(error.message).includes('rate limit')?429:400);}
+  }
   if(path==='/news-engagement'&&request.method==='GET')return this.newsSocial.read(new URL(request.url).searchParams.get('id'));
   if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
@@ -405,6 +418,7 @@ export default {
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
    if(path==='/prediction-analytics'||path==='/prediction-export.csv'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+(path==='/prediction-analytics'?'analytics':'export'));}
    if(path==='/prediction-history'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/ledger'+new URL(request.url).search);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/news-engagement'&&request.method==='POST'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch(new Request('https://internal/news-engagement',request));}
    if(path==='/news-engagement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement?id='+encodeURIComponent(new URL(request.url).searchParams.get('id')||''));}
    if(path==='/news-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-health');}
    if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,finishedAt:v.finishedAt,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,dataSource:v.dataSource??v.lastActivity?.source??null,healthState:v.healthState??(['failed','stale','degraded'].includes(v.state)?'degraded':v.state==='completed'?'healthy':'waiting'),logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,consecutiveFailures:v.consecutiveFailures,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
