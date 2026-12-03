@@ -34,23 +34,37 @@ export async function monitorCompetitionStrength(env,storage,now=Date.now()){
  const domestic=feedLeagues.filter(([,code])=>/^[a-z]+\.[12]$/.test(code));
  const continental=feedLeagues.filter(([,code])=>['uefa.champions','uefa.europa','uefa.europa.conf','caf.champions','caf.confed'].includes(code));
  const membership=new Map(),matches=[];
+ const priorMembership=await storage.get('competition-strength-membership')||[];
+ const domesticNames=new Set(domestic.map(([name])=>name));
+ const remember=(season,id,league)=>{
+ if(!seasons.includes(Number(season))||!id||!domesticNames.has(league))return;
+ const key=JSON.stringify([String(season),String(id)]);
+ if(!membership.has(key))membership.set(key,new Set());
+ membership.get(key).add(league);
+ };
+ for(const [season,id,league] of priorMembership)remember(season,id,league);
+ // ESPN fixture IDs share the namespace used by continental result records.
+ const feed=await storage.get('scoreboard-v1');
+ for(const game of feed?.games||[]){
+ if(game.provider!=='ESPN'||!game.providerId||game.status!=='finished')continue;
+ remember(game.season,game.homeProviderTeamId,game.league);
+ remember(game.season,game.awayProviderTeamId,game.league);
+ }
  for(const [league] of domestic){
- for(const season of seasons){
- const source=await env.LIVE_CACHE.get('history:'+league+':'+season,'json');
- for(const m of source?.matches||[]){
- if(m.league!==league||m.provenance?.provider!=='ESPN'||!m.provenance.recordId||String(m.season)!==String(season))continue;
- for(const id of [m.homeProviderTeamId,m.awayProviderTeamId]){
- if(!id)continue;const key=JSON.stringify([String(season),String(id)]);if(!membership.has(key))membership.set(key,new Set());membership.get(key).add(league);
+ const sources=await Promise.all(['expanded-history:'+league,...seasons.map(season=>'history:'+league+':'+season)].map(key=>env.LIVE_CACHE.get(key,'json')));
+ for(const m of sources.flatMap(source=>source?.matches||[])){
+ if(m.league!==league||m.provenance?.provider!=='ESPN'||!m.provenance.recordId)continue;
+ remember(m.season,m.homeProviderTeamId,league);
+ remember(m.season,m.awayProviderTeamId,league);
  }
  }
- }
- }
+ await storage.put('competition-strength-membership',[...membership].flatMap(([key,leagues])=>[...leagues].map(league=>[...JSON.parse(key),league])));
  for(const [league] of continental){
  const source=await env.LIVE_CACHE.get('expanded-history:'+league,'json');
  for(const m of source?.matches||[]){
  if(m.league!==league||m.provenance?.provider!=='ESPN'||!m.provenance.recordId||!m.providerId||!seasons.map(String).includes(String(m.season)))continue;
  const home=membership.get(JSON.stringify([String(m.season),String(m.homeProviderTeamId)])),away=membership.get(JSON.stringify([String(m.season),String(m.awayProviderTeamId)]));
- if(home?.size!==1||away?.size!==1)continue;
+ if(home?.size!==1||away?.size!==1||[...home][0]===[...away][0])continue;
  matches.push({id:String(m.providerId),season:String(m.season),homeLeague:[...home][0],awayLeague:[...away][0],homeGoals:m.homeGoals,awayGoals:m.awayGoals,verifiedMembership:true,verifiedResult:true});
  }
  }
