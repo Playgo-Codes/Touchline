@@ -292,7 +292,7 @@ async function refresh(){
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch{data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch(error){console.error('Touchline schedule refresh failed',error);data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';render()});
@@ -337,13 +337,13 @@ function renderPerformance(){
    if(caption)caption.textContent='Recommended picks begin accumulating once the calibrated recommendation engine records forecasts';
   }
  }
- if(valid){$('#performanceNote').textContent='';$('#performanceNote').hidden=true;}
+
 }
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
  performanceBusy=true;
  try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','yesterday','currentWeek','monthly','allTime'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
- catch{$('#performanceNote').textContent=performanceData?'Refresh failed · showing last available results':'Prediction performance unavailable';}
+ catch(error){console.error('Touchline performance refresh failed',error);}
  finally{performanceBusy=false;}
 }
 $('#performancePeriod').onchange=renderPerformance;
