@@ -1,3 +1,4 @@
+import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
 import {readTeamRank,monitorTeamRank} from './rank-feed.mjs';
 import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
@@ -297,6 +298,7 @@ export class SyncCoordinator {
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
    try{await monitorTeamRank(env,this.agents.storage);}catch{console.warn('Team rank monitoring unavailable');}
+   try{await monitorPlayerRank(env,this.agents.storage);}catch{console.warn('Player rank monitoring unavailable');}
    let news={state:'skipped'};
    try{
     if(env.NEWS_DISABLED!=='true'){
@@ -393,6 +395,7 @@ export default {
     const enabled=Boolean(url?.protocol==='https:'&&!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash&&env.NEWS_AUTH_PUBLIC_KEY);
     return Response.json({enabled},{headers:{'Cache-Control':'no-store'}});
    }
+   if(path==='/player-rank'&&request.method==='GET')return readPlayerRank(request,env);
    if(path==='/team-rank'&&request.method==='GET')return readTeamRank(request,env);
    if(path==='/news'&&request.method==='GET')return readNews(request,env);
    if(path==='/profile-history'&&request.method==='GET')return profileHistory(request,env);
