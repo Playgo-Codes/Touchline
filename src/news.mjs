@@ -13,3 +13,22 @@ export async function readNews(request,env){
  return Response.json({category,articles},{headers:{'Cache-Control':'public, max-age=30'}});
  }catch{return Response.json({error:'News temporarily unavailable'},{status:503});}
 }
+
+// Internal single-writer publishing function; never expose as an unauthenticated route.
+export async function publishNews(env,candidates){
+ const raw=await env.LIVE_CACHE.get(key,'json');
+ const existing=Array.isArray(raw)?raw.filter(validArticle):[];
+ const byId=new Map(existing.map(a=>[a.id,a]));
+ const urls=new Set(existing.map(a=>a.sourceUrl));
+ let published=0;
+ for(const a of Array.isArray(candidates)?candidates:[]){
+  if(!validArticle(a)||a.retracted||byId.has(a.id)||urls.has(a.sourceUrl))continue;
+  const {id,category,title,summary,sourceName,sourceUrl,publishedAt}=a;
+  byId.set(id,{id,category,title,summary,sourceName,sourceUrl,publishedAt});
+  urls.add(sourceUrl);published++;
+ }
+ const articles=[...byId.values()].sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt));
+ const retained=['news','rumor'].flatMap(category=>articles.filter(a=>a.category===category).slice(0,250));
+ if(published)await env.LIVE_CACHE.put(key,JSON.stringify(retained));
+ return {published,retained:retained.length};
+}
