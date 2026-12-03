@@ -5,6 +5,22 @@ export class NewsSocial {
  sql.exec("CREATE TABLE IF NOT EXISTS news_comments (id TEXT PRIMARY KEY, article_id TEXT NOT NULL, user_id TEXT NOT NULL, parent_id TEXT, body TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','published','removed')))");
  sql.exec('CREATE INDEX IF NOT EXISTS news_comments_article ON news_comments(article_id,state,created_at)');
  }
+ // Call only after server-side identity and article existence verification.
+ setLike(articleId,userId,liked){
+ if(!/^[a-zA-Z0-9_-]{1,100}$/.test(articleId)||typeof userId!=='string'||!userId||typeof liked!=='boolean')throw Error('Invalid interaction');
+ if(liked)this.sql.exec('INSERT OR IGNORE INTO news_likes(article_id,user_id,created_at) VALUES(?,?,?)',articleId,userId,Date.now());
+ else this.sql.exec('DELETE FROM news_likes WHERE article_id=? AND user_id=?',articleId,userId);
+ return this.counts(articleId);
+ }
+ submitComment(articleId,userId,body,parentId=null){
+ if(!/^[a-zA-Z0-9_-]{1,100}$/.test(articleId)||typeof userId!=='string'||!userId||typeof body!=='string'||!body.trim()||body.length>1000)throw Error('Invalid comment');
+ if(parentId!==null&&!this.sql.exec("SELECT id FROM news_comments WHERE id=? AND article_id=? AND state='published'",parentId,articleId).toArray().length)throw Error('Invalid reply parent');
+ const recent=this.sql.exec('SELECT COUNT(*) AS n FROM news_comments WHERE user_id=? AND created_at>?',userId,Date.now()-60000).toArray()[0].n;
+ if(recent>=3)throw Error('Comment rate limit');
+ const id=crypto.randomUUID();
+ this.sql.exec('INSERT INTO news_comments(id,article_id,user_id,parent_id,body,created_at,state) VALUES(?,?,?,?,?,?,?)',id,articleId,userId,parentId,body.trim(),Date.now(),'pending');
+ return {id,state:'pending'};
+ }
  counts(id){
  const likes=this.sql.exec('SELECT COUNT(*) AS n FROM news_likes WHERE article_id=?',id).toArray()[0].n;
  const comments=this.sql.exec("SELECT COUNT(*) AS n FROM news_comments WHERE article_id=? AND state='published'",id).toArray()[0].n;
