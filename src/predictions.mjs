@@ -17,7 +17,7 @@ import {crossLeagueForecast} from './cross-league-model.mjs';
 import {ensembleForecast} from './ensemble-engine.mjs';
 import {recommendPick} from './recommendation-engine.mjs';
 import {StrengthBook} from './strength-engine.mjs';
-import {forecastStatus,recommendationsEligible} from './forecast-policy.mjs';
+import {forecastStatus,recommendationsEligible,POOL_COMPETITIONS} from './forecast-policy.mjs';
 const historyFreshness=(stamp,now,expectedIntervalSeconds)=>{
  const age=now.getTime()-Date.parse(stamp||'');
  return {state:Number.isFinite(age)&&age>=0?age<=expectedIntervalSeconds*1000?'healthy':'stale':'unavailable',ageSeconds:Number.isFinite(age)&&age>=0?Math.floor(age/1000):null,expectedIntervalSeconds};
@@ -176,18 +176,20 @@ export async function enrichForecasts(matches,env,now=Date.now()){
   if(m.status!=='upcoming')return m;
   const status=forecastStatus(m.league);
   if(status==='unsupported')return m;
-  if(status==='experimental'){
+  // Pool competitions (Saudi, UEFA cups, CAF, AFCON, FA Cup) always forecast
+  // through the pooled cross-competition book — whether their policy status
+  // is verified (UCL, FA Cup, Saudi) or experimental — because their teams
+  // are rated from pooled evidence, not a single domestic league history.
+  if(POOL_COMPETITIONS.includes(m.league)){
    const pooled=poolForecast(m);
    if(pooled)return pooled;
+   if(m.league==='Saudi Pro League'){
+    const saudiHistory=histories.get('Saudi Pro League');
+    const shadow=cafProbabilities(m,saudiHistory,now);
+    return {...m,analysisPending:true,verification:{passed:false},eligibleForRanking:false,predictionReason:'Saudi historical collection: insufficient current-season results',cafShadow:shadow};
+   }
    const shadow=cafLeagues.includes(m.league)?cafProbabilities(m,histories.get(m.league),now):cupShadow(m,histories.get(m.league),now);
    return {...m,analysisPending:true,verification:{passed:false},eligibleForRanking:false,predictionReason:'Insufficient pooled evidence for competition forecast',cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow};
-  }
-  if(m.league==='Saudi Pro League'){
-   const saudiHistory=histories.get('Saudi Pro League');
-   const pooled=poolForecast(m);
-   if(pooled)return pooled;
-   const shadow=cafProbabilities(m,saudiHistory,now);
-   return {...m,analysisPending:true,verification:{passed:false},eligibleForRanking:false,predictionReason:'Saudi historical collection: insufficient current-season results',cafShadow:shadow};
   }
   return attachForecast(m,histories.get(m.league),now,archives.get(m.league),lineupStates.get(m.league+'|'+String(m.providerId))||null);
  }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...m,analysisPending:true,verification:{passed:false},predictionReason:'Forecast calculation failed'}}});
