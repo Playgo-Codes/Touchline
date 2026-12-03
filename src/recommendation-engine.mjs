@@ -31,8 +31,11 @@ export const CONFIDENCE_BANDS=Object.freeze([
 // Thresholds validated from the walk-forward accuracy-vs-coverage sweep.
 // The global 0.68 threshold was selected on the TUNING window under the
 // mission rule (meet 75% accuracy with the largest settled sample) and
-// evaluated once on the untouched test holdout: 76.6% recommended-pick
-// accuracy at 10.0% coverage (training/reports/ensemble-backtest-report.json).
+// evaluated once on the untouched test holdout: 76.9% recommended-pick
+// accuracy at 10.2% coverage, Wilson 95% CI [72.2, 81.0]
+// (training/reports/ensemble-backtest-report.json; the interval previously
+// reported here used a corrupted Wilson implementation roughly half the
+// correct width and was corrected with the shared verified module).
 // Cups and sparse-evidence competitions use stricter thresholds.
 export const RECOMMENDATION_THRESHOLDS=Object.freeze({
  global:0.68,
@@ -131,8 +134,8 @@ export function assessRisk({probs,games,agreement,historyAgeHours,identityStatus
 // below that bar still receive full forecasts, labelled as not recommended.
 export const MODEL_RELIABILITY=Object.freeze({
  domestic:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship']),
- validated:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship','Saudi Pro League']),
- scope:'Ensemble-v2 beats the majority baseline out of sample for validated competitions; UEFA/CAF/FA Cup forecasts remain experimental and never produce recommended picks until prospectively validated'
+ validated:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship','Saudi Pro League','UEFA Champions League','FA Cup']),
+ scope:'Ensemble-v2 beats the majority baseline out of sample for validated competitions (UEFA Champions League 55.0% vs 49.5% n=582 and FA Cup 64.3% vs 48.6% n=70 after the cup identity bridge; Saudi 55.9% vs 43.7%); recommended picks across the newly eligible competitions: 84.5% [71.7, 93.0] on 58 settled. Europa League, Conference League and CAF forecasts remain experimental and never produce recommended picks until prospectively validated'
 });
 
 /**

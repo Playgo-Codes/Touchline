@@ -21,19 +21,32 @@ import {historicalLeagues} from './historical.mjs';
 export const POOL_COMPETITIONS=Object.freeze(['Saudi Pro League','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations']);
 
 export const forecastPolicy=Object.freeze({
- version:'policy-v2',
+ version:'policy-v3',
  champion:'ensemble-v2',
  previousChampion:'venue-poisson-v1',
  leagueMode:Object.freeze(Object.keys(historicalLeagues)),
  poolMode:POOL_COMPETITIONS,
- verifiedCompetitions:Object.freeze([...Object.keys(historicalLeagues),'Saudi Pro League']),
- experimentalCompetitions:Object.freeze(['UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations']),
+ // Competitions validated ABOVE the majority baseline on out-of-sample
+ // pooled walk-forward data (training/reports/cross-competition-backtest-report.json):
+ //   domestic leagues (ensemble league mode) + Saudi (55.9% vs 43.7%, n=499)
+ //   + UEFA Champions League (55.0% vs 49.5%, n=582, after the identity
+ //   bridge resolved all 1,491 OpenFootball fixtures)
+ //   + FA Cup (64.3% vs 48.6%, n=70, penalty shootouts scored as draws).
+ // UEFA Europa League (48.8% vs 50.0%), UEFA Conference League (39.5% vs
+ // 46.8%), CAF competitions (trailing, sparse samples) remain experimental:
+ // forecasts are recorded but never verified or recommended until they beat
+ // the majority baseline out of sample.
+ verifiedCompetitions:Object.freeze([...Object.keys(historicalLeagues),'Saudi Pro League','UEFA Champions League','FA Cup']),
+ experimentalCompetitions:Object.freeze(['UEFA Europa League','UEFA Conference League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations']),
  recommendationEligible:MODEL_RELIABILITY.validated,
  rollback:'Redeploy the previous validated Worker version; venue-poisson-v1 remains a recorded shadow component for paired comparison',
  promotionEvidence:{
-  'ensemble-v2-league':'Walk-forward 2021-2025, 18,025 predictions, untouched test holdout: log loss 1.0077 vs champion 1.0110, Brier 0.3971 vs 0.4162, calibration error 0.0225 vs 0.0349, accuracy 50.01% vs 49.79%; recommended picks 76.6% [74.1, 78.6] at 10.0% coverage',
-  'ensemble-v2-pool-saudi':'Pooled walk-forward, 499 Saudi forecasts: accuracy 54.9% vs majority baseline 43.7%; recommended picks 90% at 0.70 threshold',
-  'ensemble-v2-pool-uefa-caf':'Forecasts match or trail the majority baseline (UEFA CL 50.3% vs 50.6%; EL and Conference League below baseline) — experimental status, recommendations blocked by the reliability gate'
+  'ensemble-v2-league':'Walk-forward 2021-2025, 18,025 predictions, untouched test holdout: log loss 1.0077 vs champion 1.0110, Brier 0.3971 vs 0.4162, calibration error 0.0225 vs 0.0349, accuracy 50.01% vs 49.79%; recommended picks 76.9% [72.2, 81.0] (verified Wilson interval) at 10.2% coverage',
+  'ensemble-v2-pool-saudi':'Pooled walk-forward, 499 Saudi forecasts: accuracy 55.9% vs majority baseline 43.7%',
+  'ensemble-v2-pool-uefa-cl':'Pooled walk-forward with the cup identity bridge (all 1,491 OpenFootball fixtures resolved): 582 UCL forecasts, accuracy 55.0% vs majority 49.5%, log loss 0.9838 — validated above baseline',
+  'ensemble-v2-pool-fa-cup':'Pooled walk-forward, 70 FA Cup forecasts (1X2 integrity: shootouts are draws, extra-time-decided matches excluded): accuracy 64.3% vs majority 48.6%, log loss 0.9711 — validated above baseline',
+  'ensemble-v2-pool-recommended':'Newly eligible competitions (UCL, FA Cup) plus Saudi: 58 recommended picks settled, 84.5% accuracy, Wilson 95% CI [71.7, 93.0]',
+  'ensemble-v2-pool-uefa-el-conf-caf':'Europa League 48.8% vs 50.0%, Conference League 39.5% vs 46.8%, CAF Champions League 39.1% vs 52.2%, CAF Confederation Cup 42.3% vs 57.7% — below the majority baseline; experimental status, recommendations blocked by the reliability gate'
  }
 });
 

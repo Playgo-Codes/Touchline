@@ -4,8 +4,9 @@ export const modelPolicy=Object.freeze({
  // predictions (2021-2025, football-data.co.uk): the ensemble beat the
  // previous champion venue-poisson-v1 out of sample on log loss (1.0077 vs
  // 1.0110), Brier (0.3971 vs 0.4162), calibration error (0.0225 vs 0.0349)
- // and accuracy (50.01% vs 49.79%); recommended picks reached 76.6%
- // [74.1, 78.6] at 10.0% coverage on the untouched test holdout.
+ // and accuracy (50.01% vs 49.79%); recommended picks reached 76.9%
+ // [72.2, 81.0] (verified Wilson interval) at 10.2% coverage on the
+ // untouched test holdout.
  // venue-poisson-v1 remains a recorded shadow component on every forecast
  // for continuous paired comparison and same-day rollback evidence.
  production:'ensemble-v2',
