@@ -188,6 +188,7 @@ function renderPlayerProfile(league,id,playerId){
  const esc=v=>escapeHTML(String(v??'Unavailable'));
  panel.innerHTML='<p><a href="#team/'+id+'/'+encodeURIComponent(p.name)+'">← '+esc(p.name)+'</a></p><div class="hero"><h2>'+esc(player.name)+'</h2><p>'+esc(p.name)+' · '+esc(player.position)+'</p></div><div class="performance-metrics">'+[['Shirt number',player.number],['Age',player.age],['Position',player.position]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><h2>Player performance</h2>'+(Object.keys(player.statistics||{}).length?'<dl class="outcomes">'+Object.entries(player.statistics).map(([k,n])=>'<div><dt>'+esc(k.replace(/([a-z])([A-Z])/g,'$1 $2'))+'</dt><dd>'+esc(n)+'</dd></div>').join('')+'</dl><p class="meta">Provider roster statistics; season and competition scope may vary.</p>':'<p class="match-note">Individual performance statistics unavailable from provider.</p>')+'<p class="meta">Source: ESPN squad · '+esc(p.retrievedAt)+'</p>';
 }
+const newsCache=new Map();
 function renderNews(route){
  const hero=$('#siteHero');if(hero)hero.hidden=true;
  for(const id of ['feature','fixturesPanel','agentsPanel','teamProfile','overviewPerformance']){const el=document.getElementById(id);if(el)el.hidden=true;}
@@ -195,7 +196,13 @@ function renderNews(route){
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#news'));
  let panel=$('#newsPanel');if(!panel){panel=document.createElement('section');panel.id='newsPanel';$('main').append(panel);}
  panel.hidden=false;const rumors=route==='news/rumors';
- panel.innerHTML='<div class="filters" style="display:flex;gap:12px"><a href="#news" aria-current="'+(!rumors?'page':'false')+'">Latest news</a><a href="#news/rumors" aria-current="'+(rumors?'page':'false')+'">Rumors</a></div><div class="report" role="status"><h2>'+(rumors?'Transfer rumors':'Latest football news')+'</h2><p>No published articles available yet.</p></div>';
+ const category=rumors?'rumor':'news';
+ let state=newsCache.get(category);
+ if(!state||state.expires<Date.now()){state={loading:true,expires:Date.now()+30000};newsCache.set(category,state);fetch('/news?category='+category,{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('News unavailable');return r.json()}).then(p=>newsCache.set(category,{articles:Array.isArray(p.articles)?p.articles:[],expires:Date.now()+60000})).catch(()=>newsCache.set(category,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash==='#'+route)renderNews(route)});}
+ panel.innerHTML='<div class="filters" style="display:flex;gap:12px"><a href="#news" aria-current="'+(!rumors?'page':'false')+'">Latest news</a><a href="#news/rumors" aria-current="'+(rumors?'page':'false')+'">Rumors</a></div><div class="report" role="status"><h2>'+(rumors?'Transfer rumors':'Latest football news')+'</h2></div><div id="newsFeed" aria-live="polite"></div>';
+ const feed=$('#newsFeed');if(state.loading){feed.textContent='Loading articles…';return;}if(state.error){feed.textContent='News temporarily unavailable. Please try again shortly.';return;}if(!state.articles.length){feed.textContent='No published articles available yet.';return;}
+ for(const a of state.articles){const article=document.createElement('article');article.className='report';const heading=document.createElement('h3');heading.textContent=a.title;const summary=document.createElement('p');summary.textContent=a.summary;const meta=document.createElement('p');meta.className='meta';meta.textContent=a.sourceName+' · '+new Date(a.publishedAt).toLocaleString('en-GB',{timeZone:'Africa/Dar_es_Salaam'})+' EAT';const link=document.createElement('a');try{const url=new URL(a.sourceUrl);if(url.protocol==='https:'){link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Read original source';}}catch{}article.append(heading,summary,meta,link);feed.append(article);}
+
 }
 function render(){
  const news=$('#newsPanel');if(news)news.hidden=true;
