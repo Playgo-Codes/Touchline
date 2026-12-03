@@ -188,7 +188,19 @@ function renderPlayerProfile(league,id,playerId){
  const esc=v=>escapeHTML(String(v??'Unavailable'));
  panel.innerHTML='<p><a href="#team/'+id+'/'+encodeURIComponent(p.name)+'">← '+esc(p.name)+'</a></p><div class="hero"><h2>'+esc(player.name)+'</h2><p>'+esc(p.name)+' · '+esc(player.position)+'</p></div><div class="performance-metrics">'+[['Shirt number',player.number],['Age',player.age],['Position',player.position]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><h2>Player performance</h2>'+(Object.keys(player.statistics||{}).length?'<dl class="outcomes">'+Object.entries(player.statistics).map(([k,n])=>'<div><dt>'+esc(k.replace(/([a-z])([A-Z])/g,'$1 $2'))+'</dt><dd>'+esc(n)+'</dd></div>').join('')+'</dl><p class="meta">Provider roster statistics; season and competition scope may vary.</p>':'<p class="match-note">Individual performance statistics unavailable from provider.</p>')+'<p class="meta">Source: ESPN squad · '+esc(p.retrievedAt)+'</p>';
 }
+function renderNews(route){
+ const hero=$('#siteHero');if(hero)hero.hidden=true;
+ for(const id of ['feature','fixturesPanel','agentsPanel','teamProfile','overviewPerformance']){const el=document.getElementById(id);if(el)el.hidden=true;}
+ $('#title').textContent='News Room';
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#news'));
+ let panel=$('#newsPanel');if(!panel){panel=document.createElement('section');panel.id='newsPanel';$('main').append(panel);}
+ panel.hidden=false;const rumors=route==='news/rumors';
+ panel.innerHTML='<div class="filters" style="display:flex;gap:12px"><a href="#news" aria-current="'+(!rumors?'page':'false')+'">Latest news</a><a href="#news/rumors" aria-current="'+(rumors?'page':'false')+'">Rumors</a></div><div class="report" role="status"><h2>'+(rumors?'Transfer rumors':'Latest football news')+'</h2><p>No published articles available yet.</p></div>';
+}
 function render(){
+ const news=$('#newsPanel');if(news)news.hidden=true;
+ if(['#news','#news/rumors'].includes(location.hash)){renderNews(location.hash.slice(1));return;}
+
  const route=location.hash.slice(1);if(route.startsWith('player/')){const parts=route.split('/');try{if(parts.length===4&&/^\d+$/.test(parts[2])&&/^\d+$/.test(parts[3])){renderPlayerProfile(decodeURIComponent(parts[1]),parts[2],parts[3]);return;}}catch(error){console.error('Player profile unavailable',error);}}if(route.startsWith('league/')){try{renderLeagueProfile(decodeURIComponent(route.slice(7)));return;}catch(error){console.error('League profile unavailable',error);}}if(route.startsWith('team/')){const parts=route.split('/');try{renderTeamProfile(parts[1],decodeURIComponent(parts.slice(2).join('/')));return;}catch(error){console.error('Team profile unavailable',error);}}
  const profile=$('#teamProfile');if(profile)profile.hidden=true;
  const page=['fixtures','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
