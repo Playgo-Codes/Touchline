@@ -14,8 +14,13 @@ test('a freshly checked but failed provider cycle is not healthy',()=>{
  assert.equal(r.feedOnline,false);
 });
 test('previous success older than watchdog window is missed',()=>{
- const r=healthSummary({...base,lastSuccess:new Date(now-240000).toISOString()},now);
+ // Watchdog heartbeat window is 6 minutes (360000ms); age must exceed that to be missed.
+ const r=healthSummary({...base,lastSuccess:new Date(now-7*60000).toISOString()},now);
  assert.equal(r.watchdog,'missed');
+});
+test('success inside the 6-minute heartbeat window remains healthy',()=>{
+ const r=healthSummary({...base,lastSuccess:new Date(now-4*60000).toISOString()},now);
+ assert.equal(r.watchdog,'healthy');
 });
 test('a stale provider degrades a healthy global heartbeat',()=>{
  const r=healthSummary({...base,providers:[{...base.providers[0],online:false,lastSuccess:new Date(now-240000).toISOString()}]},now);
