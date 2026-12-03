@@ -341,3 +341,37 @@ section[id],h2[id],h3[id]{scroll-margin-top:124px}
  .news-story p:not(.meta){font-size:16px}
  .standings th:nth-child(2),.standings td:nth-child(2){min-width:132px}
 }
+
+/* ===== Fixes: solid dark surfaces, smaller hero, icon admin link ===== */
+#cards .card,#cards .card.is-pending,#cards .card.is-live,#cards .card.won,#cards .card.lost{background:linear-gradient(180deg,#141e28,#0e151c);opacity:1}
+#cards .card.is-pending .match-card-footer strong,#cards .card .match-card-footer strong{color:var(--text)}
+#agents .agent,#agents .agent-live,.agent-summary{background:linear-gradient(180deg,#141e28,#0e151c);color:var(--text)}
+#agents .agent b{color:var(--text)}
+#agents .agent-description,#agents .agent-receipt,#agents .agent-body span{color:var(--muted)}
+.outcomes{background:var(--surface-2);border:1px solid var(--line);border-radius:12px}
+.outcomes div{border-bottom-color:var(--line)}
+.outcomes dt{color:var(--muted)}
+.outcomes dd{color:var(--text)}
+.filters,.agent-summary{background:linear-gradient(180deg,#141e28,#0e151c)}
+.filters button,.filters button:not([aria-pressed=true]){background:var(--surface-2);color:var(--text)}
+.card .team-score{background:var(--surface-2);color:#fff}
+.report,.team-info,.news-story{background:linear-gradient(180deg,#141e28,#0e151c);color:var(--text)}
+.roster summary{background:var(--surface-2);color:var(--text)}
+.player-row,.stat-row,.event-row{color:var(--text);border-bottom-color:var(--line)}
+.formation-grid>div,.stat-heading{background:var(--surface-2);color:var(--text)}
+.match-note{background:rgba(255,255,255,.04);color:var(--muted)}
+.notice{background:rgba(233,185,73,.1);color:#f1d48a;border:1px solid rgba(233,185,73,.3)}
+
+/* Overview banner: compact cinematic strip instead of a full poster */
+img#siteHero.site-hero{width:100%!important;height:200px!important;object-fit:cover!important;object-position:center 30%;border-radius:16px!important;margin:12px 0 0!important;box-shadow:0 24px 50px -30px rgba(76,141,255,.6)}
+@media (max-width:780px){img#siteHero.site-hero{height:160px!important}}
+@media (max-width:560px){img#siteHero.site-hero{height:130px!important}}
+.hero{padding:18px 22px;min-height:0}
+.hero h2{font-size:clamp(22px,2.6vw,32px);margin:8px 0}
+.hero::before{width:200px;height:200px;right:-60px;top:-90px}
+
+/* Admin link: small icon, 44px hit area */
+.admin-link{position:relative;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);color:var(--muted);background:var(--surface-2);font-size:0;text-decoration:none;flex:none;transition:color .15s ease-out,border-color .15s ease-out}
+.admin-link::before{content:"";position:absolute;inset:-7px}
+.admin-link:hover{color:var(--text);border-color:rgba(76,141,255,.5)}
+.admin-link svg{display:block}
