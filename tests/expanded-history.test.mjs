@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expandedHistory,fetchCompetitionHistory,historicalScoreboardURL,syncExpandedHistory,expandedHistoryHealth,parseCompetitionHistory,historyLookbackDays,historyCollectionPolicy} from '../src/competition-history.mjs';
+import {feedLeagues} from '../src/live.mjs';
 import {scheduleCacheKey} from '../src/schedule-cache.mjs';
 
 const leagueFor=now=>expandedHistory[Math.floor(now/300000)%expandedHistory.length];
@@ -64,7 +65,7 @@ test('provider freshness uses seconds against the scheduled collection interval'
  const now=Date.parse('2026-11-30T00:00:00Z'),lastSuccessfulProcessing=new Date(now-300000).toISOString();
  const env={LIVE_CACHE:{get:async key=>key==='expanded-history-status:FA Cup'?{lastSuccessfulProcessing}:null}};
  const status=(await expandedHistoryHealth(env,now)).find(row=>row.league==='FA Cup');
- assert.equal(status.freshness.expectedIntervalSeconds,9600);
+ assert.equal(status.freshness.expectedIntervalSeconds,expandedHistory.length*4*300);
  assert.equal(status.freshness.state,'healthy');
 });
 
@@ -182,7 +183,16 @@ test('upcoming evidence gaps prioritize the competition and adapt its request bu
  assert.equal(status.prioritySnapshotState,'ready');
 });
 
- test('sparse UEFA calendar requests only due dates within the budget',async()=>{
+ test('every feed league joins the ESPN expanded history collector',()=>{
+ for(const [league] of feedLeagues)assert.ok(expandedHistory.includes(league),league+' must be collected');
+ for(const league of expandedHistory){
+  assert.equal(historyLookbackDays[league],league==='Africa Cup of Nations'?1825:league.startsWith('CAF')?1095:730,league+' needs a lookback');
+  assert.doesNotThrow(()=>historicalScoreboardURL(league,'20261129','20261129'),league+' needs an ESPN scoreboard URL');
+ }
+ assert.equal(historicalScoreboardURL('Premier League','20261129','20261129'),'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261129&limit=500');
+});
+
+test('sparse UEFA calendar requests only due dates within the budget',async()=>{
  const now=Date.parse('2026-11-30T00:00:00Z'),store=new Map(),league='UEFA Champions League';
  store.set(scheduleCacheKey,JSON.stringify({analysedAt:new Date(now).toISOString(),matches:[{league,status:'upcoming',kickoff:new Date(now+3600000).toISOString(),analysisPending:true}]}));
  store.set('expanded-history:'+league,JSON.stringify({league,matches:[],latestCollected:'2026-11-25',nextBackfillDate:'2026-11-24',backfillStartDate:'2026-11-20',backfillEndDate:'2026-11-24',calendars:{2026:{type:'day',whitelist:true,exactDates:['2026-11-26','2026-11-29'],checkedAt:new Date(now).toISOString()}}}));

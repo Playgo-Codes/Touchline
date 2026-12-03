@@ -2,7 +2,12 @@ import {stageHistoricalResults} from './history-import.mjs';
 import {parseLive,feedLeagues} from './live.mjs';
 import {recordHistoryRevision} from './history-revision.mjs';
 import {readSnapshot,scheduleCacheKey} from './schedule-cache.mjs';
-export const expandedHistory=Object.freeze(['Saudi Pro League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup']);
+// Domestic leagues were added so Touchline Rank, competition strength and team
+// profiles can draw on the same ESPN-provenance records the cups already use.
+// Football-data.co.uk season CSVs still feed the domestic forecast models via
+// the separate history:<league>:<year> keys; they never rank because their
+// provenance is not ESPN.
+export const expandedHistory=Object.freeze(['Saudi Pro League','CAF Champions League','CAF Confederation Cup','Africa Cup of Nations','UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup','Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','EFL Championship','Scottish Premiership','Belgian Pro League','Turkish Super Lig','FIFA World Cup']);
 function sameHistoricalResult(a,b){return ['league','providerId','date','home','away','homeGoals','awayGoals'].every(key=>a[key]===b[key]);}
 const day=86400000,slotDuration=5*60000,maxConcurrentRequests=3,maxDateWindow=3,emptyRecheckMs=30*day;
 const requestBudgets=Object.freeze(Object.fromEntries(expandedHistory.map(league=>[league,league==='Africa Cup of Nations'?1:3])));
@@ -151,7 +156,7 @@ export async function fetchCompetitionHistory(league,start,end,{fetcher=fetch,no
  return {league,source:'ESPN',sources,retrievedAt:new Date(now).toISOString(),matches,dateResults:results,calendars,requestAttempts,responseBytes,state:results.some(result=>['failed','unavailable','rate-limited'].includes(result.state))?'partial':matches.length?'collected':'empty',modelEnabled:false};
 }
 
-export const historyLookbackDays=Object.freeze({'Saudi Pro League':730,'CAF Champions League':1095,'CAF Confederation Cup':1095,'Africa Cup of Nations':1825,'UEFA Champions League':730,'UEFA Europa League':730,'UEFA Conference League':730,'FA Cup':730});
+export const historyLookbackDays=Object.freeze({'Saudi Pro League':730,'CAF Champions League':1095,'CAF Confederation Cup':1095,'Africa Cup of Nations':1825,'UEFA Champions League':730,'UEFA Europa League':730,'UEFA Conference League':730,'FA Cup':730,'Premier League':730,'La Liga':730,'Bundesliga':730,'Serie A':730,'Ligue 1':730,'Eredivisie':730,'Primeira Liga':730,'EFL Championship':730,'Scottish Premiership':730,'Belgian Pro League':730,'Turkish Super Lig':730,'FIFA World Cup':730});
 const acceptedDateStates=new Set(['collected','empty','calendar-skip']);
 function needsRequest(coverage,date,calendar,now){
  if(calendar?.type==='day'&&calendar.whitelist&&Array.isArray(calendar.exactDates)&&!calendar.exactDates.includes(date)){
