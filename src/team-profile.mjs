@@ -32,3 +32,23 @@ export async function leagueProfile(request,env){
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:900}).catch(()=>{});return Response.json(result);
  }catch{return Response.json({error:'Provider standings unavailable'},{status:503});}
 }
+
+export async function profileHistory(request,env){
+ const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('id');
+ if(!feedLeagues.some(([n])=>n===league)||(id!==null&&!/^\d{1,12}$/.test(id)))return Response.json({error:'Invalid identity'},{status:400});
+ const year=new Date().getUTCFullYear();
+ const keys=['expanded-history:'+league,...[year,year-1,year-2,year-3].map(y=>'history:'+league+':'+y)];
+ const sources=await Promise.all(keys.map(k=>env.LIVE_CACHE.get(k,'json').catch(()=>null)));
+ const rows=new Map(),conflicts=new Set();
+ for(const source of sources)for(const m of Array.isArray(source?.matches)?source.matches:[]){
+ if(m.league!==league||!m.providerId||!m.provenance||!Number.isInteger(m.homeGoals)||!Number.isInteger(m.awayGoals)||m.homeGoals<0||m.awayGoals<0||!Number.isFinite(Date.parse(m.date))||Date.parse(m.date)>=Date.now())continue;
+ if(id&&String(m.homeProviderTeamId)!==id&&String(m.awayProviderTeamId)!==id)continue;
+ const key=String(m.providerId),previous=rows.get(key);
+ if(previous&&(previous.homeGoals!==m.homeGoals||previous.awayGoals!==m.awayGoals||previous.home!==m.home||previous.away!==m.away)){conflicts.add(key);continue;}
+ rows.set(key,m);
+ }
+ for(const key of conflicts)rows.delete(key);
+ const matches=[...rows.values()].sort((a,b)=>b.date.localeCompare(a.date));
+ const years={};for(const m of matches){const y=m.date.slice(0,4);years[y]=(years[y]||0)+1;}
+ return Response.json({league,id,scope:'Available provenance-bearing historical matches, grouped by calendar year; not complete seasons',years,matchCount:matches.length,conflicts:conflicts.size,recent:matches.slice(0,20).map(({date,home,away,homeGoals,awayGoals})=>({date,home,away,homeGoals,awayGoals}))});
+}
