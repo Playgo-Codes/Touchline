@@ -187,3 +187,15 @@ button.performance-metric{cursor:pointer}
 @media(max-width:760px){#cards,#agents{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{grid-column:1/-1}.performance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.performance-metric:first-child{grid-column:auto}}
 @media(max-width:480px){#cards{grid-template-columns:1fr}#cards .compact-match{min-height:174px}.performance-metric strong{font-size:24px}.performance-metric small{min-height:0}.performance-metric{min-height:82px}.filters button{padding:8px 10px}}
 @media(max-width:360px){#agents{grid-template-columns:1fr}}
+
+/* Crest containers own their dimensions; images never escape the layout box. */
+.crest-slot{display:inline-grid!important;position:relative;place-items:center;width:26px!important;height:29px!important;flex:0 0 auto;vertical-align:middle;overflow:hidden;border-radius:5px}
+.crest-slot .club-crest{position:absolute;inset:0;width:100%!important;height:100%!important;margin:0!important;object-fit:contain;padding:2px;box-sizing:border-box;border-radius:inherit}
+.match-centre-score>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;min-width:0;text-align:center}
+.match-centre-score .crest-slot{width:56px!important;height:56px!important}
+.match-centre-score b{display:block;line-height:1.35;max-width:100%;overflow-wrap:anywhere}
+.match-centre a{color:inherit;text-underline-offset:3px}
+.match-centre-meta a{color:#c6e7b4}
+.hero h2 .crest-slot{width:.95em!important;height:.95em!important;margin-right:.3em;vertical-align:middle}
+.hero h2{line-height:1.25}
+@media(max-width:600px){.match-centre-score .crest-slot{width:44px!important;height:44px!important}.match-centre-score>div{gap:8px}.match-centre-score b{font-size:13px}}
