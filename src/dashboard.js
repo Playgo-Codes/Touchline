@@ -99,7 +99,7 @@ function topPicksHTML(list){
    +'<span class="pick-vs" aria-hidden="true">v</span>'
    +crest(m.away,m)+'<span class="pick-name">'+escapeHTML(shortName(m.away))+'</span></span>'
    +'<span class="pick-badge">Pick · '+escapeHTML(shortName(pick))+'</span>'
-   +'<span class="pick-prob">'+(recorded?'Recorded · ':'')+pickPct(probability)+'</span>'
+   +'<span class="pick-prob">'+(m.status==='finished'?'FT · ':m.status==='live'?'Live · ':time(m.kickoff)+' · ')+pickPct(probability)+'</span>'
    +'<span class="pick-arrow" aria-hidden="true">›</span>'
    +'</button>';
  }).join('');
@@ -117,7 +117,7 @@ function renderTopPicks(){
  const panel=$('#topPicks');if(!panel)return;
  const picks=topWinPicks(data.matches);
  panel.hidden=false;
- panel.innerHTML='<div class="sectionhead"><h2>Top 5 team win probabilities</h2><span class="meta">Upcoming · next 14 days</span></div>'+(picks.length?'<div class="picks-list">'+topPicksHTML(picks)+'</div>':'<p class="match-note">'+(syncing?'Checking upcoming forecasts…':'No eligible pre-match probabilities available yet.')+'</p>');
+ panel.innerHTML='<div class="sectionhead"><h2>Today’s top 10 team win probabilities</h2><span class="meta">'+escapeHTML(day(Date.now()))+' · EAT</span></div>'+(picks.length?'<div class="picks-list">'+topPicksHTML(picks)+'</div>':'<p class="match-note">'+(syncing?'Checking today’s forecasts…':'No eligible pre-match predictions for today.')+'</p>');
 }
 function updateHeroCountdown(){const el=document.querySelector('[data-hero-countdown]');if(!el)return;const m=pickHeroMatch();if(!m)return;const c=countdownText(m);el.textContent=c.label;el.className='hero-countdown '+c.cls}
 function heroSkeleton(){return '<span class="skeleton-line" style="display:inline-block;height:14px;width:120px;border-radius:999px"></span><div class="hero-teams"><span class="skeleton-line" style="height:36px;width:30%"></span><span class="skeleton-line" style="height:48px;width:130px"></span><span class="skeleton-line" style="height:36px;width:30%"></span></div><div class="skeleton-line" style="height:9px;width:100%"></div>'}
