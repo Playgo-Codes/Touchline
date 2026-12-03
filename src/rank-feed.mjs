@@ -1,3 +1,4 @@
+import {competitionMetrics} from './competition-rank.mjs';
 import {feedLeagues} from './live.mjs';
 import {rankTeams} from './team-rank.mjs';
 export async function readTeamRank(request,env,now=Date.now()){
@@ -20,6 +21,11 @@ export async function monitorTeamRank(env,storage,now=Date.now()){
  const response=await readTeamRank(new Request('https://internal/team-rank?league='+encodeURIComponent(league)),env,now);
  const result=await response.json();
  const receipt={slot,league,state:!response.ok?'failed':result.teams.some(t=>t.rank!==null)?'completed':'insufficient evidence',ranked:response.ok?result.teams.filter(t=>t.rank!==null).length:null,checkedAt:new Date(now).toISOString()};
- if(response.ok)await storage.put('rank-snapshot:'+league,result);
+ if(response.ok){await storage.put('rank-snapshot:'+league,result);await storage.put('competition-rank:'+league,{...competitionMetrics(result),checkedAt:receipt.checkedAt});}
+
  await storage.put('rank-monitor',receipt);return receipt;
+}
+export async function readCompetitionRanks(storage){
+ const rows=await Promise.all(feedLeagues.map(async ([league])=>await storage.get('competition-rank:'+league)||{league,state:'waiting',strengthRank:null}));
+ return Response.json({competitions:rows,scope:'Descriptive parity only; no international strength ranking'},{headers:{'Cache-Control':'no-store'}});
 }
