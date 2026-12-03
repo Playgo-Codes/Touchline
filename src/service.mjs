@@ -116,6 +116,13 @@ export class SyncCoordinator {
   }
   if(path==='/news-engagement-batch'&&request.method==='GET')return this.newsSocial.batch(new URL(request.url).searchParams.get('ids'));
   if(path==='/news-engagement'&&request.method==='GET')return this.newsSocial.read(new URL(request.url).searchParams.get('id'));
+  if(path==='/rank-movement'&&request.method==='GET'){
+ const q=new URL(request.url).searchParams,league=q.get('league'),type=q.get('type')||'team',season=q.get('season'),position=q.get('position');
+ if(!league||league.length>100||!['team','player'].includes(type)||(type==='player'&&(!season||season.length>30||!['GK','DF','MF','FW'].includes(position))))return Response.json({error:'Invalid scope'},{status:400});
+ const key=type==='team'?'rank-movement:'+league:'player-rank-movement:'+JSON.stringify([league,season,position]);
+ const result=await this.agents.storage.get(key);
+ return Response.json(result||{state:'waiting',movement:[]},{headers:{'Cache-Control':'no-store'}});
+ }
   if(path==='/rank-health'&&request.method==='GET'){
  const receipts=await Promise.all(['rank-monitor','player-rank-monitor'].map(k=>this.agents.storage.get(k)));
  const clean=v=>({state:!v?'waiting':Date.now()-Date.parse(v.checkedAt)>600000?'stale':v.state,league:v?.league??null,ranked:v?.ranked??null,checkedAt:v?.checkedAt??null});
@@ -439,6 +446,7 @@ export default {
    if(path==='/news-engagement'&&request.method==='POST'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch(new Request('https://internal/news-engagement',request));}
    if(path==='/news-engagement-batch'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement-batch?ids='+encodeURIComponent(new URL(request.url).searchParams.get('ids')||''));}
    if(path==='/news-engagement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement?id='+encodeURIComponent(new URL(request.url).searchParams.get('id')||''));}
+   if(path==='/rank-movement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-movement'+new URL(request.url).search);}
    if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
    if(path==='/competition-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competition-rank');}
    if(path==='/news-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-health');}
