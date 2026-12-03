@@ -129,7 +129,7 @@ export class SyncCoordinator {
    return Response.json(this.ledger.performanceSummary(Date.now()));
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
-   const rows=this.ledger.sql.exec('SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))',new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
+   const rows=this.ledger.sql.exec("SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))",new Date(Date.now()-7*86400000).toISOString(),new Date().toISOString()).toArray();
    return Response.json(Object.fromEntries(rows.map(row=>{
     const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null,team=p.recommendation?.team||null;
     return [row.id,{home:p.home,away:p.away,kickoff:p.kickoff,team,winProbability:p.recommendation?.winProbability??null,score:r?.score,markets:r?.markets||null,retroactive:p.retroactive===true,state:r?.secondary?.state==='conflict'?'conflict':!team?'not-recorded':!r?'pending':r.correct===true?'won':r.correct===false?'lost':'pending'}];
