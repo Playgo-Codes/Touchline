@@ -1,10 +1,38 @@
 import {cleanTeamName} from './team-name.mjs';
 export const feedLeagues=[
+ // --- Major European domestic leagues ---
  ['Premier League','eng.1'],['La Liga','esp.1'],['Bundesliga','ger.1'],['Serie A','ita.1'],
  ['Ligue 1','fra.1'],['Eredivisie','ned.1'],['Primeira Liga','por.1'],
- ['UEFA Champions League','uefa.champions'],['UEFA Europa League','uefa.europa'],['UEFA Conference League','uefa.europa.conf'],
  ['EFL Championship','eng.2'],['Scottish Premiership','sco.1'],['Belgian Pro League','bel.1'],['Turkish Super Lig','tur.1'],
- ['FA Cup','eng.fa'],['CAF Champions League','caf.champions'],['CAF Confederation Cup','caf.confed'],['Africa Cup of Nations','caf.nations'],['FIFA World Cup','fifa.world'],['Saudi Pro League','ksa.1']
+ // --- Additional European domestic leagues ---
+ ['Greek Super League','gre.1'],['Swiss Super League','sui.1'],['Austrian Bundesliga','aut.1'],
+ ['Polish Ekstraklasa','pol.1'],['Danish Superliga','den.1'],['Norwegian Eliteserien','nor.1'],
+ ['Swedish Allsvenskan','swe.1'],['Czech First League','cze.1'],['Croatian HNL','cro.1'],
+ ['Ukrainian Premier League','ukr.1'],['Russian Premier League','rus.1'],
+ // --- European domestic cups ---
+ ['FA Cup','eng.fa'],['EFL Cup','eng.league_cup'],
+ ['Copa del Rey','esp.copa_del_rey'],['Coppa Italia','ita.coppa_italia'],
+ ['DFB Pokal','ger.dfb_pokal'],['Coupe de France','fra.coupe_de_france'],
+ ['KNVB Beker','ned.knvb_beker'],['Taca de Portugal','por.taca_de_portugal'],
+ ['Turkiye Kupasi','tur.kupasi'],['Scottish Cup','sco.scottish_cup'],
+ ['Belgian Cup','bel.belgian_cup'],
+ // --- UEFA club competitions ---
+ ['UEFA Champions League','uefa.champions'],['UEFA Europa League','uefa.europa'],['UEFA Conference League','uefa.europa.conf'],
+ ['UEFA Nations League','uefa.nations'],['UEFA European Championship','uefa.euro'],
+ // --- International (FIFA / confederations) ---
+ ['FIFA World Cup','fifa.world'],['FIFA U-17 World Cup','fifa.u17'],['FIFA U-20 World Cup','fifa.u20'],
+ ['Copa Libertadores','conmebol.libertadores'],['Copa Sudamericana','conmebol.sudamericana'],
+ ['AFC Asian Cup','afc.asian_cup'],
+ // --- CAF ---
+ ['CAF Champions League','caf.champions'],['CAF Confederation Cup','caf.confed'],['Africa Cup of Nations','caf.nations'],
+ // --- Middle East / Asia ---
+ ['Saudi Pro League','ksa.1'],['Kings Cup','ksa.king_cup'],
+ // --- Americas ---
+ ['MLS','usa.1'],['Liga MX','mex.1'],['Argentine Liga Profesional','arg.1'],['Brasileirao','bra.1'],
+ // --- Asia-Pacific ---
+ ['J1 League','jpn.1'],['K League 1','kor.1'],['A-League','aus.1'],
+ // --- Africa domestic ---
+ ['Egyptian Premier League','egy.1'],['South African PSL','rsa.1']
 ];
 let liveMemory=null,livePending=null;
 export function parseLive(payload,league){

@@ -38,13 +38,13 @@ test('cup shadow rejects insufficient samples, unknown format and neutral finals
 });
 
 test('all supported cup formats use competition-specific stage gates',()=>{
- const formats=[['UEFA Champions League','league-phase','league-phase'],['UEFA Europa League','league-phase','league-phase'],['UEFA Conference League','league-phase','league-phase'],['FA Cup','round 4','single-leg']];
+ const formats=[['UEFA Champions League','league-phase','league-phase'],['UEFA Europa League','league-phase','league-phase'],['UEFA Conference League','league-phase','league-phase'],['FA Cup','round 4','single-leg'],['EFL Cup','round 3','single-leg'],['Copa del Rey','round of 32','single-leg'],['Coppa Italia','round of 16','single-leg'],['DFB Pokal','round 2','single-leg'],['Coupe de France','round of 64','single-leg'],['KNVB Beker','round 2','single-leg'],['Taca de Portugal','round 4','single-leg'],['Turkiye Kupasi','round 5','single-leg'],['Scottish Cup','round 4','single-leg'],['Belgian Cup','round 6','single-leg'],['Kings Cup','round 4','single-leg'],['UEFA Nations League','league-phase','league-phase'],['UEFA European Championship','league-phase','league-phase'],['Copa Libertadores','league-phase','league-phase'],['Copa Sudamericana','league-phase','league-phase'],['AFC Asian Cup','league-phase','league-phase']];
  assert.deepEqual(formats.map(([league])=>league),cupCompetitions);
  for(const [league,stage,competitionFormat] of formats){
   const rows=history.map(row=>({...row,league,stage}));
   const forecast=cupShadow({...match,league,stage},{league,retrievedAt:new Date(now).toISOString(),matches:rows},now);
-  assert.equal(forecast?.competitionFormat,competitionFormat);
-  assert.equal(forecast?.eligibleForRanking,false);
+  assert.equal(forecast?.competitionFormat,competitionFormat,league+' '+stage);
+  assert.equal(forecast?.eligibleForRanking,false,league+' eligible');
  }
 });
 

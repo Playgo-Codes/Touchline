@@ -1,14 +1,15 @@
 import {probabilityForecast} from './probability.mjs';
 
-export const cupCompetitions=Object.freeze(['UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup']);
+export const cupCompetitions=Object.freeze(['UEFA Champions League','UEFA Europa League','UEFA Conference League','FA Cup','EFL Cup','Copa del Rey','Coppa Italia','DFB Pokal','Coupe de France','KNVB Beker','Taca de Portugal','Turkiye Kupasi','Scottish Cup','Belgian Cup','Kings Cup','UEFA Nations League','UEFA European Championship','Copa Libertadores','Copa Sudamericana','AFC Asian Cup']);
+const domesticCups=Object.freeze(['FA Cup','EFL Cup','Copa del Rey','Coppa Italia','DFB Pokal','Coupe de France','KNVB Beker','Taca de Portugal','Turkiye Kupasi','Scottish Cup','Belgian Cup','Kings Cup']);
 
 export function competitionStage(league,stage){
  if(typeof stage!=='string')return null;
  const value=stage.toLowerCase().replace(/[^a-z0-9]+/g,' ');
  if(/\b(second leg|leg 2|2nd leg)\b/.test(value))return null;
- if(league==='FA Cup'){
+ if(domesticCups.includes(league)){
   if(/\b(semi final|semifinal|final)\b/.test(value))return 'neutral-knockout';
-  return /\b(round|qualifying|knockout)\b/.test(value)?'single-leg':null;
+  return /\b(round|qualifying|knockout|replay)\b/.test(value)?'single-leg':null;
  }
  if(/\b(league phase|group stage|group phase)\b/.test(value))return 'league-phase';
  if(/\b(final)\b/.test(value))return 'neutral-final';

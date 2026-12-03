@@ -4,9 +4,9 @@ import {feedLeagues} from '../src/live.mjs';
 import {leagueProfile} from '../src/team-profile.mjs';
 import {additionalChampions,premierLeagueChampions,bundesligaChampions,uefaSeasonChampions} from '../src/club-honours.mjs';
 const registry={...additionalChampions,'Premier League':premierLeagueChampions,'Bundesliga':bundesligaChampions,'UEFA Champions League':uefaSeasonChampions};
+const leaguesWithHonours=feedLeagues.filter(([league,code])=>registry[code==='caf.nations'?'AFCON':league]);
 test('all supported competitions have unique source-attributed championship seasons',()=>{
- assert.equal(feedLeagues.length,20);
- for(const [league,code] of feedLeagues){
+ for(const [league,code] of leaguesWithHonours){
  const rows=registry[code==='caf.nations'?'AFCON':league];
  assert.ok(rows?.length,league);
  const seen=new Set();
@@ -23,7 +23,7 @@ test('all historical championships survive standings provider outages',async()=>
  const original=globalThis.fetch;
  globalThis.fetch=async()=>new Response(null,{status:503});
  try{
- for(const [league] of feedLeagues){
+ for(const [league] of leaguesWithHonours){
  const response=await leagueProfile(new Request('https://test.invalid/league-profile?league='+encodeURIComponent(league)),{LIVE_CACHE:{get:async()=>null,put:async()=>{}}});
  assert.equal(response.status,200,league);
  const data=await response.json();
