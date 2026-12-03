@@ -3,6 +3,7 @@ import {readTeamRank,monitorTeamRank,readCompetitionRanks,monitorCompetitionStre
 import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
+import {collectFeedNews} from './news-feeds.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
 import {teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
@@ -330,7 +331,17 @@ export class SyncCoordinator {
        await this.agents.storage.put('external-news-slot',{slot,state:externalState});
       }
      }
-     news={state:externalState==='failed'?'degraded':'completed',externalState,...await publishNews(env,candidates)};
+     let feedState='skipped';
+     if(env.NEWS_RSS_DISABLED!=='true'){
+      const rssSlot=Math.floor(Date.now()/600000),rssPrevious=await this.agents.storage.get('rss-news-slot');
+      feedState=rssPrevious?.state||'waiting';
+      if(rssPrevious?.slot!==rssSlot){
+       try{const result=await collectFeedNews(env);candidates.push(...result.articles);feedState=result.state;}
+       catch{feedState='failed';}
+       await this.agents.storage.put('rss-news-slot',{slot:rssSlot,state:feedState});
+      }
+     }
+     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,...await publishNews(env,candidates)};
     }
    }catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
    try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}
