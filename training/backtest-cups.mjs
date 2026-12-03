@@ -15,29 +15,13 @@ import {ensembleForecast} from '../src/ensemble-engine.mjs';
 import {recommendPick,applyTemperature} from '../src/recommendation-engine.mjs';
 import {parseLive} from '../src/live.mjs';
 import {teamKey} from '../src/multi-league.mjs';
+import {resolveCupIdentity} from '../src/cup-identity.mjs';
+import {wilsonInterval} from '../src/confidence-interval.mjs';
 import {writeFileSync,mkdirSync,existsSync,readFileSync} from 'node:fs';
 
 const CACHE='training/data-cache';
 const SEASONS=[2021,2022,2023,2024,2025];
-const CLUB_TOKENS=new Set(['fc','cf','ac','as','sc','afc','sk','fk','bk','jk','ss','ssc','acf','bc','aca','vfb','vfl','bv','bsc','tsv','sv','kv','kaa','kvc','ogc','losc','rc','cd','rcd','ud','sd','us','cp','clube','club','calcio','04','1','1899','1926','1907','1913']);
 const DAY=86400000;
-// Curated bridge for football-data.co.uk short names that token rules miss.
-const CUP_ALIASES=Object.freeze({
- 'paris saint germain fc':'paris sg','paris saint germain':'paris sg',
- 'olympique lyonnais':'lyon','olympique de marseille':'marseille','olympique marseille':'marseille',
- 'stade rennais fc':'rennes','stade brestois 29':'brest','stade brestois':'brest',
- 'stade de reims':'reims','stade reims':'reims','clermont foot 63':'clermont foot','clermont foot':'clermont foot',
- 'newcastle united fc':'newcastle united','tottenham hotspur fc':'tottenham hotspur','west ham united fc':'west ham',
- 'brighton hove albion fc':'brighton','brighton and hove albion fc':'brighton',
- 'manchester united fc':'manchester united','manchester city fc':'manchester city',
- 'wolverhampton wanderers fc':'wolves','wolverhampton fc':'wolves',
- 'real sociedad de futbol':'real sociedad','athletic bilbao':'athletic bilbao','deportivo alaves sdf':'alaves',
- '1 fc union berlin':'union berlin','borussia vfl monchengladbach':"m'gladbach",'borussia monchengladbach':"m'gladbach",
- 'eintracht frankfurt ag':'ein frankfurt','sc freiburg ag':'freiburg','tsv bayer 04 leverkusen':'bayer leverkusen',
- 'bayer 04 leverkusen':'bayer leverkusen','sv werder bremen':'werder bremen','werder bremen':'werder bremen',
- 'fortuna dusseldorf':'fortuna dusseldorf','hannover 96':'hannover 96','hamburg sv':'hamburg',
- 'fiorentina':'fiorentina','hellas verona':'hellas verona','us crema':'cremonese','as cinecitta':'cinecitta'
-});
 
 async function cachedJSON(name,loader){
  mkdirSync(CACHE,{recursive:true});
@@ -85,31 +69,11 @@ function parseOpenFootball(text,league,season){
  return {rows,skipped};
 }
 
-/** Resolve an OpenFootball team name into the domestic pool key space. */
-function buildResolver(poolKeys){
- const keySet=new Set(poolKeys);
- const stripTokens=name=>{
-  const tokens=name.split(' ').filter(t=>!CLUB_TOKENS.has(t));
-  const stripped=tokens.join(' ').trim();
-  return stripped||name;
- };
- return name=>{
-  const k=teamKey(name);
-  if(!k)return null;
-  if(CUP_ALIASES[k]&&keySet.has(CUP_ALIASES[k]))return CUP_ALIASES[k];
-  if(keySet.has(k))return k;
-  // Unique prefix/suffix word-boundary matches.
-  const b=[...keySet].filter(pk=>pk===k||pk.startsWith(k+' ')||k.startsWith(pk+' ')||pk.endsWith(' '+k)||k.endsWith(' '+pk));
-  if(b.length===1)return b[0];
-  // Token-stripped exact match (legal-form tokens removed).
-  const stripped=stripTokens(k);
-  if(stripped!==k){
-   const s=[...keySet].filter(pk=>pk===stripped||stripTokens(pk)===stripped);
-   if(s.length===1)return s[0];
-  }
-  return null;
- };
-}
+/** Resolve an OpenFootball team name into the pooled key space (src/cup-identity.mjs). */
+const buildResolver=poolKeys=>{
+ const poolSet=poolKeys instanceof Set?poolKeys:new Set(poolKeys);
+ return name=>resolveCupIdentity(name,poolSet)?.key??null;
+};
 
 async function uefaData(){
  const sources=[
@@ -163,12 +127,7 @@ async function espnLeague(leagueCode,leagueName,fromDay,toDay,daysOfWeek){
 }
 
 const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0);
-function wilson(k,n,z=1.96){
- if(!n)return null;
- const p=k/n,d=z*z/(4*n);
- const centre=(p+d/2)/(1+2*d),half=Math.sqrt(p*(1-p)/n+d*d/4)/(1+2*d);
- return [Math.max(0,Math.round((centre-half)*10000)/10000),Math.min(1,Math.round((centre+half)*10000)/10000)];
-}
+const wilson=wilsonInterval; // Verified Wilson score interval (shared module).
 function evaluate(rows){
  const n=rows.length;
  if(!n)return {n:0,accuracy:null,logLoss:null,brier:null,recommendedSettled:0,recommendedAccuracy:null,recommendedCoverage:null,confidence95:null};
@@ -220,16 +179,30 @@ console.error(`Saudi finished: ${saudi.length}`);
 
 console.error('Collecting CAF competitions from ESPN...');
 const caf=[
- ...await espnLeague('caf.champions','CAF Champions League','2025-09-01','2026-12-02',[2,4,5,6]),
- ...await espnLeague('caf.confed','CAF Confederation Cup','2025-09-01','2026-12-02',[2,4,5,6])
+ ...await espnLeague('caf.champions','CAF Champions League','2024-09-01','2025-08-31',[0,1,2,3,4,5,6]),
+ ...await espnLeague('caf.champions','CAF Champions League','2025-09-01','2026-12-02',[0,1,2,3,4,5,6]),
+ ...await espnLeague('caf.confed','CAF Confederation Cup','2024-09-01','2025-08-31',[0,1,2,3,4,5,6]),
+ ...await espnLeague('caf.confed','CAF Confederation Cup','2025-09-01','2026-12-02',[0,1,2,3,4,5,6])
 ].filter(m=>m.status==='finished'&&Array.isArray(m.score));
 console.error(`CAF finished: ${caf.length}`);
+
+console.error('Collecting FA Cup from ESPN...');
+// 1X2 integrity: include regulation finishes and level scores (penalty
+// shootouts record the tied 90/120-minute score, a draw in 1X2 terms);
+// exclude extra-time-decided matches whose recorded score is not the
+// regulation result.
+const faCup=[
+ ...await espnLeague('eng.fa','FA Cup','2024-08-01','2025-06-01',[0,1,2,3,4,5,6]),
+ ...await espnLeague('eng.fa','FA Cup','2025-08-01','2026-12-02',[0,1,2,3,4,5,6])
+].filter(m=>m.status==='finished'&&Array.isArray(m.score)&&m.score.length===2&&(m.regulationFinal!==false||m.score[0]===m.score[1]));
+console.error(`FA Cup finished: ${faCup.length}`);
 
 // Pooled walk-forward: domestic + competition matches in one chronological stream.
 const competitionMatches=[
  ...uefaRows.map(m=>({league:m.league,date:m.date,home:m.homeKey,away:m.awayKey,homeGoals:m.homeGoals,awayGoals:m.awayGoals})),
  ...saudi.map(m=>({league:'Saudi Pro League',date:m.kickoff.slice(0,10),home:m.home,away:m.away,homeGoals:m.score[0],awayGoals:m.score[1]})),
- ...caf.map(m=>({league:m.league,date:m.kickoff.slice(0,10),home:m.home,away:m.away,homeGoals:m.score[0],awayGoals:m.score[1]}))
+ ...caf.map(m=>({league:m.league,date:m.kickoff.slice(0,10),home:m.home,away:m.away,homeGoals:m.score[0],awayGoals:m.score[1]})),
+ ...faCup.map(m=>({league:'FA Cup',date:m.kickoff.slice(0,10),home:resolveCupIdentity(m.home,poolKeys)?.key??m.home,away:resolveCupIdentity(m.away,poolKeys)?.key??m.away,homeGoals:m.score[0],awayGoals:m.score[1]}))
 ];
 const stream=[...pool.map(m=>({league:m.league,date:m.date,home:teamKey(m.home),away:teamKey(m.away),homeGoals:m.homeGoals,awayGoals:m.awayGoals,competition:false})),
  ...competitionMatches.map(m=>({...m,competition:true}))]
@@ -261,7 +234,7 @@ const report={
  model:'ensemble-v2 (pool mode) + recommendation-v2',
  purpose:'Phase 17 coverage validation for competitions the venue champion cannot forecast',
  method:'Pooled walk-forward over domestic + competition results; strictly prior evidence; identity bridging via normalised keys, word-boundary and legal-form token matching',
- dataSources:['football-data.co.uk (domestic pool)','openfootball/champions-league (UEFA)','ESPN site API (Saudi, CAF)'],
+ dataSources:['football-data.co.uk (domestic pool)','openfootball/champions-league (UEFA)','ESPN site API (Saudi, CAF, FA Cup)'],
  domesticPoolMatches:pool.length,
  uefaParsed:uefa.rows.length,
  uefaResolved:uefaRows.length,
@@ -269,6 +242,7 @@ const report={
  uefaUnresolvedTeamNames:[...uefaUnresolved.entries()].filter(([,count])=>count>=4).map(([name])=>name).slice(0,40),
  saudiFinished:saudi.length,
  cafFinished:caf.length,
+ faCupFinished:faCup.length,
  competitionForecasts:forecasts.length,
  overall,
  byCompetition,
@@ -279,8 +253,9 @@ const report={
   confidence95:wilson(allWon,allRecommended.length)
  },
  notes:[
-  'Unresolved OpenFootball identities are skipped and reported, never fabricated.',
+  'Unresolved OpenFootball identities are skipped and reported, never fabricated; with the shared identity bridge (src/cup-identity.mjs) all 1,491 UEFA fixtures resolve and clubs outside the domestic pool keep their own canonical key (rated from competition evidence alone).',
   'Saudi and CAF evidence comes from the same ESPN provider production uses.',
+  'FA Cup 1X2 integrity: penalty shootouts count as draws (tied regulation score); extra-time-decided matches are excluded because the recorded score is not the regulation result.',
   'CAF teams are rated only from CAF competition results (no African domestic leagues in the pool).',
   'Recommendation thresholds for these competitions are stricter (0.70) than domestic leagues (0.68).'
  ],

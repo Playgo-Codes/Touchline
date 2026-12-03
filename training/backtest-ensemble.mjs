@@ -14,6 +14,8 @@ import {estimateGoals} from '../src/multi-league.mjs';
 import {StrengthBook,marketForecastFromGoals} from '../src/strength-engine.mjs';
 import {ensembleForecast} from '../src/ensemble-engine.mjs';
 import {recommendPick,applyTemperature,CALIBRATION} from '../src/recommendation-engine.mjs';
+import {recalibrateDraw} from '../src/ensemble-engine.mjs';
+import {wilsonInterval} from '../src/confidence-interval.mjs';
 import {writeFileSync,mkdirSync,existsSync,readFileSync} from 'node:fs';
 
 const SEASONS=[2021,2022,2023,2024,2025];
@@ -44,19 +46,15 @@ async function collect(){
 }
 
 const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0);
-function wilson(k,n,z=1.96){
- if(!n)return null;
- const p=k/n,d=z*z/(4*n);
- const centre=(p+d/2)/(1+2*d),half=Math.sqrt(p*(1-p)/n+d*d/4)/(1+2*d);
- return [Math.max(0,Math.round((centre-half)*10000)/10000),Math.min(1,Math.round((centre+half)*10000)/10000)];
-}
+const wilson=wilsonInterval; // Verified Wilson score interval (shared module).
 function metrics(rows,probsKey){
  const eligible=rows.filter(r=>Array.isArray(r[probsKey])&&r[probsKey].length===3&&Math.abs(sum(r[probsKey],x=>x)-1)<1e-6);
  const n=eligible.length;
- if(!n)return {n:0,accuracy:null,logLoss:null,brier:null,ece:null,homeAccuracy:null,drawAccuracy:null,awayAccuracy:null};
+ if(!n)return {n:0,accuracy:null,logLoss:null,brier:null,ece:null,homeAccuracy:null,drawAccuracy:null,awayAccuracy:null,drawRatePredicted:null,drawRateObserved:null,drawBrier:null,drawLogLoss:null};
  let correct=0,logLoss=0,brier=0;
  const bins=Array.from({length:10},()=>({count:0,predicted:0,observed:0}));
  const byOutcome=[0,0,0],byOutcomeCorrect=[0,0,0];
+ let drawPredicted=0,drawObserved=0,drawBrier=0,drawLogLoss=0;
  for(const r of eligible){
   const p=r[probsKey],a=r.actual;
   const top=p.indexOf(Math.max(...p));
@@ -64,6 +62,8 @@ function metrics(rows,probsKey){
   correct+=hit;logLoss-=Math.log(Math.max(1e-15,p[a]));
   brier+=sum(p,(v,i)=>(v-Number(i===a))**2);
   byOutcome[a]++;byOutcomeCorrect[a]+=hit;
+  drawPredicted+=p[1];drawObserved+=Number(a===1);
+  drawBrier+=(p[1]-Number(a===1))**2;drawLogLoss-=Math.log(Math.max(1e-15,a===1?p[1]:1-p[1]));
   const bin=Math.min(9,Math.floor(Math.max(...p)*10));
   bins[bin].count++;bins[bin].predicted+=Math.max(...p);bins[bin].observed+=hit;
  }
@@ -76,21 +76,41 @@ function metrics(rows,probsKey){
   homeAccuracy:byOutcome[0]?Math.round(byOutcomeCorrect[0]/byOutcome[0]*10000)/10000:null,
   drawAccuracy:byOutcome[1]?Math.round(byOutcomeCorrect[1]/byOutcome[1]*10000)/10000:null,
   awayAccuracy:byOutcome[2]?Math.round(byOutcomeCorrect[2]/byOutcome[2]*10000)/10000:null,
+  drawRatePredicted:Math.round(drawPredicted/n*10000)/10000,
+  drawRateObserved:Math.round(drawObserved/n*10000)/10000,
+  drawBrier:Math.round(drawBrier/n*10000)/10000,
+  drawLogLoss:Math.round(drawLogLoss/n*10000)/10000,
   reliability:bins.map((b,i)=>({lower:i/10,count:b.count,predicted:b.count?Math.round(b.predicted/b.count*10000)/10000:null,observed:b.count?Math.round(b.observed/b.count*10000)/10000:null}))};
 }
 
 /** Re-blend stored component goal rates with a weight set (cheap tuning). */
-function blend(row,weights){
+function blend(row,weights,drawInflation=1){
  if(row.strengthH==null)return null;
  const parts=[[weights.strength,[row.strengthH,row.strengthA]]];
  if(row.championH!=null&&weights.champion)parts.push([weights.champion,[row.championH,row.championA]]);
  parts.push([weights.elo,[row.eloH,row.eloA]]);
  const total=sum(parts,([w])=>w);
  if(total<=0)return null;
- return marketForecastFromGoals(
+ const forecast=marketForecastFromGoals(
   sum(parts,([w,[h]])=>w*h)/total*row.nudgeH,
   sum(parts,([w,[,a]])=>w*a)/total*row.nudgeA,
   row.rho);
+ return forecast?{...forecast,probs:recalibrateDraw(forecast.probs,drawInflation)}:null;
+}
+/** Draw-inflation grid on the tuning window (log loss, bounded factor). */
+function fitDrawInflation(rows){
+ let best=1,bestLoss=Infinity;
+ for(let f=1;f<=1.201;f+=0.01){
+  const factor=Math.round(f*100)/100;
+  let loss=0,n=0;
+  for(const r of rows){
+   const p=recalibrateDraw(r.probs,factor);
+   if(!p)continue;
+   loss-=Math.log(Math.max(1e-15,p[r.actual]));n++;
+  }
+  if(n&&loss/n<bestLoss){bestLoss=loss/n;best=factor;}
+ }
+ return {factor:best,tuningLogLoss:Math.round(bestLoss*10000)/10000};
 }
 function fitTemperature(rows,probsKey){
  let best=1,bestLoss=Infinity;
@@ -137,7 +157,7 @@ for(const m of stream){
  const book=books.get(m.league),rowsSoFar=leagueRows.get(m.league);
  const cutoff=m.date;
  const champion=estimateGoals(rowsSoFar,m.home,m.away,cutoff)||null;
- const f=ensembleForecast({home:m.home,away:m.away,cutoff,mode:'league',book,champion});
+ const f=ensembleForecast({home:m.home,away:m.away,cutoff,mode:'league',book,champion,options:{drawInflation:1}});
  if(f){
   const rates=f.componentRates;
   const componentChampion=rates.champion?marketForecastFromGoals(rates.champion[0],rates.champion[1],0):null;
@@ -171,6 +191,11 @@ for(const league of Object.keys(historicalLeagues)){
 const globalTemperature=fitTemperature(tune,'probs');
 const temperatureFor=league=>temperatures[league]??globalTemperature;
 
+// Draw-inflation factor fitted on the tuning window only (bounded grid,
+// log-loss minimisation); the test holdout never influences it.
+const drawFit=fitDrawInflation(tune);
+const drawInflation=drawFit.factor;
+
 // Weight tuning on the tuning window (small shrinkage-regularised grid).
 const weightGrid=[];
 for(const s of [0.45,0.55,0.65,0.75])for(const c of [0,0.15,0.25,0.35]){
@@ -197,7 +222,7 @@ const productionWeights={strength:0.55,champion:0.25,elo:0.20};
 // the tuning window, and per-league thresholds TUNED ON THE TUNING WINDOW ONLY
 // (the test window never influences thresholds, temperatures or weights).
 const reasonCounts={};
-const recommendFor=(r,thresholdTable)=>recommendPick({probs:blend(r,productionWeights)?.probs??r.probs,
+const recommendFor=(r,thresholdTable)=>recommendPick({probs:blend(r,productionWeights,drawInflation)?.probs??recalibrateDraw(r.probs,drawInflation),
  home:r.home,away:r.away,league:r.league,games:r.games,agreement:r.agreement,
  h2hSample:r.h2hSample,identityStatus:'resolved',historyAgeHours:2,
  calibration:{version:'fit',global:temperatureFor(r.league),competition:{[r.league]:temperatureFor(r.league)}},
@@ -224,7 +249,7 @@ const finalThresholdTable=Object.freeze({global:selectedThreshold,drawMargin:0.1
 
 for(const r of rows){
  const temperature=temperatureFor(r.league);
- const probs=blend(r,productionWeights)?.probs??r.probs;
+ const probs=blend(r,productionWeights,drawInflation)?.probs??recalibrateDraw(r.probs,drawInflation);
  const calibrated=applyTemperature(probs,temperature);
  const rec=calibrated?recommendFor(r,finalThresholdTable):null;
  r.calibratedProbs=calibrated;
@@ -232,8 +257,11 @@ for(const r of rows){
  if(rec)for(const reason of rec.eligibilityReasons||[])reasonCounts[reason.split(' ').slice(0,3).join(' ')]=(reasonCounts[reason.split(' ').slice(0,3).join(' ')]||0)+1;
 }
 
-const tunedProbsRows=test.map(r=>({actual:r.actual,key:blend(r,tunedWeights)?.probs})).filter(r=>r.key);
-const productionProbsRows=test.map(r=>({actual:r.actual,key:blend(r,productionWeights)?.probs})).filter(r=>r.key);
+const tunedProbsRows=test.map(r=>({actual:r.actual,key:blend(r,tunedWeights,drawInflation)?.probs})).filter(r=>r.key);
+const productionProbsRows=test.map(r=>({actual:r.actual,key:blend(r,productionWeights,drawInflation)?.probs})).filter(r=>r.key);
+// Ablation: the same production blend WITHOUT the draw recalibration, for
+// an honest before/after comparison on the untouched test holdout.
+const productionProbsRowsNoDraw=test.map(r=>({actual:r.actual,key:blend(r,productionWeights,1)?.probs})).filter(r=>r.key);
 // Champion recommendation under its own existing qualification rule
 // (probability >= 0.62 comparable filter, win probability above draw).
 const championRecommended=test.filter(r=>{
@@ -250,6 +278,7 @@ const evaluateModels={
  strengthComponent:metrics(test.filter(r=>r.strengthProbs),'strengthProbs'),
  ensembleDefaultWeights:metrics(test,'probs'),
  ensembleProductionWeights:metrics(productionProbsRows,'key'),
+ ensembleProductionWeightsWithoutDrawRecalibration:metrics(productionProbsRowsNoDraw,'key'),
  ensembleTunedWeights:metrics(tunedProbsRows,'key'),
  ensembleCalibrated:metrics(test.filter(r=>r.calibratedProbs).map(r=>({actual:r.actual,key:r.calibratedProbs})),'key'),
  championRecommendedEquivalent:{
@@ -292,7 +321,7 @@ const recommendedReport={
 
 const report={
  model:'ensemble-v2 + recommendation-v2',
- method:'Walk-forward chronological; strictly prior evidence only; temperature and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)',
+ method:'Walk-forward chronological; strictly prior evidence only; temperature, draw recalibration and weights fitted on tuning window (65-80%); single evaluation on untouched test holdout (80-100%)',
  dataSources:['football-data.co.uk'],
  seasons:SEASONS,
  leagues:Object.keys(historicalLeagues),
@@ -300,6 +329,13 @@ const report={
  predictions:rows.length,
  split:{tuning:{start:tuneStart,end:testStart,count:tune.length},test:{start:testStart,count:test.length}},
  globalTemperature,
+ drawRecalibration:{
+  method:'Bounded multiplicative draw-probability inflation scaled by |p(home)-p(away)| closeness; fitted on the tuning window only',
+  fittedFactor:drawInflation,
+  tuningLogLoss:drawFit.tuningLogLoss,
+  ablationOnTestHoldout:evaluateModels.ensembleProductionWeightsWithoutDrawRecalibration,
+  shipped:drawInflation!==1
+ },
  temperatures:Object.fromEntries(Object.entries(temperatures).map(([l,t])=>[l,t??globalTemperature])),
  tunedWeights:{...tunedWeights,provenance:'Grid search minimising log loss on the tuning window; shrinkage-regularised grid'},
  productionWeights:{...productionWeights,provenance:'Shipped defaults in ensemble-engine.mjs; grid-tuned weights overfit the tuning window (worse test log loss), so defaults remain authoritative'},
