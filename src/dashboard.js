@@ -241,7 +241,10 @@ function fixtureList(page){
  const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,$('#performancePeriod')?.value]);
  if(signature!==historySignature){historySignature=signature;historyPage=1;}
  const all=page==='overview'&&status==='upcoming'?(ranked.length?ranked.slice(0,15):(candidates.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000).slice(0,15))):candidates;
- const fallbackBanner=page==='overview'&&status==='upcoming'&&!ranked.length&&candidates.some(m=>m.status==='upcoming')?'<div class="info-banner">Showing upcoming fixtures without ranking — verified predictions will appear as evidence accumulates.</div>':'';
+ // Verified picks headline the board; baseline/shadow forecasts (probs + pick, not pending) count as predictions too,
+ // so the "no ranking" banner only appears when upcoming fixtures have NO usable prediction at all.
+ const hasPrediction=candidates.some(m=>m.status==='upcoming'&&!m.analysisPending&&!m.predictionReason&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.recommendation?.team);
+ const fallbackBanner=page==='overview'&&status==='upcoming'&&!ranked.length&&!hasPrediction&&candidates.some(m=>m.status==='upcoming')?'<div class="info-banner">No predictions available yet — verified forecasts will appear as evidence accumulates.</div>':'';
  const pages=Math.max(1,Math.ceil(all.length/historyPageSize));
  historyPage=Math.min(historyPage,pages);
  const offset=(historyPage-1)*historyPageSize;
