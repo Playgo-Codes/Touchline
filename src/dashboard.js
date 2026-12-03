@@ -170,7 +170,8 @@ function filterSummary(){
   else if(m.verification?.passed===true&&m.recommendation?.team)byPrediction.verified++;
   else if(m.cafShadow||m.competitionShadow||m.mode==='shadow')byPrediction.shadow++;
  }
- const chip=(cls,label,count,filterAction)=>count?'<button type="button" class="summary-chip '+cls+'" data-summary-filter="'+filterAction+'"><i></i>'+label+' <b>'+count+'</b></button>':'';
+ const isActive=(filter)=>{if(filter==='live')return status==='live';if(filter==='upcoming')return status==='upcoming';if(filter==='finished')return status==='finished';if(filter==='today')return shortcut==='today';if(filter==='tomorrow')return shortcut==='tomorrow';return false;};
+ const chip=(cls,label,count,filterAction)=>count?'<button type="button" class="summary-chip '+cls+(isActive(filterAction)?' active':'')+'" data-summary-filter="'+filterAction+'" aria-pressed="'+isActive(filterAction)+'"><i></i>'+label+' <b>'+count+'</b></button>':'';
  return (byStatus.live||byDate.today||byDate.tomorrow||byStatus.upcoming||byStatus.finished||byPrediction.verified||byPrediction.pending)?'<div class="filter-summary" role="status" aria-live="polite">'
  +chip('chip-live','Live',byStatus.live,'live')
  +chip('chip-today','Today',byDate.today,'today')
@@ -742,7 +743,7 @@ function agentDetail(i){
 }
 document.addEventListener('keydown',e=>{const card=e.target.closest('.compact-match');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();card.click();}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-team-profile],[data-league-profile]')){$('#matchDetail')?.close();return;}
- const summaryChip=e.target.closest('[data-summary-filter]');if(summaryChip){const f=summaryChip.dataset.summaryFilter;if(f==='live'||f==='upcoming'||f==='finished'){status=f;predictionFilter='all';render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='today'){shortcut='today';date='';status='all';predictionFilter='all';render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='tomorrow'){shortcut='tomorrow';date='';status='all';predictionFilter='all';render();$('#cards').scrollIntoView({block:'start'});return;}}
+ const summaryChip=e.target.closest('[data-summary-filter]');if(summaryChip){const f=summaryChip.dataset.summaryFilter;if(f==='live'||f==='upcoming'||f==='finished'){status=f;predictionFilter='all';shortcut='all';date='';if(location.hash!=='#fixtures')location.hash='fixtures';else render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='today'){shortcut='today';date='';status='all';predictionFilter='all';if(location.hash!=='#fixtures')location.hash='fixtures';else render();$('#cards').scrollIntoView({block:'start'});return;}if(f==='tomorrow'){shortcut='tomorrow';date='';status='all';predictionFilter='all';if(location.hash!=='#fixtures')location.hash='fixtures';else render();$('#cards').scrollIntoView({block:'start'});return;}}
  const pageControl=e.target.closest('[data-history-page]');if(pageControl&&!pageControl.disabled){historyPage=Math.max(1,Number(pageControl.dataset.historyPage)||1);render();document.getElementById('cards')?.scrollIntoView({block:'start'});return;}
  const metric=e.target.closest('[data-history-filter]');if(metric){team='';query='';league='';date='';shortcut='all';status='finished';predictionFilter=metric.dataset.historyFilter;$('#search').value='';render();$('#cards').scrollIntoView({block:'start'});return;}
  if(e.target.closest('.close'))return $('#matchDetail').close();
