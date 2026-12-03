@@ -375,3 +375,31 @@ img#siteHero.site-hero{width:100%!important;height:200px!important;object-fit:co
 .admin-link::before{content:"";position:absolute;inset:-7px}
 .admin-link:hover{color:var(--text);border-color:rgba(76,141,255,.5)}
 .admin-link svg{display:block}
+
+/* ===== Layout alignment: one 1280px column for header and content ===== */
+body>main{width:100%;max-width:1280px;margin-inline:auto;padding-inline:clamp(12px,3vw,28px);box-sizing:border-box}
+body>header .top{max-width:1280px;margin-inline:auto}
+.report{padding:14px 18px}
+.report b{margin-bottom:2px}
+
+/* Segmented tabs for News and Rank */
+#newsPanel>.filters,#rankPanel>.news-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:transparent;border:0;box-shadow:none;padding:0;margin:0 0 14px}
+#newsPanel>.filters a,#rankPanel>.news-actions a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);text-decoration:none;font:600 14px Arial,sans-serif;transition:background-color .15s ease-out,border-color .15s ease-out}
+#newsPanel>.filters a:hover,#rankPanel>.news-actions a:hover{border-color:rgba(76,141,255,.45)}
+#newsPanel [aria-current="page"],#rankPanel [aria-current="page"]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff;box-shadow:0 10px 22px -14px rgba(76,141,255,.9)}
+#newsPanel>.report,#rankPanel>.report{margin-top:0}
+
+/* News: article grid on wide screens, comfortable reading width per card */
+#newsFeed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px;align-items:start}
+#newsFeed .news-story{margin:0;justify-self:start;width:100%;max-width:68ch}
+
+/* Agents: the page title already says "Agent lineup"; keep the count only */
+#agentsPanel>.sectionhead>h2{display:none}
+#agentsPanel>.sectionhead{justify-content:flex-end;margin-top:12px}
+
+@media (max-width:560px){
+ #newsPanel>.filters a,#rankPanel>.news-actions a{flex:1 1 auto;justify-content:center;padding:0 12px}
+ #newsFeed{grid-template-columns:1fr}
+}
+
+#newsPanel>.report{margin-bottom:14px}
