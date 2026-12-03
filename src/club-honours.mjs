@@ -1,0 +1,8 @@
+export const uefaHonours=[["Real Madrid",15],["AC Milan",7],["Liverpool",6],["Bayern Munich",6],["Barcelona",5],["Ajax",4],["Inter Milan",3],["Manchester United",3],["Chelsea",2],["Juventus",2],["Benfica",2],["Nottingham Forest",2],["Paris Saint-Germain",2],["Porto",2],["Borussia Dortmund",1],["Celtic",1],["Hamburg",1],["Marseille",1],["Steaua București",1],["Aston Villa",1],["Red Star Belgrade",1],["Feyenoord",1],["PSV Eindhoven",1],["Manchester City",1]].map(([club,titles])=>({club,titles}));
+export const honoursSource='https://www.uefa.com/uefachampionsleague/news/0275-1541637ad1db-88aeeefefefd-1000--all-time-european-cup-honours-board/';
+export function clubHonours(name){
+ const normalize=s=>String(s||'').trim().toLowerCase();
+ const aliases={'bayern münchen':'bayern munich','internazionale':'inter milan','inter':'inter milan','psv':'psv eindhoven','fc porto':'porto','paris sg':'paris saint-germain'};
+ const n=normalize(name),row=uefaHonours.find(x=>normalize(x.club)===(aliases[n]||n));
+ return row?[{competition:'European Cup / UEFA Champions League',titles:row.titles,source:honoursSource,asOf:'2026-05-30'}]:[];
+}
