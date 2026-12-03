@@ -31,7 +31,13 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
  return next.online?{state:'completed',processedCount:next.games.length}:{state:'failed',failureReason:next.lastError};
 }
 export async function fixtureFeed(env,now=Date.now()){
- const rows=await Promise.all(feedLeagues.map(async ([league,id])=>{try{return await env.LIVE_CACHE.get(key+':'+id,'json')||{league,online:false,games:[]}}catch{return {league,online:false,games:[]}}}));
+ const rows=[];
+ for(let start=0;start<feedLeagues.length;start+=12){
+  const group=feedLeagues.slice(start,start+12);
+  const keys=group.map(([,id])=>key+':'+id);
+  const records=await env.LIVE_CACHE.get(keys,'json').catch(()=>null);
+  rows.push(...group.map(([league],i)=>records?.get(keys[i])||{league,online:false,games:[]}));
+ }
  const providers=rows.map(({games,...r})=>({...r,matchCount:games.length,online:!!r.online&&now-Date.parse(r.lastSuccess)<14400000}));
  const games=rows.flatMap((r,i)=>r.games.filter(g=>Date.parse(g.kickoff)>now).map(g=>({...g,stale:g.fixtureVerifiedAt?(!Number.isFinite(Date.parse(g.fixtureVerifiedAt))||Date.parse(g.fixtureVerifiedAt)>now||now-Date.parse(g.fixtureVerifiedAt)>=14400000):!providers[i].online})));
  return {providers,games};

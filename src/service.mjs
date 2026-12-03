@@ -4,7 +4,7 @@ import {readTeamRank,monitorTeamRank,readCompetitionRanks,monitorCompetitionStre
 import {verifyNewsUser} from './news-auth.mjs';
 import {NewsSocial} from './news-social.mjs';
 import {collectExternalNews} from './external-news.mjs';
-import {collectFeedNews} from './news-feeds.mjs';
+import {collectFeedNews,NEWS_FEEDS,BREAKING_FEEDS,RUMOR_FEEDS} from './news-feeds.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
 import {teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
@@ -65,10 +65,17 @@ function authorised(request,env){return _authAuthorised(request,env)}
 async function schedule(request,env){
  if(new URL(request.url).searchParams.get('refresh')==='1')return new Response('Forecasts refresh automatically in background',{status:409});
  const [raw,feed,fixtures]=await Promise.all([env.LIVE_CACHE.get(scheduleCacheKey,'json').catch(()=>null),liveFeed(env),fixtureFeed(env).catch(()=>({games:[]}))]);
- const snapshot=readSnapshot(raw);
+ let snapshot=readSnapshot(raw);
+ if(snapshot.state==='waiting'&&env.SYNC_COORDINATOR){
+  try{
+   const coordinator=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
+   const response=await coordinator.fetch('https://internal/published-forecast');
+   if(response.ok)snapshot=readSnapshot(await response.json());
+  }catch(error){console.warn('Published forecast unavailable',error?.message);}
+ }
  const now=Date.now();
  // Public schedule is a rolling window; the immutable ledger retains older results.
- const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false}}:m);
+ const matches=reconcileFixtures(snapshot.matches,fixtures,feed).filter(m=>{const t=Date.parse(m.kickoff);return Number.isFinite(t)&&t>=now-7*86400000&&t<=now+14*86400000}).map(m=>m.status==='upcoming'&&Date.parse(m.kickoff)<=now?{...m,status:'unknown',stale:true,analysisPending:true,verification:{passed:false},predictionReason:'Kickoff passed — awaiting final status'}:m);
  const finished=matches.filter(m=>['finished','live'].includes(m.status)&&m.providerId);
  let reviews=null;
  try{
@@ -97,13 +104,17 @@ async function schedule(request,env){
   publicMatches.push({league,providerId,home:r.home,away:r.away,kickoff:r.kickoff,status:'finished',score:r.score,analysisPending:true,verification:{passed:false},predictionReview:r.state,predictedTeam:r.team,retroactive:r.retroactive,marketResults:r.markets,ledgerHistory:true});
  }
  const {games:feedGames,...publicFeed}=feed;
- return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt||snapshotDate,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
+ return Response.json({matches:publicMatches,feed:publicFeed,forecastState:snapshot.state,analysedAt:snapshot.analysedAt,fixtureDate:snapshot.analysedAt||snapshotDate,statsDate:snapshot.analysedAt||snapshotDate,fixtureURL,statsURL,fresh:snapshot.state==='ready',evaluation:evaluation()},{headers:{'Cache-Control':'no-store'}});
 }
 // One globally named coordinator serializes cron and authenticated sync.
 export class SyncCoordinator {
  constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.newsSocial=new NewsSocial(ctx.storage.sql);this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/published-forecast'&&request.method==='GET'){
+   const snapshot=this.publishedForecast??await this.env.LIVE_CACHE.get(scheduleCacheKey,'json');
+   return Response.json(snapshot,{status:snapshot?200:503});
+  }
   if(path==='/scoreboard'&&request.method==='GET')return Response.json(await liveFeed(this.env,false,this.agents.storage));
   if(path==='/holdout'&&request.method==='GET')return Response.json(this.ledger.holdout());
   if(path==='/caf-ledger-health')return Response.json({competitions:cafLedgerHealth(this.pushSQL)});
@@ -300,7 +311,7 @@ export class SyncCoordinator {
       if(recordingDiagnostics.missing>0)throw Error('Eligible forecasts missing from ledger');
       recordCAF(this.pushSQL,forecasts);
       if(forecasts.length===0&&cachedSnapshot.matches.length>0)throw Error('Refusing to replace nonempty forecast snapshot with empty refresh');
-      await publishSnapshot(env,forecasts);
+      this.publishedForecast=await publishSnapshot(env,forecasts);
       await this.agents.storage.put('forecast-history-revision-v1',historyRevision);
       snapshotPublished=true;
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
@@ -318,7 +329,7 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
-   await this.agents.run('ranking',async()=>{
+   await this.agents.run('rank',async()=>{
     const now=Date.now(),results=[];
     for(const [name,monitor] of [['Teams',monitorTeamRank],['Players',monitorPlayerRank],['Competitions',monitorCompetitionStrength]]){
      try{results.push({name,receipt:await monitor(env,this.agents.storage,now)});}
@@ -343,17 +354,28 @@ export class SyncCoordinator {
        await this.agents.storage.put('external-news-slot',{slot,state:externalState});
       }
      }
-     let feedState='skipped';
-     if(env.NEWS_RSS_DISABLED!=='true'){
-      const rssSlot=Math.floor(Date.now()/600000),rssPrevious=await this.agents.storage.get('rss-news-slot');
-      feedState=rssPrevious?.state||'waiting';
-      if(rssPrevious?.slot!==rssSlot){
-       try{const result=await collectFeedNews(env);candidates.push(...result.articles);feedState=result.state;}
-       catch{feedState='failed';}
-       await this.agents.storage.put('rss-news-slot',{slot:rssSlot,state:feedState});
-      }
-     }
-     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,...await publishNews(env,candidates)};
+     // Three dedicated news agents collect RSS at distinct cadences and source
+     // sets so the News Room publishes frequently and stays busy. Each is a
+     // real registry agent (visible in /agent-status) with its own slot guard.
+     const feedSubset=ids=>NEWS_FEEDS.filter(f=>ids.includes(f.id));
+     const newsAgent=(id,storageKey,ms,feeds,label)=>this.agents.run(id,async()=>{
+      if(env.NEWS_RSS_DISABLED==='true')return {state:'skipped',skipReason:'RSS collection disabled'};
+      const slot=Math.floor(Date.now()/ms),prev=await this.agents.storage.get(storageKey);
+      if(prev?.slot===slot)return {state:'skipped',skipReason:'Next '+label+' sweep not due',nextScheduledAt:new Date((slot+1)*ms).toISOString()};
+      try{const result=await collectFeedNews(env,Date.now(),feeds);await this.agents.storage.put(storageKey,{slot,state:result.state});return {state:result.state==='completed'?'completed':'degraded',processedCount:result.articles.length,source:'rss',failureReason:result.state==='failed'?'One or more feeds unavailable':null,articles:result.articles,feedStatus:result.feedStatus};}
+      catch(error){return {state:'failed',failureReason:String(error?.message||error).slice(0,160),articles:[],feedStatus:{}};}
+     });
+     const [breakingRes,newsRes,rumorsRes]=env.NEWS_RSS_DISABLED==='true'?[{state:'skipped'},{state:'skipped'},{state:'skipped'}]:await Promise.all([
+      newsAgent('breaking','breaking-news-slot',120000,feedSubset(BREAKING_FEEDS),'breaking'),
+      newsAgent('news','rss-news-slot',300000,NEWS_FEEDS,'news'),
+      newsAgent('rumors','rumors-news-slot',900000,feedSubset(RUMOR_FEEDS),'rumors'),
+     ]);
+     for(const r of [breakingRes,newsRes,rumorsRes])if(Array.isArray(r?.articles))candidates.push(...r.articles);
+     const agentFailed=breakingRes?.state==='failed'||newsRes?.state==='failed'||rumorsRes?.state==='failed';
+     const agentDegraded=breakingRes?.state==='degraded'||newsRes?.state==='degraded'||rumorsRes?.state==='degraded';
+     const agentCompleted=breakingRes?.state==='completed'||newsRes?.state==='completed'||rumorsRes?.state==='completed';
+     const feedState=agentFailed?'failed':agentDegraded?'degraded':agentCompleted?'completed':'skipped';
+     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,breaking:breakingRes?.state,rumors:rumorsRes?.state,...await publishNews(env,candidates)};
     }
    }catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
    try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}

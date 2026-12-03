@@ -8,7 +8,13 @@ export const NEWS_FEEDS=[
  {id:'guardian',name:'The Guardian',url:'https://www.theguardian.com/football/rss'},
  {id:'sportsmole',name:'Sports Mole',url:'https://www.sportsmole.co.uk/football/rss.xml'},
  {id:'nyt',name:'NYT Soccer',url:'https://rss.nytimes.com/services/xml/rss/nyt/Soccer.xml'},
+ {id:'caughtoffside',name:'CaughtOffside',url:'https://www.caughtoffside.com/feed/'},
+ {id:'transfermarkt',name:'Transfermarkt',url:'https://www.transfermarkt.com/rss/news'},
 ];
+// Priority feeds polled at a faster cadence by the breaking-news agent.
+export const BREAKING_FEEDS=['bbc','sky','espn'];
+// Gossip/transfer-leaning feeds polled by the rumors agent.
+export const RUMOR_FEEDS=['caughtoffside','transfermarkt','guardian','sportsmole'];
 const MAX_BYTES=524288,MAX_AGE=259200000,PER_FEED=25;
 const LEAGUES=[['Premier League',/premier league|\bEPL\b/i],['La Liga',/la liga|laliga/i],['Serie A',/serie a\b/i],['Bundesliga',/bundesliga/i],['Ligue 1',/ligue 1/i],['Champions League',/champions league/i],['Europa League',/europa league/i],['World Cup',/world cup/i],['AFCON',/afcon|africa cup of nations/i]];
 
@@ -81,9 +87,11 @@ export function parseFeed(xml,feed,now=Date.now()){
   if(!Number.isFinite(date)||date>now+60000||now-date>MAX_AGE)continue;
   const {image,video}=extractMedia(block,url.href);
   const summaryText=stripHTML(tag(block,'description')||tag(block,'summary')||tag(block,'content')||'');
-  const summary=(summaryText&&summaryText.toLowerCase()!==title.toLowerCase()?summaryText:title).slice(0,220);
+  const summary=(summaryText&&summaryText.toLowerCase()!==title.toLowerCase()?summaryText:title).slice(0,360);
+  const author=stripHTML(tag(block,'dc:creator')||tag(block,'author')).slice(0,80);
+  const keyPoints=(()=>{const parts=summaryText.split(/(?<=[.!?])\s+/).map(p=>p.trim()).filter(p=>p.length>45&&p.length<240&&p.toLowerCase()!==title.toLowerCase());return [...new Set(parts)].slice(0,3);})();
   const {rumor,tag:kind}=classify(title,{video,link:url.href});
-  out.push({url:url.href,title,summary,publishedAt:new Date(Math.min(date,now)).toISOString(),image,video,tag:kind,league:leagueOf(title+' '+summaryText),category:rumor?'rumor':'news',sourceName:feed.name});
+  out.push({url:url.href,title,summary,publishedAt:new Date(Math.min(date,now)).toISOString(),image,video,tag:kind,league:leagueOf(title+' '+summaryText),category:rumor?'rumor':'news',sourceName:feed.name,...(author?{author}:{}),...(keyPoints.length?{keyPoints}:{})});
  }
  return out;
 }
