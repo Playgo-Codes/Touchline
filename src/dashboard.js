@@ -87,6 +87,31 @@ function predictionSummary(list){
  const won=finished.filter(m=>predictionVerdict(m)==='won').length,lost=finished.filter(m=>predictionVerdict(m)==='lost').length,pending=finished.filter(m=>predictionVerdict(m)==='pending').length;
  return '<p class="match-note"><strong class="summary-won">Won '+won+'</strong> · <strong class="summary-lost">Lost '+lost+'</strong> · Pending '+pending+' · Other '+(finished.length-won-lost-pending)+' · Accuracy '+(won+lost?(100*won/(won+lost)).toFixed(1)+'%':'—')+'</p>';
 }
+function filterSummary(){
+ // Count ALL matches in data (not just filtered) by status and date for a global overview.
+ const all=data.matches||[];
+ const todayKey=dateKey(Date.now()),tomorrowKey=dateKey(Date.now()+86400000);
+ const byStatus={live:0,upcoming:0,finished:0,postponed:0,cancelled:0,suspended:0,unknown:0};
+ const byDate={today:0,tomorrow:0,other:0};
+ const byPrediction={verified:0,shadow:0,pending:0};
+ for(const m of all){
+  const s=matchStatus(m);if(byStatus[s]!==undefined)byStatus[s]++;
+  const dk=dateKey(m.kickoff);
+  if(dk===todayKey)byDate.today++;else if(dk===tomorrowKey)byDate.tomorrow++;else byDate.other++;
+  if(s==='upcoming'&&(m.analysisPending||m.predictionReason))byPrediction.pending++;
+  else if(m.verification?.passed===true&&m.recommendation?.team)byPrediction.verified++;
+  else if(m.cafShadow||m.competitionShadow||m.mode==='shadow')byPrediction.shadow++;
+ }
+ const chips=[];
+ if(byStatus.live)chips.push('<span class="summary-chip chip-live"><i></i>Live '+byStatus.live+'</span>');
+ if(byDate.today)chips.push('<span class="summary-chip chip-today">Today '+byDate.today+'</span>');
+ if(byDate.tomorrow)chips.push('<span class="summary-chip chip-tomorrow">Tomorrow '+byDate.tomorrow+'</span>');
+ if(byStatus.upcoming)chips.push('<span class="summary-chip chip-upcoming">Upcoming '+byStatus.upcoming+'</span>');
+ if(byStatus.finished)chips.push('<span class="summary-chip chip-finished">Finished '+byStatus.finished+'</span>');
+ if(byPrediction.verified)chips.push('<span class="summary-chip chip-verified">Verified predictions '+byPrediction.verified+'</span>');
+ if(byPrediction.pending)chips.push('<span class="summary-chip chip-pending">Awaiting analysis '+byPrediction.pending+'</span>');
+ return chips.length?'<div class="filter-summary" role="status" aria-live="polite">'+chips.join('')+'</div>':'';
+}
 function cardClasses(m){const k=matchStatus(m),cls=['card'];if(scoreChanges.has(keyOf(m)))cls.push('score-changed');if(k==='live')cls.push('is-live');if(k==='finished'&&predictionVerdict(m)==='won')cls.push('won');if(k==='finished'&&predictionVerdict(m)==='lost')cls.push('lost');if(k==='upcoming'&&(m.analysisPending||m.predictionReason))cls.push('is-pending');return cls.join(' ')}
 function evidenceGrade(m){const g=m.confidenceGrade?.grade;return g==='stronger-evidence'?'<span class="evidence-grade grade-strong">stronger evidence</span>':g==='moderate-evidence'?'<span class="evidence-grade grade-moderate">moderate evidence</span>':g==='limited-evidence'?'<span class="evidence-grade grade-limited">limited evidence</span>':''}
 function card(m,_i){
@@ -131,11 +156,11 @@ function fixtureList(page){
  const more=status==='finished'?'<div class="match-note" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span>Showing '+(all.length?offset+1:0)+'–'+(offset+list.length)+' of '+all.length+' finished matches · Page '+historyPage+' of '+pages+'</span><div role="navigation" aria-label="Finished match pages" style="display:flex;flex-wrap:wrap;gap:6px">'+pageButton(1,'First',historyPage===1)+pageButton(historyPage-1,'Previous',historyPage===1)+numbers+pageButton(historyPage+1,'Next',historyPage===pages)+pageButton(pages,'Last',historyPage===pages)+'</div></div>':'';
 
 
- if(!list.length){const next=nextMatchdayKey();const msg=page==='overview'&&status==='upcoming'?'No evidence-backed predictions for these filters. Open Fixtures for every match.':'No matches for this status, date, league or team.';return '<div class="empty-state"><p>'+msg+'</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
- if(page==='overview')return predictionSummary(all)+list.map(card).join('')+more;
+ if(!list.length){const next=nextMatchdayKey();const msg=page==='overview'&&status==='upcoming'?'No evidence-backed predictions for these filters. Open Fixtures for every match.':'No matches for this status, date, league or team.';return filterSummary()+'<div class="empty-state"><p>'+msg+'</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
+ if(page==='overview')return filterSummary()+predictionSummary(all)+list.map(card).join('')+more;
  const groups=[];
  for(const m of list){const label=dayLong(m.kickoff),last=groups.at(-1);if(last&&last.label===label)last.items.push(m);else groups.push({label,items:[m]})}
- return predictionSummary(all)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('')+more;
+ return filterSummary()+predictionSummary(all)+groups.map(g=>'<div class="daygroup"><h3>'+g.label+'</h3>'+g.items.map(card).join('')+'</div>').join('')+more;
 }
 const teamProfileCache=new Map(),teamProfilePending=new Set();
 function honoursHTML(records){

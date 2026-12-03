@@ -444,3 +444,17 @@ body>header .top{max-width:1280px;margin-inline:auto}
 
 .agent-event{border-bottom-color:var(--line);color:var(--text)}
 .agent-event strong{color:#f4f7fa}
+
+/* Filter summary chips — match counts by status and date */
+.filter-summary{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:12px 14px;background:#fff;border:1px solid #dce1e5;border-radius:10px}
+.summary-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;font-size:13px;font-weight:600;color:#17212b;background:#f1f5f3;border:1px solid #e1e8e3;white-space:nowrap}
+.summary-chip i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.chip-live{background:#e0f5e8;border-color:#9bd9b0;color:#0f5132}.chip-live i{background:#18834e;animation:feedPulse 1.8s infinite}
+.chip-today{background:#eef5df;border-color:#c6d6ad;color:#3c5c20}
+.chip-tomorrow{background:#e9f0ff;border-color:#b8c9e8;color:#2456aa}
+.chip-upcoming{background:#e9f0ff;border-color:#b8c9e8;color:#2456aa}
+.chip-finished{background:#edf0f4;border-color:#c6ccd4;color:#526174}
+.chip-verified{background:#e0f5e8;border-color:#9bd9b0;color:#0f5132}.chip-verified i{background:#16834a}
+.chip-pending{background:#fff4d9;border-color:#e8d49a;color:#875d12}.chip-pending i{background:#d4a017}
+@media(max-width:560px){.filter-summary{gap:6px;padding:10px}.summary-chip{font-size:12px;padding:5px 10px}}
+@media(prefers-reduced-motion:reduce){.chip-live i{animation:none}}
