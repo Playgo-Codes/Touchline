@@ -1,4 +1,4 @@
-import {uefaHonours,clubHonours} from './club-honours.mjs';
+import {uefaHonours,clubHonours,uefaSeasonChampions} from './club-honours.mjs';
 import {feedLeagues} from './live.mjs';
 export async function teamProfile(request,env){
  const q=new URL(request.url).searchParams,id=q.get('id'),league=q.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
@@ -21,7 +21,7 @@ export async function teamProfile(request,env){
 export async function leagueProfile(request,env){
  const league=new URL(request.url).searchParams.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
  if(!code)return Response.json({error:'Invalid competition'},{status:400});
- const key='league-profile:v2:'+code;
+ const key='league-profile:v3:'+code;
  const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);if(cached)return Response.json(cached);
  try{
  const response=await fetch('https://site.api.espn.com/apis/v2/sports/soccer/'+code+'/standings',{signal:AbortSignal.timeout(6500)});
@@ -29,9 +29,9 @@ export async function leagueProfile(request,env){
  const payload=await response.json();
  const groups=(Array.isArray(payload.children)?payload.children:[payload]).map(g=>({name:g.name||league,teams:(g.standings?.entries||[]).filter(e=>e.team?.id).map(e=>({id:String(e.team.id),name:e.team.displayName||e.team.name,stats:Object.fromEntries((e.stats||[]).filter(s=>typeof s.name==='string'&&Number.isFinite(s.value)).map(s=>[s.name,s.value]))}))})).filter(g=>g.teams.length);
  if(!groups.length)throw Error('No standings returned');
- const result={league,groups,historicalHonours:code==='uefa.champions'?uefaHonours:[],honoursScope:code==='uefa.champions'?'All-time title counts; not season-by-season champions':'Unavailable',source:'ESPN',retrievedAt:new Date().toISOString()};
+ const result={league,groups,champions:code==='uefa.champions'?uefaSeasonChampions:[],historicalHonours:code==='uefa.champions'?uefaHonours:[],honoursScope:code==='uefa.champions'?'All-time title counts; not season-by-season champions':'Unavailable',source:'ESPN',retrievedAt:new Date().toISOString()};
  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:900}).catch(()=>{});return Response.json(result);
- }catch{if(code==='uefa.champions')return Response.json({league,groups:[],standingsUnavailable:true,historicalHonours:uefaHonours,honoursScope:'All-time title counts; not season-by-season champions',source:'UEFA',retrievedAt:new Date().toISOString()});return Response.json({error:'Provider standings unavailable'},{status:503});}
+ }catch{if(code==='uefa.champions')return Response.json({league,groups:[],standingsUnavailable:true,champions:uefaSeasonChampions,historicalHonours:uefaHonours,honoursScope:'All-time title counts; not season-by-season champions',source:'UEFA',retrievedAt:new Date().toISOString()});return Response.json({error:'Provider standings unavailable'},{status:503});}
 }
 
 export async function profileHistory(request,env){
