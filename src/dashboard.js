@@ -1001,7 +1001,7 @@ toppicksPanel.setAttribute('aria-live','polite');
 toppicksPanel.hidden=true;
 $('#feature').after(toppicksPanel);
 toppicksPanel.after(performancePanel);
-let performanceData=null,performanceBusy=false;
+let performanceData=null,performanceBusy=false,performanceUpdatedAt=null,performanceFailed=false;
 function renderPerformance(){
  const period=$('#performancePeriod').value;
  const original=performanceData?.[period];
@@ -1016,18 +1016,24 @@ function renderPerformance(){
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>{const filter=({'Settled predictions':'settled','Won predictions':'won','Lost predictions':'lost'})[label];return filter?'<button type="button" class="performance-metric '+kind+'" data-history-filter="'+filter+'"><small>'+label+'</small><strong>'+value+'</strong></button>':'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>';}).join('');
 
 }
+function updatePerformanceStatus(){
+ let up=document.getElementById('performanceUpdated');
+ if(!up){up=document.createElement('p');up.id='performanceUpdated';up.className='perf-updated';up.setAttribute('aria-live','polite');$('#performanceMetrics').after(up);}
+ const at=performanceUpdatedAt?time(new Date(performanceUpdatedAt).toISOString()):null;
+ up.textContent=performanceBusy?'Refreshing…':performanceFailed?(at?'Last updated '+at+' · refresh failed, retrying':'Refresh failed, retrying'):(at?'Updated '+at+' · refreshes every 30 seconds':'Loading…');
+}
 async function refreshPerformance(){
  if(performanceBusy||performancePanel.hidden||document.hidden)return;
- performanceBusy=true;
- try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','yesterday','currentWeek','monthly','allTime'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;renderPerformance();}
- catch(error){console.error('Touchline performance refresh failed',error);}
- finally{performanceBusy=false;}
+ performanceBusy=true;updatePerformanceStatus();
+ try{const r=await fetch('/performance-summary',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Unavailable');const d=await r.json();if(!['today','yesterday','currentWeek','monthly','allTime'].every(p=>['won','lost','pending','excluded'].every(k=>Number.isSafeInteger(d?.[p]?.[k])&&d[p][k]>=0)))throw Error('Invalid summary');performanceData=d;performanceUpdatedAt=Date.now();performanceFailed=false;renderPerformance();}
+ catch(error){performanceFailed=true;console.error('Touchline performance refresh failed',error);}
+ finally{performanceBusy=false;updatePerformanceStatus();}
 }
 $('#performancePeriod').onchange=()=>{renderPerformance();render();};
 function showPerformance(){performancePanel.hidden=!['','#overview'].includes(location.hash);if(!performancePanel.hidden)refreshPerformance();}
 window.addEventListener('hashchange',showPerformance);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPerformance()});
-renderPerformance();showPerformance();setInterval(refreshPerformance,60000);
+renderPerformance();showPerformance();setInterval(refreshPerformance,30000);
 remember();render();refresh();
 setInterval(()=>{if(!document.hidden&&(!$('#matchDetail').open||activeMatchKey)&&Date.now()>=nextRefresh&&!syncing)refresh();const note=$('#feed-note');if(note)note.textContent='Football fixtures · '+feedText()+' · '+(syncing?'Checking dashboard':'Next dashboard check '+Math.max(0,Math.ceil((nextRefresh-Date.now())/1000))+'s');document.querySelectorAll('[data-kickoff]').forEach(el=>{const ko=el.dataset.kickoff;if(!ko)return;const pill=el.querySelector('.countdown-pill');if(!pill)return;const cd=countdown(ko);if(cd){pill.textContent=cd;pill.classList.toggle('urgent',Date.parse(ko)-Date.now()<3600000);}else{pill.remove();}});updateHeroCountdown();},1000);
 

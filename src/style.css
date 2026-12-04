@@ -867,3 +867,10 @@ table.rank-table tr.is-unavailable td .name-cell a{color:var(--muted)}
 .agent-state.state-degraded,.agent-state.state-stale{background:rgba(233,185,73,.14);color:#f1d48a}
 .agent-state.state-failed{background:rgba(255,93,93,.14);color:#ff9b9b}
 @media (max-width:560px){.attention-item{flex-direction:column}.activity-row{grid-template-columns:1fr auto}.activity-time{grid-column:1/-1}}
+
+/* ===== Prediction performance: smaller cards, live update line ===== */
+.perf-updated{margin:6px 0 0;font:600 11px/1.4 Arial,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+#performanceMetrics{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+#performanceMetrics .performance-metric{padding:8px 10px;border-radius:12px;min-height:0}
+#performanceMetrics .performance-metric small{font:600 11px/1.3 Arial,sans-serif;min-height:0;letter-spacing:0}
+#performanceMetrics .performance-metric strong{font-size:17px;line-height:1.15;margin-top:4px}
