@@ -400,7 +400,7 @@ function playerLogHTML(league,id){
   return skeleton(3);
  }
  if(entry.loading)return skeleton(3);
- return entry.rows?.length?profileTable(['Date','Opponent','Result','Score','Goals','Assists'],entry.rows.map(r=>[dayLong(r.date),r.opponent,r.result,r.score,r.goals,r.assists])):'<p>'+ (entry.error?'Match log temporarily unavailable.':'No recorded player appearances available.')+'</p>';
+ return entry.rows?.length?profileTable(['Date','Opponent','Result','Score','Goals','Assists'],entry.rows.map(r=>[dayLong(r.date),r.opponent,r.result,r.score,r.goals,r.assists])) :'<p>'+ (entry.error?'Match log temporarily unavailable.':'No recorded player appearances available.')+'</p><a href="https://www.espn.com/soccer/player/matches/_/id/'+encodeURIComponent(id)+'" target="_blank" rel="noopener noreferrer">View match log on ESPN</a>';
 }
 function renderPlayerProfile(league,id,playerId){
  $('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;
