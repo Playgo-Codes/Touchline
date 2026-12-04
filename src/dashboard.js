@@ -498,18 +498,33 @@ function renderRank(){
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#rank'));
  let panel=$('#rankPanel');if(!panel){panel=document.createElement('section');panel.id='rankPanel';$('main').append(panel);}
  panel.hidden=false;
- const tab=location.hash.split('/')[1]||'teams';
- panel.innerHTML='<div class="news-actions"><a href="#rank"'+(tab==='teams'?' aria-current="page"':'')+'>Teams</a><a href="#rank/players"'+(tab==='players'?' aria-current="page"':'')+'>Players</a><a href="#rank/competitions"'+(tab==='competitions'?' aria-current="page"':'')+'>Competitions</a></div><div id="rankContent" class="report"></div>';
+ const global=location.hash.split('/')[1]==='global';
+ const tab=global?(location.hash.split('/')[2]||'teams'):(location.hash.split('/')[1]||'teams');
+ const playerScope=global?'All competitions':playerRankLeague;
+ panel.innerHTML='<div class="news-actions"><a href="#rank"'+(!global&&tab==='teams'?' aria-current="page"':'')+'>Teams</a><a href="#rank/players"'+(!global&&tab==='players'?' aria-current="page"':'')+'>Players</a><a href="#rank/competitions"'+(tab==='competitions'?' aria-current="page"':'')+'>Competitions</a><a href="#rank/global"'+(global?' aria-current="page"':'')+'>Global</a></div><div id="rankContent" class="report"></div>';
  const host=$('#rankContent');
+ if(global){
+  host.insertAdjacentHTML('beforebegin','<div class="news-actions"><a href="#rank/global"'+(tab==='teams'?' aria-current="page"':'')+'>Global teams</a><a href="#rank/global/players"'+(tab==='players'?' aria-current="page"':'')+'>Global players</a></div>');
+  if(tab==='teams'){
+   host.innerHTML=skeleton(4);
+   fetch('/global-team-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{
+    if(token!==rankRequest)return;
+    const headers=['Global rank','Team','Competitions','MP','W','D','L','Points per game'];
+    const rows=p.teams.map(t=>'<tr><td>'+escapeHTML(String(t.rank??'Not ranked'))+'</td><td>'+rankTeamLink(t)+'</td><td>'+escapeHTML(t.competitions.join(', '))+'</td>'+[t.played,t.wins,t.draws,t.losses,t.pointsPerGame.toFixed(2)].map(v=>'<td>'+escapeHTML(String(v))+'</td>').join('')+'</tr>').join('');
+    host.innerHTML='<h2>Global team standings</h2><p class="meta">'+escapeHTML(p.season)+' · Results from '+p.covered+' of '+p.tracked+' tracked competitions. Ranked by points per game across available matches, with a '+p.minMatches+'-match minimum. Competition strength is unadjusted.</p>'+(rows?'<div class="table-wrap"><table class="standings"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>No team results available for this season.</p>');
+   }).catch(()=>{if(token===rankRequest)host.textContent='Global team rankings temporarily unavailable.';});return;
+  }
+  host.innerHTML='<h2>Global player rankings</h2>';
+ }
  if(tab==='competitions'){host.innerHTML=skeleton(3);fetch('/competition-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{if(token!==rankRequest)return;host.innerHTML='<p class="meta">Domestic performance variation (not global strength).</p><div style="overflow-x:auto"><table><thead><tr><th>Competition</th><th>Eligible teams</th><th>Observed teams</th><th>Points efficiency spread</th></tr></thead><tbody>'+p.competitions.map(c=>'<tr><td>'+escapeHTML(c.league)+'</td><td>'+escapeHTML(String(c.eligibleTeams??'—'))+'</td><td>'+escapeHTML(String(c.observedTeams??'—'))+'</td><td>'+(Number.isFinite(c.pointsEfficiencySpread)?(100*c.pointsEfficiencySpread).toFixed(1)+' pp':'Unavailable')+'</td></tr>').join('')+'</tbody></table></div>';const strength=p.strength;const section=document.createElement('section');section.innerHTML='<h3>Cross-league strength · Experimental</h3><p class="meta">Results-based score; opponent mix and venue not adjusted.</p>'+((strength?.groups||[]).map(g=>'<h4>'+escapeHTML(String(g.season))+'</h4><div style="overflow-x:auto"><table><thead><tr><th>Rank</th><th>League</th><th>Matches</th><th>Opposing leagues</th><th>Score</th></tr></thead><tbody>'+g.rows.map(t=>'<tr><td>'+escapeHTML(String(t.strengthRank??'Not ranked'))+'</td><td>'+escapeHTML(t.league)+'</td><td>'+Number(t.played)+'</td><td>'+Number(t.opponents)+'</td><td>'+(100*t.score).toFixed(1)+'%</td></tr>').join('')+'</tbody></table></div>').join('')||'<p>Insufficient cross-league evidence.</p>');host.append(section);}).catch(()=>{host.textContent='Competition evidence unavailable.';});return;}
  const select=document.createElement('select');select.setAttribute('aria-label','Competition');
  const leagues=[...rankingLeagues].sort();if(tab==='players')leagues.unshift('All competitions');
  for(const league of leagues){const option=document.createElement('option');option.value=league;option.textContent=league;select.append(option);}
  select.value=tab==='players'?playerRankLeague:rankLeague;select.onchange=()=>{if(tab==='players')playerRankLeague=select.value;else rankLeague=select.value;renderRank();};
  const note=document.createElement('p');note.className='meta';
- const table=document.createElement('div');table.style.overflowX='auto';host.append(select,note,table);
+ const table=document.createElement('div');table.style.overflowX='auto';if(!global)host.append(select);host.append(note,table);
  table.innerHTML=skeleton(4);
- Promise.all([fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(tab==='players'?playerRankLeague:rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}),fetchRankHealth()]).then(([p,health])=>{
+ Promise.all([fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(tab==='players'?playerScope:rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}),fetchRankHealth()]).then(([p,health])=>{
  if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
  if(tab==='players'){
  const modes=document.createElement('select');modes.setAttribute('aria-label','Ranking method');for(const [value,label] of [['appearance','Per appearance (experimental)'],['minutes','Per 90 (experimental)']]){const o=document.createElement('option');o.value=value;o.textContent=label;modes.append(o);}host.insertBefore(modes,note);
@@ -519,7 +534,7 @@ function renderRank(){
  note.textContent=appearance?'Experimental per appearance · Limited positional contribution (DF/MF defensive metrics unavailable) · Coverage '+(model?.coveredCompetitions||0)+'/'+p.requestedCompetitions+' competitions.':'Experimental per 90 · Minimum '+p.minMinutes+' minutes · Coverage '+p.coveredCompetitions+'/'+p.requestedCompetitions+' competitions.';
  table.innerHTML=groups.filter(g=>position.value==='All'||g[0]?.position===position.value).map(g=>'<h3>'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3><table><thead><tr><th>Rank</th><th>Movement</th><th>Player</th><th>'+(appearance?'Apps':'Minutes')+'</th><th>Score</th><th>Competitions</th></tr></thead><tbody>'+g.map(t=>'<tr><td>#'+Number(t.rank)+'</td><td data-movement="'+escapeHTML(String(t.id))+'" data-season="'+escapeHTML(String(t.season))+'" data-position="'+escapeHTML(t.position)+'">—</td><td>'+escapeHTML(t.name)+'</td><td>'+Number(appearance?t.appearances:t.minutes)+'</td><td>'+Number(t.score).toFixed(2)+'</td><td>'+escapeHTML((t.competitions||[]).join(', '))+'</td></tr>').join('')+'</tbody></table>').join('')||'No eligible player evidence available.';const selectedMode=modes.value;
  for(const group of groups.filter(g=>g.length&&(position.value==='All'||g[0].position===position.value))){
- const q=new URLSearchParams({type:appearance?'appearance':'player',league:playerRankLeague,season:String(group[0].season),position:group[0].position});
+ const q=new URLSearchParams({type:appearance?'appearance':'player',league:playerScope,season:String(group[0].season),position:group[0].position});
  fetch('/rank-movement?'+q,{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{
  if(token!==rankRequest||modes.value!==selectedMode||!m.previousDay)return;
  const byId=new Map((m.movement||[]).map(x=>[String(x.id),x]));
@@ -542,7 +557,7 @@ function renderRank(){
 }
 function render(){
  const rank=$('#rankPanel');if(rank)rank.hidden=true;
- if(['#rank','#rank/teams','#rank/players','#rank/competitions'].includes(location.hash)){renderRank();return;}
+ if(['#rank','#rank/teams','#rank/players','#rank/competitions','#rank/global','#rank/global/players'].includes(location.hash)){renderRank();return;}
  const news=$('#newsPanel');if(news)news.hidden=true;
  if(/^#news(?:\/(?:rumors(?:\/[a-zA-Z0-9_-]+)?|[a-zA-Z0-9_-]+))?$/.test(location.hash)){renderNews(location.hash.slice(1));return;}
 

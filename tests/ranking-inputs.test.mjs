@@ -15,3 +15,10 @@ test('all-competition player rankings use bulk reads and retain the configured c
  const response=await readPlayerRank(new Request('https://test/player-rank'),{LIVE_CACHE:cache});
  assert.equal(response.status,200);assert.equal((await response.json()).requestedCompetitions,feedLeagues.length);assert.equal(calls.length,2);
 });
+test('global team ranks combine competition samples before applying eligibility and isolate seasons',async()=>{
+ const {globalTeamStandings}=await import('../src/global-team-rank.mjs');
+ const team={id:'123',name:'Club',played:6,wins:4,draws:1,losses:1,gf:10,ga:4};
+ const snapshot={from:'2026-07-01T00:00:00Z',league:'Premier League',teams:[team]};
+ const result=globalTeamStandings([snapshot,{...snapshot,league:'FA Cup'},snapshot,{...snapshot,league:'Old',from:'2025-07-01'}],[],Date.UTC(2026,11,4));
+ assert.equal(result.covered,2);assert.equal(result.teams.length,1);assert.equal(result.teams[0].played,12);assert.equal(result.teams[0].rank,1);
+});
