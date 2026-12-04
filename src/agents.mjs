@@ -26,6 +26,7 @@ export class AgentRegistry {
    if(typeof result?.eventId==='string')entry.activity.eventId=result.eventId;
    if(result?.snapshotPublished===true)entry.activity.snapshotPublished=true;
    entry.processedRecords=Number.isSafeInteger(result?.processedCount)?result.processedCount:null;
+   entry.nextScheduledAt=typeof result?.nextScheduledAt==='string'?result.nextScheduledAt:null;
    entry.skipReason=entry.state==='skipped'?String(result?.skipReason||result?.reason||resultState||'Not due').slice(0,160):null;
    return result;
   }catch(error){

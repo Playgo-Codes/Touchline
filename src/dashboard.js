@@ -730,11 +730,17 @@ const extraAgents=[['team','Team Monitoring Agent','⌕'],['player','Player Moni
 let openAgent=null;
 function agentState(i){const key=roles[i][3];return key?(telemetry?.[key]?.state||'waiting'):(onDemandRoles.includes(i)?'on-demand analysis':'not configured')}
 function extraRecord(k){return k==='news'?newsHealth:rankHealth?.[k]}
-function statePill(state){return '<span class="agent-state state-'+String(state).replace(/[^a-z-]/g,'-')+'">'+escapeHTML(state)+'</span>'}
+function stateLabel(state,r){
+ if(state==='skipped'){const why=String(r?.skipReason||'');if(/backoff/i.test(why))return 'Retrying later';if(/fresh|cache|reserved|not due|slot|already/i.test(why))return 'Up to date';return 'Skipped';}
+ if(state==='insufficient evidence')return 'Awaiting history';
+ if(state==='on-demand analysis')return 'On-demand';
+ const text=String(state);return text.charAt(0).toUpperCase()+text.slice(1);
+}
+function statePill(state,r){return '<span class="agent-state state-'+String(state).replace(/[^a-z-]/g,'-')+'">'+escapeHTML(stateLabel(state,r))+'</span>'}
 function agentCardHTML(i){
  const [name,icon]=roles[i],key=roles[i][3],state=agentState(i),r=key?telemetry?.[key]:null;
- const hint=key?(r?.finishedAt?'Last run '+escapeHTML(time(r.finishedAt)):'No completed run'):(state==='not configured'?'Provider required':'Runs on request');
- return '<button type="button" class="agent agent-live'+(state==='running'&&agentConnection==='online'?' sync-active':'')+'" data-agent-open="'+i+'"><span class="symbol" aria-hidden="true">'+icon+'</span><span class="agent-body"><b>'+escapeHTML(name)+' Agent</b>'+statePill(state)+'<span class="agent-receipt">'+hint+'</span></span></button>';
+ const hint=state==='skipped'&&r?.nextScheduledAt?'Next '+escapeHTML(time(r.nextScheduledAt)):key?(r?.finishedAt?'Last run '+escapeHTML(time(r.finishedAt)):'No completed run'):(state==='not configured'?'Provider required':'Runs on request');
+ return '<button type="button" class="agent agent-live'+(state==='running'&&agentConnection==='online'?' sync-active':'')+'" data-agent-open="'+i+'"><span class="symbol" aria-hidden="true">'+icon+'</span><span class="agent-body"><b>'+escapeHTML(name)+' Agent</b>'+statePill(state,r)+'<span class="agent-receipt">'+hint+'</span></span></button>';
 }
 function extraCardHTML([k,name,icon]){
  const r=extraRecord(k),state=r?.state||'waiting';
@@ -756,7 +762,7 @@ function agentDetailHTML(id){
   const active=state==='running'&&agentConnection==='online',done=['checked','completed'].includes(state);
   const logs=key?(r?.logs||[]).slice(0,8):[];
   return '<div class="agent-detail-head"><span class="symbol" aria-hidden="true">'+icon+'</span><div><h2>'+escapeHTML(name)+' Agent</h2><p class="meta">'+escapeHTML(desc)+'</p></div></div>'
-   +'<div class="agent-detail-status">'+statePill(state)+'</div>'
+   +'<div class="agent-detail-status">'+statePill(state,r)+'</div>'
    +progressHTML(state,active,done)
    +factsHTML([['Last run',r?.finishedAt?dayLong(r.finishedAt)+' '+time(r.finishedAt):'No completed run'],['Duration',Number.isFinite(r?.durationMs)?r.durationMs+' ms':'—'],['Last completed work',r?.lastSuccess?dayLong(r.lastSuccess)+' '+time(r.lastSuccess):'Not recorded'],['Reason',r?.failureReason||r?.skipReason||'None']])
    +(key?'<h3>Activity</h3>'+activityHTML(r):'<p class="match-note">This agent runs on request and has no scheduled telemetry.</p>')
@@ -768,7 +774,7 @@ function agentDetailHTML(id){
   ?[['Last cycle',r?.checkedAt?dayLong(r.checkedAt)+' '+time(r.checkedAt):'Unavailable'],['Published',String(r?.published??'—')],['Retained',String(r?.retained??'—')]]
   :[['Last check',r?.checkedAt?dayLong(r.checkedAt)+' '+time(r.checkedAt):'Unavailable'],['Competition',r?.league||'No competition checked'],['Ranked',String(r?.ranked??'—')],['Cross-league matches',String(r?.matchedRecords??'—')],['Club memberships',String(r?.membershipRecords??'—')]];
  return '<div class="agent-detail-head"><span class="symbol" aria-hidden="true">'+icon+'</span><div><h2>'+escapeHTML(name)+'</h2></div></div>'
-  +'<div class="agent-detail-status">'+statePill(state)+'</div>'
+  +'<div class="agent-detail-status">'+statePill(state,r)+'</div>'
   +progressHTML(state,state==='running',['checked','completed','ok'].includes(state))
   +factsHTML(rows);
 }

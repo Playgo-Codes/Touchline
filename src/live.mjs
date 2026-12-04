@@ -1,4 +1,10 @@
 import {cleanTeamName} from './team-name.mjs';
+// Live coverage: online when most leagues respond. A few persistently offline leagues
+// should not mark the whole feed degraded; the offline leagues are listed instead.
+export function liveCoverageState(reachable,total,threshold=0.8){
+ if(!total||reachable===0)return 'offline';
+ return reachable/total>=threshold?'online':'degraded';
+}
 export const feedLeagues=[
  // --- Major European domestic leagues ---
  ['Premier League','eng.1'],['La Liga','esp.1'],['Bundesliga','ger.1'],['Serie A','ita.1'],
@@ -108,7 +114,7 @@ export async function liveFeed(env,force=false,storage=null){
   for(const g of saved?.games||[]){const id=JSON.stringify([g.league,g.providerId]);const t=Date.parse(g.kickoff);if(g.providerId&&(['postponed','cancelled','suspended'].includes(g.status)||(g.status==='finished'&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0)&&t<=Date.parse(now)))&&t>=Date.parse(now)-7*86400000&&t<=Date.parse(now)+14*86400000&&!ids.has(id)){games.push({...g,stale:true});ids.add(id);}}
   const next={
    online:success.length>0,
-   state:success.length===results.length?'online':success.length?'degraded':'offline',
+   state:liveCoverageState(success.length,results.length),
    checkedAt:now,
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
