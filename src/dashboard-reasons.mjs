@@ -71,13 +71,27 @@ export function validWinProbabilities(probs){
  return Array.isArray(probs)&&probs.length===3&&probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&Math.abs(probs.reduce((a,b)=>a+b,0)-1)<=1e-6;
 }
 
-export function fixtureWinLabel(match){
+export function fixtureWinProbs(match){
  if(match.fixtureCorroboration?.state==='conflict')return null;
  const baseline=match.model==='baseline-prior-v1';
  const current=!match.stale&&!match.analysisPending&&!match.predictionReason&&!baseline;
  const recorded=match.recordedWinForecast?.probs;
  const probs=current&&validWinProbabilities(match.probs)?match.probs:validWinProbabilities(recorded)?recorded:baseline?match.probs:null;
- if(!validWinProbabilities(probs))return null;
+ return validWinProbabilities(probs)?probs:null;
+}
+
+export const winBands=[[0,25],[26,45],[46,60],[61,75],[76,85],[86,100]];
+export function inWinBand(probability,band){
+ if(band==='all')return true;
+ if(!Number.isFinite(probability)||probability<0||probability>1)return false;
+ const displayed=Math.round(probability*100);
+ return winBands.some(([low,high])=>String(low)===band&&displayed>=low&&displayed<=high);
+}
+
+export function fixtureWinLabel(match){
+ const probs=fixtureWinProbs(match);
+ if(!probs)return null;
+ const recorded=match.recordedWinForecast?.probs,baseline=match.model==='baseline-prior-v1';
  const [home,draw,away]=probs;
  const percent=p=>Math.round(p*100)+'%';
  const prefix=probs===recorded?'Recorded · ':baseline?'Home-advantage baseline · ':match.verification?.passed===true?'':'Estimate · ';
