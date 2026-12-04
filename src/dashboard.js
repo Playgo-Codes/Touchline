@@ -591,6 +591,7 @@ function wireRankTables(root){
   tbody.onkeydown=e=>{if(e.key!=='Enter')return;const r=e.target.closest('tr[data-href]');if(r)location.hash=r.dataset.href.slice(1)};
  });
 }
+function globalSwitch(tab){return '<div class="scope-switch" role="group" aria-label="Global view"><a href="#rank/global"'+(tab==='teams'?' aria-current="page"':'')+'>Teams</a><a href="#rank/global/players"'+(tab==='players'?' aria-current="page"':'')+'>Players</a></div>'}
 function renderRank(){
  const token=++rankRequest;
  for(const id of ['siteHero','feature','topPicks','fixturesPanel','agentsPanel','teamProfile','overviewPerformance','newsPanel']){const el=document.getElementById(id);if(el)el.hidden=true;}
@@ -603,20 +604,19 @@ function renderRank(){
  const playerScope=global?'All competitions':playerRankLeague;
  panel.innerHTML='<div class="news-actions"><a href="#rank"'+(!global&&tab==='teams'?' aria-current="page"':'')+'>Teams</a><a href="#rank/players"'+(!global&&tab==='players'?' aria-current="page"':'')+'>Players</a><a href="#rank/competitions"'+(tab==='competitions'?' aria-current="page"':'')+'>Competitions</a><a href="#rank/global"'+(global?' aria-current="page"':'')+'>Global</a></div><div id="rankContent" class="report"></div>';
  const host=$('#rankContent');
- if(global){
-  host.insertAdjacentHTML('beforebegin','<div class="news-actions"><a href="#rank/global"'+(tab==='teams'?' aria-current="page"':'')+'>Global teams</a><a href="#rank/global/players"'+(tab==='players'?' aria-current="page"':'')+'>Global players</a></div>');
-  host.insertAdjacentHTML('beforebegin','<p class="rank-scope meta">Global ranks every tracked team and player across all competitions head-to-head, using available results only.</p>');
-  if(tab==='teams'){
-   host.innerHTML=skeleton(4);
-   fetch('/global-team-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{
-    if(token!==rankRequest)return;
-    const cols=[{label:'Rank'},{label:'Team'},{label:'Competitions'},{label:'MP',num:1},{label:'W',num:1},{label:'D',num:1},{label:'L',num:1},{label:'Form'},{label:'PPG',num:1},{label:'Trend',num:1}];
-    const rows=(p.teams||[]).map(t=>({cells:['#'+escapeHTML(String(t.rank??'—')),teamCell(t),escapeHTML((t.competitions||[]).join(', ')),escapeHTML(String(t.played)),escapeHTML(String(t.wins)),escapeHTML(String(t.draws)),escapeHTML(String(t.losses)),teamFormPills(t),'<span class="ppg-badge">'+Number(t.pointsPerGame).toFixed(2)+'</span>','<span class="rank-move flat">—</span>'],href:rankTeamHref(t),search:t.name}));
-    host.innerHTML='<div class="rank-head"><p class="meta">'+escapeHTML(p.season)+' · Results from '+p.covered+' of '+p.tracked+' tracked competitions · Ranked by points per game, '+p.minMatches+'-match minimum · Competition strength unadjusted.</p>'+rankToolbar('Search teams')+'</div>'+(rows.length?rankTable(cols,rows):'<p>No team results available for this season.</p>');
-    wireRankTables(host);
-   }).catch(()=>{if(token===rankRequest)host.textContent='Global team rankings temporarily unavailable.';});
-   return;
-  }
+ if(global&&tab==='teams'){
+  host.innerHTML='<div class="rank-controls">'+globalSwitch(tab)+'</div><p class="meta"></p><div class="rank-body">'+skeleton(4)+'</div>';
+  const note=host.querySelector('p.meta'),body=host.querySelector('.rank-body');
+  fetch('/global-team-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{
+   if(token!==rankRequest)return;
+   const cols=[{label:'Rank'},{label:'Team'},{label:'Competitions'},{label:'MP',num:1},{label:'W',num:1},{label:'D',num:1},{label:'L',num:1},{label:'Form'},{label:'PPG',num:1},{label:'Trend',num:1}];
+   const rows=(p.teams||[]).map(t=>({cells:['#'+escapeHTML(String(t.rank??'—')),teamCell(t),escapeHTML((t.competitions||[]).join(', ')),escapeHTML(String(t.played)),escapeHTML(String(t.wins)),escapeHTML(String(t.draws)),escapeHTML(String(t.losses)),teamFormPills(t),'<span class="ppg-badge">'+Number(t.pointsPerGame).toFixed(2)+'</span>','<span class="rank-move flat">—</span>'],href:rankTeamHref(t),search:t.name}));
+   host.querySelector('.rank-controls').insertAdjacentHTML('beforeend',rankToolbar('Search teams'));
+   note.textContent=p.season+' · Results from '+p.covered+' of '+p.tracked+' tracked competitions · Ranked by points per game, '+p.minMatches+'-match minimum · Competition strength unadjusted.';
+   body.innerHTML=rows.length?rankTable(cols,rows):'<p>No team results available for this season.</p>';
+   wireRankTables(host);
+  }).catch(()=>{if(token===rankRequest)host.textContent='Global team rankings temporarily unavailable.';});
+  return;
  }
  if(tab==='competitions'){
   host.innerHTML=skeleton(3);
@@ -640,7 +640,7 @@ function renderRank(){
  const note=document.createElement('p');note.className='meta';
  const controls=document.createElement('div');controls.className='rank-controls';
  const table=document.createElement('div');table.className='rank-body';
- if(!global)controls.append(select);
+ if(global)controls.insertAdjacentHTML('beforeend',globalSwitch(tab));else controls.append(select);
  host.innerHTML='';host.append(controls,note,table);
  table.innerHTML=skeleton(4);
  Promise.all([fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(tab==='players'?playerScope:rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}),fetchRankHealth()]).then(([p,health])=>{

@@ -845,3 +845,8 @@ table.rank-table tr.is-unavailable td .name-cell a{color:var(--muted)}
 
 #rankContent>section{margin-top:24px}
 #rankContent>h4{margin-top:16px}
+.scope-switch{display:flex;flex-wrap:wrap;gap:6px}
+.scope-switch a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);text-decoration:none;font:700 13px Arial,sans-serif;transition:background-color .15s ease-out,border-color .15s ease-out}
+.scope-switch a:hover{border-color:rgba(76,141,255,.45)}
+.scope-switch a[aria-current="page"]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff}
+#rankContent>.rank-controls+.meta{margin:4px 0 10px}
