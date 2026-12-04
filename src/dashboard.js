@@ -563,6 +563,34 @@ function playerPortrait(player){
  const img=player?.photo?'<img src="'+escapeHTML(player.photo)+'" alt="" loading="lazy" onerror="this.remove()">':'';
  return '<span class="portrait-slot" aria-hidden="true"><span class="portrait-initials">'+escapeHTML(initials)+'</span>'+img+'</span>';
 }
+const rankCountry={'Premier League':'ENG','La Liga':'ESP','Serie A':'ITA','Bundesliga':'GER','Ligue 1':'FRA','Saudi Pro League':'KSA','A-League':'AUS','Scottish Premiership':'SCO','Eredivisie':'NED','Primeira Liga':'POR','Süper Lig':'TUR','MLS':'USA'};
+function leagueMark(name){return String(name||'?').replace(/\(.*\)/,'').split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,3).toUpperCase()||'?'}
+function leagueCell(name){return '<span class="name-cell"><span class="league-badge" aria-hidden="true">'+escapeHTML(leagueMark(name))+'</span><span><a href="#league/'+encodeURIComponent(name)+'">'+escapeHTML(name)+'</a>'+(rankCountry[name]?'<span class="sub">'+rankCountry[name]+'</span>':'')+'</span></span>'}
+function rankTeamHref(t){const id=/^\d+$/.test(String(t.id))?t.id:teamIdentity(t.name);return id?'#team/'+encodeURIComponent(id)+'/'+encodeURIComponent(t.name)+'?league='+encodeURIComponent(t.league||t.competitions?.[0]||''):null}
+function teamCell(t){const href=rankTeamHref(t),name=escapeHTML(t.name);return '<span class="name-cell">'+crest(t.name)+'<span>'+(href?'<a href="'+escapeHTML(href)+'">'+name+'</a>':name)+'</span></span>'}
+function playerCell(p){return '<span class="name-cell">'+playerPortrait(p)+'<span>'+escapeHTML(p.name)+'</span></span>'}
+function rankToolbar(placeholder,updated){return '<div class="rank-toolbar"><label class="rank-search"><span class="sr-only">'+escapeHTML(placeholder)+'</span><input type="search" placeholder="'+escapeHTML(placeholder)+'" data-rank-search></label>'+(updated?'<span class="updated-badge">Updated '+escapeHTML(updated)+'</span>':'')+'</div>'}
+function rankTable(cols,rows){
+ const head=cols.map((c,i)=>'<th scope="col" class="'+(c.num?'num':'')+'"><button type="button" class="sort-btn" data-sort-col="'+i+'" data-sort-type="'+(c.num?'num':'text')+'">'+escapeHTML(c.label)+'<span class="sort-ind" aria-hidden="true"></span></button></th>').join('');
+ const body=rows.map(r=>'<tr'+(r.attrs?' '+r.attrs:'')+(r.cls?' class="'+r.cls+'"':'')+(r.href?' data-href="'+escapeHTML(r.href)+'" tabindex="0"':'')+' data-search="'+escapeHTML(r.search||'')+'">'+r.cells.map((h,i)=>'<td class="'+(cols[i]?.num?'num':'')+'">'+h+'</td>').join('')+'</tr>').join('');
+ return '<div class="table-wrap rank-wrap"><table class="rank-table"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+function wireRankTables(root){
+ const search=root.querySelector('[data-rank-search]');
+ if(search)search.oninput=()=>{const q=search.value.trim().toLowerCase();root.querySelectorAll('table.rank-table tbody tr').forEach(r=>{r.hidden=!!q&&!String(r.dataset.search||'').toLowerCase().includes(q);});};
+ root.querySelectorAll('table.rank-table').forEach(table=>{
+  const tbody=table.tBodies[0];
+  table.querySelectorAll('[data-sort-col]').forEach(btn=>btn.onclick=()=>{
+   const col=Number(btn.dataset.sortCol),num=btn.dataset.sortType==='num',dir=btn.dataset.dir==='asc'?'desc':'asc';
+   table.querySelectorAll('[data-sort-col]').forEach(b=>{b.dataset.dir='';b.closest('th').removeAttribute('aria-sort');});
+   btn.dataset.dir=dir;btn.closest('th').setAttribute('aria-sort',dir==='asc'?'ascending':'descending');
+   const val=r=>{const t=r.cells[col]?.textContent.trim()||'';if(!num)return t.toLowerCase();const n=parseFloat(t.replace(/[^0-9.\-]/g,''));return Number.isFinite(n)?n:Number.NEGATIVE_INFINITY};
+   [...tbody.rows].sort((a,b)=>{const x=val(a),y=val(b);const c=typeof x==='number'?x-y:x.localeCompare(y);return dir==='asc'?c:-c}).forEach(r=>tbody.append(r));
+  });
+  tbody.onclick=e=>{if(e.target.closest('a,button'))return;const r=e.target.closest('tr[data-href]');if(r)location.hash=r.dataset.href.slice(1)};
+  tbody.onkeydown=e=>{if(e.key!=='Enter')return;const r=e.target.closest('tr[data-href]');if(r)location.hash=r.dataset.href.slice(1)};
+ });
+}
 function renderRank(){
  const token=++rankRequest;
  for(const id of ['siteHero','feature','topPicks','fixturesPanel','agentsPanel','teamProfile','overviewPerformance','newsPanel']){const el=document.getElementById(id);if(el)el.hidden=true;}
@@ -577,54 +605,89 @@ function renderRank(){
  const host=$('#rankContent');
  if(global){
   host.insertAdjacentHTML('beforebegin','<div class="news-actions"><a href="#rank/global"'+(tab==='teams'?' aria-current="page"':'')+'>Global teams</a><a href="#rank/global/players"'+(tab==='players'?' aria-current="page"':'')+'>Global players</a></div>');
+  host.insertAdjacentHTML('beforebegin','<p class="rank-scope meta">Global ranks every tracked team and player across all competitions head-to-head, using available results only.</p>');
   if(tab==='teams'){
    host.innerHTML=skeleton(4);
    fetch('/global-team-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{
     if(token!==rankRequest)return;
-    const headers=['Global rank','Team','Competitions','MP','W','D','L','Points per game'];
-    const rows=p.teams.map(t=>'<tr><td>'+escapeHTML(String(t.rank??'Not ranked'))+'</td><td>'+rankTeamLink(t)+'</td><td>'+escapeHTML(t.competitions.join(', '))+'</td>'+[t.played,t.wins,t.draws,t.losses,t.pointsPerGame.toFixed(2)].map(v=>'<td>'+escapeHTML(String(v))+'</td>').join('')+'</tr>').join('');
-    host.innerHTML='<h2>Global team standings</h2><p class="meta">'+escapeHTML(p.season)+' · Results from '+p.covered+' of '+p.tracked+' tracked competitions. Ranked by points per game across available matches, with a '+p.minMatches+'-match minimum. Competition strength is unadjusted.</p>'+(rows?'<div class="table-wrap"><table class="standings"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>No team results available for this season.</p>');
-   }).catch(()=>{if(token===rankRequest)host.textContent='Global team rankings temporarily unavailable.';});return;
+    const cols=[{label:'Rank'},{label:'Team'},{label:'Competitions'},{label:'MP',num:1},{label:'W',num:1},{label:'D',num:1},{label:'L',num:1},{label:'Form'},{label:'PPG',num:1},{label:'Trend',num:1}];
+    const rows=(p.teams||[]).map(t=>({cells:['#'+escapeHTML(String(t.rank??'—')),teamCell(t),escapeHTML((t.competitions||[]).join(', ')),escapeHTML(String(t.played)),escapeHTML(String(t.wins)),escapeHTML(String(t.draws)),escapeHTML(String(t.losses)),teamFormPills(t),'<span class="ppg-badge">'+Number(t.pointsPerGame).toFixed(2)+'</span>','<span class="rank-move flat">—</span>'],href:rankTeamHref(t),search:t.name}));
+    host.innerHTML='<div class="rank-head"><p class="meta">'+escapeHTML(p.season)+' · Results from '+p.covered+' of '+p.tracked+' tracked competitions · Ranked by points per game, '+p.minMatches+'-match minimum · Competition strength unadjusted.</p>'+rankToolbar('Search teams')+'</div>'+(rows.length?rankTable(cols,rows):'<p>No team results available for this season.</p>');
+    wireRankTables(host);
+   }).catch(()=>{if(token===rankRequest)host.textContent='Global team rankings temporarily unavailable.';});
+   return;
   }
-  host.innerHTML='<h2>Global player rankings</h2>';
  }
- if(tab==='competitions'){host.innerHTML=skeleton(3);fetch('/competition-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{if(token!==rankRequest)return;host.innerHTML='<p class="meta">Domestic performance variation (not global strength).</p><div style="overflow-x:auto"><table><thead><tr><th>Competition</th><th>Eligible teams</th><th>Observed teams</th><th>Points efficiency spread</th></tr></thead><tbody>'+p.competitions.map(c=>'<tr><td>'+escapeHTML(c.league)+'</td><td>'+escapeHTML(String(c.eligibleTeams??'—'))+'</td><td>'+escapeHTML(String(c.observedTeams??'—'))+'</td><td>'+(Number.isFinite(c.pointsEfficiencySpread)?(100*c.pointsEfficiencySpread).toFixed(1)+' pp':'Unavailable')+'</td></tr>').join('')+'</tbody></table></div>';const strength=p.strength;const section=document.createElement('section');section.innerHTML='<h3>Cross-league strength · Experimental</h3><p class="meta">Results-based score; opponent mix and venue not adjusted.</p>'+((strength?.groups||[]).map(g=>'<h4>'+escapeHTML(String(g.season))+'</h4><div style="overflow-x:auto"><table><thead><tr><th>Rank</th><th>League</th><th>Matches</th><th>Opposing leagues</th><th>Score</th></tr></thead><tbody>'+g.rows.map(t=>'<tr><td>'+escapeHTML(String(t.strengthRank??'Not ranked'))+'</td><td>'+escapeHTML(t.league)+'</td><td>'+Number(t.played)+'</td><td>'+Number(t.opponents)+'</td><td>'+(100*t.score).toFixed(1)+'%</td></tr>').join('')+'</tbody></table></div>').join('')||'<p>Insufficient cross-league evidence.</p>');host.append(section);}).catch(()=>{host.textContent='Competition evidence unavailable.';});return;}
+ if(tab==='competitions'){
+  host.innerHTML=skeleton(3);
+  fetch('/competition-rank',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(p=>{
+   if(token!==rankRequest)return;
+   const list=p.competitions||[],max=Math.max(0,...list.map(c=>Number.isFinite(c.pointsEfficiencySpread)?c.pointsEfficiencySpread:0));
+   const cols=[{label:'Competition'},{label:'Eligible teams',num:1},{label:'Observed teams',num:1},{label:'Points efficiency spread'},{label:'Status'}];
+   const rows=list.map(c=>{const unavailable=!c.eligibleTeams;const v=Number.isFinite(c.pointsEfficiencySpread)?c.pointsEfficiencySpread:null;const w=v!=null&&max>0?Math.round(100*v/max):0;
+    return {cls:unavailable?'is-unavailable':'',attrs:'',href:unavailable?null:'#league/'+encodeURIComponent(c.league),search:c.league,cells:[leagueCell(c.league),escapeHTML(String(c.eligibleTeams??'—')),escapeHTML(String(c.observedTeams??'—')),'<span class="spread-bar"><span class="spread-track"><i style="width:'+w+'%"></i></span><span class="spread-value">'+(v!=null?(100*v).toFixed(1)+' pp':'Unavailable')+'</span></span>',unavailable?'<span class="pos-pill">Unavailable</span>':'<span class="pos-pill active">Active</span>']};});
+   host.innerHTML='<div class="rank-head"><p class="meta">Domestic performance variation (not global strength).</p>'+rankToolbar('Search competitions')+'</div>'+rankTable(cols,rows);
+   const strength=p.strength;const section=document.createElement('section');
+   section.innerHTML='<h3>Cross-league strength · Experimental</h3><p class="meta">Results-based score; opponent mix and venue not adjusted.</p>'+((strength?.groups||[]).map(g=>'<h4>'+escapeHTML(String(g.season))+'</h4>'+rankTable([{label:'Rank'},{label:'League'},{label:'Matches',num:1},{label:'Opposing leagues',num:1},{label:'Score',num:1}],g.rows.map(t=>({cells:['#'+escapeHTML(String(t.strengthRank??'Not ranked')),leagueCell(t.league),escapeHTML(String(t.played)),escapeHTML(String(t.opponents??'—')),'<span class="score-badge">'+escapeHTML(String(t.score??'—'))+'</span>'],search:t.league})))).join('')||'<p>No cross-league strength evidence available.</p>');
+   host.append(section);wireRankTables(host);
+  }).catch(()=>{if(token===rankRequest)host.textContent='Competition rankings temporarily unavailable.';});
+  return;
+ }
  const select=document.createElement('select');select.setAttribute('aria-label','Competition');
  const leagues=[...rankingLeagues].sort();if(tab==='players')leagues.unshift('All competitions');
  for(const league of leagues){const option=document.createElement('option');option.value=league;option.textContent=league;select.append(option);}
  select.value=tab==='players'?playerRankLeague:rankLeague;select.onchange=()=>{if(tab==='players')playerRankLeague=select.value;else rankLeague=select.value;renderRank();};
  const note=document.createElement('p');note.className='meta';
- const table=document.createElement('div');table.style.overflowX='auto';if(!global)host.append(select);host.append(note,table);
+ const controls=document.createElement('div');controls.className='rank-controls';
+ const table=document.createElement('div');table.className='rank-body';
+ if(!global)controls.append(select);
+ host.innerHTML='';host.append(controls,note,table);
  table.innerHTML=skeleton(4);
  Promise.all([fetch((tab==='players'?'/player-rank':'/team-rank')+'?league='+encodeURIComponent(tab==='players'?playerScope:rankLeague),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json();}),fetchRankHealth()]).then(([p,health])=>{
- if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
- if(tab==='players'){
- const modes=document.createElement('select');modes.setAttribute('aria-label','Ranking method');for(const [value,label] of [['appearance','Per appearance (experimental)'],['minutes','Per 90 (experimental)']]){const o=document.createElement('option');o.value=value;o.textContent=label;modes.append(o);}host.insertBefore(modes,note);
- const position=document.createElement('select');position.setAttribute('aria-label','Player position');for(const code of ['All','GK','DF','MF','FW']){const option=document.createElement('option');option.value=code;option.textContent=code;position.append(option);}host.insertBefore(position,note);
- modes.value=playerRankMode;position.value=playerRankPosition;
- const draw=()=>{playerRankMode=modes.value;playerRankPosition=position.value;const appearance=modes.value==='appearance',model=appearance?p.appearanceRanking:p,groups=model?.groups||[];
- note.textContent=appearance?'Experimental per appearance · Limited positional contribution (DF/MF defensive metrics unavailable) · Coverage '+(model?.coveredCompetitions||0)+'/'+p.requestedCompetitions+' competitions.':'Experimental per 90 · Minimum '+p.minMinutes+' minutes · Coverage '+p.coveredCompetitions+'/'+p.requestedCompetitions+' competitions.';
- table.innerHTML=groups.filter(g=>position.value==='All'||g[0]?.position===position.value).map(g=>'<h3>'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3><table><thead><tr><th>Rank</th><th>Movement</th><th>Player</th><th>'+(appearance?'Apps':'Minutes')+'</th><th>Score</th><th>Competitions</th></tr></thead><tbody>'+g.map(t=>'<tr><td>#'+Number(t.rank)+'</td><td data-movement="'+escapeHTML(String(t.id))+'" data-season="'+escapeHTML(String(t.season))+'" data-position="'+escapeHTML(t.position)+'">—</td><td>'+escapeHTML(t.name)+'</td><td>'+Number(appearance?t.appearances:t.minutes)+'</td><td>'+Number(t.score).toFixed(2)+'</td><td>'+escapeHTML((t.competitions||[]).join(', '))+'</td></tr>').join('')+'</tbody></table>').join('')||'No eligible player evidence available.';const selectedMode=modes.value;
- for(const group of groups.filter(g=>g.length&&(position.value==='All'||g[0].position===position.value))){
- const q=new URLSearchParams({type:appearance?'appearance':'player',league:playerScope,season:String(group[0].season),position:group[0].position});
- fetch('/rank-movement?'+q,{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{
- if(token!==rankRequest||modes.value!==selectedMode||!m.previousDay)return;
- const byId=new Map((m.movement||[]).map(x=>[String(x.id),x]));
- for(const cell of table.querySelectorAll('[data-movement]')){if(cell.dataset.season!==String(group[0].season)||cell.dataset.position!==group[0].position)continue;const x=byId.get(cell.dataset.movement);const current=group.find(t=>String(t.id)===cell.dataset.movement);if(!x||x.rank!==current?.rank)continue;cell.textContent=x.isNew?'New':x.change===null?'—':x.change>0?'↑ '+x.change:x.change<0?'↓ '+Math.abs(x.change):'0';cell.title='Compared with '+m.previousDay;}
- }).catch(()=>{});
- }
- };position.onchange=draw;modes.onchange=draw;draw();return;
- }
- const monitor=health?.leagues?.[rankLeague];
- const monitorLabel=monitor?monitor.state+(monitor.checkedAt?' · '+day(monitor.checkedAt)+' '+time(monitor.checkedAt):''):'not run yet';
- const windowLabel=format(p.from,{day:'numeric',month:'short',year:'numeric'})+' – '+format(p.to,{day:'numeric',month:'short',year:'numeric'});
- const gap=rankEvidenceGap(p,{windowLabel,monitorLabel});
- const ranked=(p.teams||[]).filter(t=>t.rank!==null).length;
- const updated=p.lastCollectedAt?day(p.lastCollectedAt)+' '+time(p.lastCollectedAt):(monitor?.checkedAt?day(monitor.checkedAt)+' '+time(monitor.checkedAt):null);
- note.textContent=(p.provider||'ESPN')+' · '+windowLabel+' · Minimum '+p.minMatches+' matches · Available records only; coverage incomplete.'+(updated?' Last updated '+updated+'.':'');
- if(!p.teams?.length){table.innerHTML='<div class="empty-state"><strong>'+escapeHTML(gap.headline)+'</strong>'+gap.lines.map(line=>'<p>'+escapeHTML(line)+'</p>').join('')+'</div>';return;}
- table.innerHTML='<div class="table-wrap"><table class="standings rank-table"><thead><tr>'+['Rank','Team','MP','W','D','L','GF','GA','Win %','Pts %','Form','Change'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+p.teams.map(t=>{const zone=t.rank&&Number.isInteger(t.rank)&&t.rank>0?zoneOf(t.rank,p.teams.length):'';return '<tr data-zone="'+zone+'" data-team-id="'+escapeHTML(String(t.id))+'"><td>'+(t.rank===null?'—':'#'+Number(t.rank))+'</td><td>'+rankTeamLink(t)+'</td>'+[t.played,t.wins,t.draws,t.losses,t.gf,t.ga,(100*t.winRate).toFixed(1)+'%',(100*t.pointsEfficiency).toFixed(1)+'%'].map(x=>'<td>'+escapeHTML(String(x))+'</td>').join('')+'<td class="form-cell">'+teamFormPills(t)+'</td><td class="change-cell" data-change="'+escapeHTML(String(t.id))+'">—</td></tr>'}).join('')+'</tbody></table></div>'+(ranked?'':'<p class="match-note">'+escapeHTML(gap.headline)+'</p>');
- if(ranked){fetch('/rank-movement?'+new URLSearchParams({type:'team',league:rankLeague}),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{if(token!==rankRequest||!location.hash.startsWith('#rank'))return;const byId=new Map((m.movement||[]).map(x=>[String(x.id),x]));for(const cell of table.querySelectorAll('[data-change]')){const x=byId.get(cell.dataset.change);cell.innerHTML=!x||(!x.isNew&&(x.change===null||x.change===0))?'<span class="rank-move flat">—</span>':x.isNew?'<span class="rank-move new">New</span>':x.change>0?'<span class="rank-move up">↑ '+x.change+'</span>':'<span class="rank-move down">↓ '+Math.abs(x.change)+'</span>';}}).catch(()=>{});}
+  if(token!==rankRequest||!location.hash.startsWith('#rank'))return;
+  if(tab==='players'){
+   const modes=document.createElement('select');modes.className='mode-select';modes.setAttribute('aria-label','Ranking method');for(const [value,label] of [['appearance','Per appearance (experimental)'],['minutes','Per 90 (experimental)']]){const o=document.createElement('option');o.value=value;o.textContent=label;modes.append(o);}
+   controls.append(modes);
+   const pills=document.createElement('div');pills.className='pos-pills';pills.setAttribute('role','group');pills.setAttribute('aria-label','Position');
+   pills.innerHTML=['All','GK','DF','MF','FW'].map(c=>'<button type="button" data-pos="'+c+'" aria-pressed="'+(playerRankPosition===c)+'">'+c+'</button>').join('');
+   host.insertBefore(pills,note);
+   const updated=p.lastCollectedAt?day(p.lastCollectedAt)+' '+time(p.lastCollectedAt):null;
+   controls.insertAdjacentHTML('beforeend',rankToolbar('Search players',updated));
+   const draw=()=>{playerRankMode=modes.value;pills.querySelectorAll('[data-pos]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pos===playerRankPosition)));
+    const appearance=modes.value==='appearance',model=appearance?p.appearanceRanking:p,groups=model?.groups||[],selectedMode=modes.value;
+    note.textContent=appearance?'Experimental per appearance · Limited positional contribution (DF/MF defensive metrics unavailable) · Coverage '+(model?.coveredCompetitions||0)+'/'+p.requestedCompetitions+' competitions.':'Experimental per 90 · Minimum '+p.minMinutes+' minutes · Coverage '+p.coveredCompetitions+'/'+p.requestedCompetitions+' competitions.';
+    const shown=groups.filter(g=>g.length&&(playerRankPosition==='All'||g[0].position===playerRankPosition));
+    const cols=[{label:'Rank',num:1},{label:'Movement',num:1},{label:'Player'},{label:'Pos'},{label:appearance?'Apps':'Minutes',num:1},{label:'Score',num:1},{label:'Competitions'}];
+    table.innerHTML=(shown.length?shown.map(g=>'<h3 class="rank-group-title">'+escapeHTML(g[0].season+' · '+g[0].position)+'</h3>'+rankTable(cols,g.map(t=>({search:t.name+' '+t.position,cells:['#'+Number(t.rank),'<span class="move-cell" data-movement="'+escapeHTML(String(t.id))+'" data-season="'+escapeHTML(String(t.season))+'" data-position="'+escapeHTML(t.position)+'">—</span>',playerCell(t),'<span class="pos-pill '+escapeHTML(t.position)+'">'+escapeHTML(t.position)+'</span>',escapeHTML(String(appearance?t.appearances:t.minutes)),'<span class="score-badge">'+Number(t.score).toFixed(2)+'</span>',escapeHTML((t.competitions||[]).join(', '))]})))).join(''):'<div class="empty-state"><strong>No eligible player evidence</strong><p>No player meets the minimum for '+escapeHTML(playerRankPosition==='All'?'this competition':playerRankPosition)+'.</p></div>');
+    wireRankTables(host);
+    if(!shown.length)return;
+    for(const group of shown){
+     const q=new URLSearchParams({type:appearance?'appearance':'player',league:playerScope,season:String(group[0].season),position:group[0].position});
+     fetch('/rank-movement?'+q,{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{
+      if(token!==rankRequest||modes.value!==selectedMode||!m.previousDay)return;
+      const byId=new Map((m.movement||[]).map(x=>[String(x.id),x]));
+      for(const cell of table.querySelectorAll('[data-movement]')){if(cell.dataset.season!==String(group[0].season)||cell.dataset.position!==group[0].position)continue;const x=byId.get(cell.dataset.movement);const current=group.find(t=>String(t.id)===cell.dataset.movement);if(!x||x.rank!==current?.rank)continue;cell.innerHTML=x.isNew?'<span class="rank-move new">New</span>':x.change===null?'<span class="rank-move flat">—</span>':x.change>0?'<span class="rank-move up">↑ '+x.change+'</span>':x.change<0?'<span class="rank-move down">↓ '+Math.abs(x.change)+'</span>':'<span class="rank-move flat">0</span>';cell.title='Compared with '+m.previousDay;}
+     }).catch(()=>{});
+    }
+   };
+   pills.onclick=e=>{const b=e.target.closest('[data-pos]');if(!b)return;playerRankPosition=b.dataset.pos;draw();};
+   modes.onchange=draw;modes.value=playerRankMode;draw();
+   return;
+  }
+  const monitor=health?.leagues?.[rankLeague];
+  const monitorLabel=monitor?monitor.state+(monitor.checkedAt?' · '+day(monitor.checkedAt)+' '+time(monitor.checkedAt):''):'not run yet';
+  const windowLabel=format(p.from,{day:'numeric',month:'short',year:'numeric'})+' – '+format(p.to,{day:'numeric',month:'short',year:'numeric'});
+  const gap=rankEvidenceGap(p,{windowLabel,monitorLabel});
+  const ranked=(p.teams||[]).filter(t=>t.rank!==null).length;
+  const updated=p.lastCollectedAt?day(p.lastCollectedAt)+' '+time(p.lastCollectedAt):(monitor?.checkedAt?day(monitor.checkedAt)+' '+time(monitor.checkedAt):null);
+  note.textContent=(p.provider||'ESPN')+' · '+windowLabel+' · Minimum '+p.minMatches+' matches · Available records only; coverage incomplete.';
+  controls.insertAdjacentHTML('beforeend',rankToolbar('Search teams',updated));
+  if(!p.teams?.length){table.innerHTML='<div class="empty-state"><strong>'+escapeHTML(gap.headline)+'</strong>'+gap.lines.map(line=>'<p>'+escapeHTML(line)+'</p>').join('')+'</div>';return;}
+  const cols=[{label:'Rank',num:1},{label:'Team'},{label:'MP',num:1},{label:'W',num:1},{label:'D',num:1},{label:'L',num:1},{label:'GF',num:1},{label:'GA',num:1},{label:'Win %',num:1},{label:'Pts %',num:1},{label:'Form'},{label:'Change',num:1}];
+  const rows=p.teams.map(t=>{const zone=t.rank&&Number.isInteger(t.rank)&&t.rank>0?zoneOf(t.rank,p.teams.length):'';return {attrs:'data-zone="'+zone+'" data-team-id="'+escapeHTML(String(t.id))+'"',href:rankTeamHref(t),search:t.name,cells:[t.rank===null?'—':'#'+Number(t.rank),teamCell(t),escapeHTML(String(t.played)),escapeHTML(String(t.wins)),escapeHTML(String(t.draws)),escapeHTML(String(t.losses)),escapeHTML(String(t.gf)),escapeHTML(String(t.ga)),(100*t.winRate).toFixed(1)+'%',(100*t.pointsEfficiency).toFixed(1)+'%',teamFormPills(t),'<span class="change-cell" data-change="'+escapeHTML(String(t.id))+'"><span class="rank-move flat">—</span></span>']};});
+  table.innerHTML=(ranked?'':'<p class="match-note">'+escapeHTML(gap.headline)+'</p>')+rankTable(cols,rows);
+  wireRankTables(host);
+  if(ranked){fetch('/rank-movement?'+new URLSearchParams({type:'team',league:rankLeague}),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{if(token!==rankRequest||!location.hash.startsWith('#rank'))return;const byId=new Map((m.movement||[]).map(x=>[String(x.id),x]));for(const cell of table.querySelectorAll('[data-change]')){const x=byId.get(cell.dataset.change);cell.innerHTML=!x||(!x.isNew&&(x.change===null||x.change===0))?'<span class="rank-move flat">—</span>':x.isNew?'<span class="rank-move new">New</span>':x.change>0?'<span class="rank-move up">↑ '+x.change+'</span>':'<span class="rank-move down">↓ '+Math.abs(x.change)+'</span>';}}).catch(()=>{});}
  }).catch(()=>{if(token===rankRequest){table.innerHTML='';note.textContent='Ranking evidence temporarily unavailable.';}});
 }
 function render(){

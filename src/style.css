@@ -769,3 +769,79 @@ main:has(#teamProfile:not([hidden]) .ath-profile) > #title{position:absolute;wid
 .card.is-pending .team,.card.is-pending .team-name{color:#f4f7fa}
 .card.is-pending .comp,.card.is-pending small,.card.is-pending .match-card-footer span{color:var(--muted)}
 .card.is-pending .match-card-footer strong{color:var(--text)}
+
+/* ===== Touchline Rank: one visual standard across Teams, Players, Competitions, Global ===== */
+.rank-head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-start;justify-content:space-between;margin:0 0 12px}
+.rank-head .meta{margin:0;max-width:70ch}
+.rank-scope{margin:6px 0 10px}
+.rank-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px}
+.rank-controls select,.rank-controls .mode-select{min-height:44px;border-radius:12px;padding:0 12px}
+.rank-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin-left:auto}
+.rank-search input{min-height:44px;width:min(260px,100%);padding:0 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--text);font:inherit}
+.rank-search input::placeholder{color:var(--muted)}
+.updated-badge{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;background:rgba(76,141,255,.12);border:1px solid rgba(76,141,255,.3);color:var(--blue-soft);font:600 12px Arial,sans-serif;white-space:nowrap}
+.pos-pills{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.pos-pills button{min-height:44px;min-width:56px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:700 13px Arial,sans-serif;letter-spacing:.4px;cursor:pointer}
+.pos-pills button[aria-pressed=true]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff;box-shadow:0 10px 22px -14px rgba(76,141,255,.9)}
+.rank-group-title{font:700 13px Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:18px 0 6px}
+.rank-wrap{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.rank-table{width:100%;min-width:620px;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
+table.rank-table th{position:static;background:var(--surface-2);padding:0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table.rank-table th.num{text-align:right}
+table.rank-table .sort-btn{display:inline-flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:0 12px;background:none;border:0;color:var(--muted);font:700 11px Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+table.rank-table th.num .sort-btn{justify-content:flex-end}
+table.rank-table .sort-btn:hover{color:var(--text)}
+table.rank-table .sort-btn:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.sort-ind{width:8px;font-size:9px;color:var(--gold)}
+th[aria-sort=ascending] .sort-ind::after{content:"▲"}
+th[aria-sort=descending] .sort-ind::after{content:"▼"}
+table.rank-table td{height:56px;padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;white-space:nowrap;color:var(--text)}
+table.rank-table td.num{text-align:right}
+table.rank-table tbody tr{transition:background-color .15s ease-out}
+table.rank-table tbody tr:hover td{background:rgba(255,255,255,.035)}
+table.rank-table tbody tr[data-href]{cursor:pointer}
+table.rank-table tbody tr:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+table.rank-table tbody tr[hidden]{display:none}
+table.rank-table tbody tr:last-child td{border-bottom:0}
+table.rank-table tbody tr[data-zone=top] td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+table.rank-table tbody tr[data-zone=upper] td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+table.rank-table tbody tr[data-zone=drop] td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+table.rank-table td:first-child{font-weight:700;color:var(--muted);width:64px}
+table.rank-table td:first-child.num{text-align:right}
+.name-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.name-cell>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.name-cell a{color:var(--text);text-decoration:none;font-weight:600}
+.name-cell a:hover{color:var(--blue-soft);text-decoration:underline}
+.name-cell .sub{display:block;font-size:11px;color:var(--muted);letter-spacing:.6px}
+.name-cell .crest-slot,.name-cell .crest-slot img{width:28px;height:28px;flex:none}
+.name-cell .portrait-slot{width:28px;height:28px;flex:none}
+.league-badge{display:inline-grid;place-items:center;width:30px;height:30px;flex:none;border-radius:8px;background:linear-gradient(135deg,#0d2a4d,#06110d);border:1px solid rgba(76,141,255,.35);color:var(--gold);font:800 10px Arial,sans-serif;letter-spacing:.3px}
+.pos-pill{display:inline-grid;place-items:center;min-width:40px;height:24px;padding:0 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--text);font:700 11px Arial,sans-serif;letter-spacing:.4px}
+.pos-pill.GK{color:#f1d48a;border-color:rgba(233,185,73,.45)}
+.pos-pill.DF{color:#9cc2ff;border-color:rgba(76,141,255,.45)}
+.pos-pill.MF{color:#86f3c4;border-color:rgba(47,210,138,.45)}
+.pos-pill.FW{color:#ff9b9b;border-color:rgba(255,93,93,.45)}
+.pos-pill.active{color:#86f3c4;border-color:rgba(47,210,138,.45)}
+.score-badge{display:inline-flex;min-width:60px;justify-content:center;padding:4px 10px;border-radius:999px;background:linear-gradient(180deg,#f5d270,#d89f2a);color:#16110a;font-weight:800;font-variant-numeric:tabular-nums}
+.ppg-badge{display:inline-flex;min-width:56px;justify-content:center;padding:4px 10px;border-radius:999px;background:rgba(47,210,138,.14);color:#86f3c4;font-weight:800;font-variant-numeric:tabular-nums}
+.spread-bar{display:grid;grid-template-columns:minmax(72px,140px) auto;gap:10px;align-items:center;min-width:200px}
+.spread-track{height:8px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+.spread-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--green))}
+.spread-value{font-variant-numeric:tabular-nums;color:var(--text)}
+table.rank-table tr.is-unavailable td{color:var(--muted);opacity:.5}
+table.rank-table tr.is-unavailable td .name-cell a{color:var(--muted)}
+.move-cell{display:inline-block;min-width:44px;font-variant-numeric:tabular-nums}
+.change-cell{display:inline-block;min-width:44px}
+.rank-move{font:700 12px Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.form-pills{display:inline-flex;gap:3px}
+@media (max-width:560px){
+ .rank-toolbar{justify-content:flex-start;margin-left:0;width:100%}
+ .rank-search input{width:100%}
+ .rank-controls select{flex:1 1 150px}
+}
+.name-cell .portrait-slot{display:inline-grid;place-items:center;overflow:hidden;border-radius:50%;background:linear-gradient(135deg,#1c2a37,#0e151c);border:1px solid var(--line);position:relative}
+.name-cell .portrait-initials{font:800 10px Arial,sans-serif;color:var(--text);letter-spacing:.3px}
+.name-cell .portrait-slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+#rankContent>section{margin-top:24px}
+#rankContent>h4{margin-top:16px}
