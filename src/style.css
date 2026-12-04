@@ -730,3 +730,5 @@ body>header .top{max-width:1280px;margin-inline:auto}
 .daily-selection{border-top:1px solid var(--line);padding-top:9px}
 .daily-selection b{color:var(--text)}
 .daily-selection span{float:right;color:var(--gold)}
+#topPicks .chance-filter{display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--muted);font-size:13px}
+#pickWinBand{min-height:44px}

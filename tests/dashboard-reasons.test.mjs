@@ -115,3 +115,14 @@ test('daily qualification uses the unrounded team win probability including exac
  const games=[.5999,.60,.6001].map((p,i)=>({home:'Home '+i,away:'Away',status:'upcoming',kickoff,probs:[p,.2,.8-p],verification:{passed:true}}));
  assert.deepEqual(topWinPicks(games,now).map(p=>p.probability),[.6001,.60]);
 });
+
+test('win-chance ranges match the displayed integer across all six boundaries',async()=>{
+ const {winBands,inWinBand}=await import('../src/dashboard-reasons.mjs');
+ for(const [low,high] of winBands){
+  for(let p=0;p<=100;p++)assert.equal(inWinBand(p/100,String(low)),p>=low&&p<=high);
+ }
+ assert.equal(inWinBand(.604,'46'),true);
+ assert.equal(inWinBand(.606,'61'),true);
+ assert.equal(inWinBand(null,'0'),false);
+ assert.equal(inWinBand(null,'all'),true);
+});
