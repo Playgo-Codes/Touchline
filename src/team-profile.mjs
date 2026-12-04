@@ -23,13 +23,19 @@ export async function playerMatchLog(request,env){
  if(!code||!/^\d{1,12}$/.test(id||''))return Response.json({error:'Invalid player'},{status:400});
  const key='player-log:v1:'+code+':'+id,cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);
  if(cached)return Response.json(cached);
- try{
-  const r=await fetch('https://site.web.api.espn.com/apis/common/v3/sports/soccer/'+code+'/athletes/'+id+'/gamelog',{signal:AbortSignal.timeout(6500)});
-  if(!r.ok)throw Error();
-  const result=parsePlayerLog(await r.json());
-  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:1800}).catch(()=>{});
-  return Response.json(result);
- }catch{return Response.json({error:'Match log unavailable'},{status:503});}
+ const path='/apis/common/v3/sports/soccer/'+code+'/athletes/'+id+'/gamelog';
+ for(const host of ['site.api.espn.com','site.web.api.espn.com']){
+  try{
+   const r=await fetch('https://'+host+path,{signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
+   if(!r.ok)continue;
+   const payload=await r.json();
+   if(!Array.isArray(payload.seasonTypes))continue;
+   const result=parsePlayerLog(payload);
+   await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:1800}).catch(()=>{});
+   return Response.json(result);
+  }catch{continue;}
+ }
+ return Response.json({error:'Match log unavailable'},{status:503});
 }
 
 export function parsePlayerLog(payload){
