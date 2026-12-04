@@ -22,3 +22,10 @@ test('global team ranks combine competition samples before applying eligibility 
  const result=globalTeamStandings([snapshot,{...snapshot,league:'FA Cup'},snapshot,{...snapshot,league:'Old',from:'2025-07-01'}],[],Date.UTC(2026,11,4));
  assert.equal(result.covered,2);assert.equal(result.teams.length,1);assert.equal(result.teams[0].played,12);assert.equal(result.teams[0].rank,1);
 });
+test('player match log joins only player event statistics to dated matches',async()=>{
+ const {parsePlayerLog}=await import('../src/team-profile.mjs');
+ const event={gameDate:'2026-12-01',opponent:{displayName:'Opponent'},score:'1-0',gameResult:'W'};
+ const row={eventId:'1',stats:['0','1']};
+ const result=parsePlayerLog({names:['goalAssists','totalGoals'],events:{1:event,2:event},seasonTypes:[{categories:[{events:[row,row,{eventId:'3'}]}]}]});
+ assert.deepEqual(result.rows,[{date:'2026-12-01',opponent:'Opponent',result:'W',score:'1-0',goals:'1',assists:'0'}]);
+});

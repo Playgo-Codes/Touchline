@@ -8,7 +8,7 @@ import {collectExternalNews} from './external-news.mjs';
 import {collectFeedNews,NEWS_FEEDS,BREAKING_FEEDS,RUMOR_FEEDS} from './news-feeds.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
-import {teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
+import {playerMatchLog,teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
@@ -464,6 +464,7 @@ export default {
    if(path==='/news'&&request.method==='GET')return readNews(request,env);
    if(path==='/profile-history'&&request.method==='GET')return profileHistory(request,env);
    if(path==='/league-profile'&&request.method==='GET')return leagueProfile(request,env);
+   if(path==='/player-match-log'&&request.method==='GET')return playerMatchLog(request,env);
    if(path==='/team-profile'&&request.method==='GET')return teamProfile(request,env);
    if(path==='/match-intelligence'){
     const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
