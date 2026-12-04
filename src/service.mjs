@@ -1,5 +1,6 @@
 import {summarizeRankRun} from './rank-run.mjs';
 import {taskIds} from './agents.mjs';
+import {summarizeHistory} from './history-summary.mjs';
 import {readGlobalTeams} from './global-team-rank.mjs';
 import {topWinPicks,dailyPickMinimum} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
@@ -503,7 +504,8 @@ export default {
     const records=await Promise.all(taskIds.map(id=>this.agents.storage.get('agent:'+id)));
     const states={};for(const r of records){const s=r?.state||'waiting';states[s]=(states[s]||0)+1;}
     const rank=await Promise.all(['rank-monitor','player-rank-monitor','competition-strength-monitor'].map(k=>this.agents.storage.get(k)));
-    return Response.json({generatedAt:new Date().toISOString(),agents:{total:taskIds.length,states},rank:{team:rank[0]?.state??'waiting',player:rank[1]?.state??'waiting',competition:rank[2]?.state??'waiting'}},{headers:{'Cache-Control':'no-store'}});
+    const history=summarizeHistory(await expandedHistoryHealth(this.env));
+    return Response.json({generatedAt:new Date().toISOString(),agents:{total:taskIds.length,states},rank:{team:rank[0]?.state??'waiting',player:rank[1]?.state??'waiting',competition:rank[2]?.state??'waiting'},history},{headers:{'Cache-Control':'no-store'}});
    }
   if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}
