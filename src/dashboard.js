@@ -274,8 +274,40 @@ function teamProviderSection(id,league){
  if(!id||!league)return '<p class="match-note">Verified team identity unavailable.</p>';
  if(!p){if(!teamProfilePending.has(key)){teamProfilePending.add(key);fetch('/team-profile?'+new URLSearchParams({id,league}),{signal:AbortSignal.timeout(15000)}).then(async r=>{if(!r.ok)throw Error('Provider unavailable');return r.json()}).then(d=>teamProfileCache.set(key,d)).catch(()=>teamProfileCache.set(key,{error:true,retryAt:Date.now()+60000})).finally(()=>{teamProfilePending.delete(key);if(location.hash.startsWith('#team/')||location.hash.startsWith('#player/'))render();});}return skeleton(4);}
  if(p.error)return '<p class="match-note">Club provider information unavailable.</p>';
- const esc=v=>escapeHTML(String(v??'Unavailable'));
- return '<div class="team-info" style="border-top:4px solid '+(/^#[0-9a-f]{6}$/i.test(p.color||'')?p.color:'#17352b')+'"><h3>Club overview</h3><dl class="outcomes">'+[['Founded',p.founded],['Manager',p.manager],['Stadium',p.stadium],['Competition',p.league],...p.record.map(r=>[r.label,r.summary])].map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><h3>Trophy cabinet</h3>'+((p.honours||[]).length?(p.honours||[]).map(h=>'<div class="report"><b>'+esc(h.competition)+'</b> · '+esc(h.titles)+' titles <small>As of '+esc(h.asOf)+'</small></div>').join('')+'<p class="meta"><a href="https://www.uefa.com/uefachampionsleague/history/" target="_blank" rel="noopener noreferrer">UEFA historical records</a> · Partial honours coverage</p>':'<p class="match-note">No honours records available in the current catalogue.</p>')+'<h3>Squad performance</h3>'+(()=>{const fields=[['Goals','goals'],['Assists','assists'],['Appearances','appearances'],['Minutes','minutesPlayed']];const rows=p.players.filter(x=>fields.some(([,k])=>Number.isFinite(x.statistics?.[k])&&x.statistics[k]>=0)).sort((a,b)=>(b.statistics?.goals??-1)-(a.statistics?.goals??-1));return rows.length?'<p class="match-note">Available provider statistics; season scope and completeness not confirmed. — means unavailable.</p><div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>Player</th>'+fields.map(([label])=>'<th>'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.name)+'</td>'+fields.map(([,k])=>'<td>'+esc(Number.isFinite(x.statistics?.[k])&&x.statistics[k]>=0?x.statistics[k]:'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="match-note">Player performance statistics unavailable.</p>'})()+'<h3>Squad</h3>'+(p.players.length?'<div class="team-squad">'+p.players.map(x=>'<div class="report"><b>'+(/^\d+$/.test(x.id)?'<a href="#player/'+encodeURIComponent(league)+'/'+id+'/'+x.id+'">'+esc(x.name)+'</a>':esc(x.name))+'</b> '+esc(x.position)+' · No. '+esc(x.number)+'</div>').join('')+'</div>':'<p class="match-note">Squad unavailable from provider.</p>')+'<p class="meta">Source: ESPN · '+esc(p.retrievedAt)+'</p></div>';
+ return '';
+}
+function profileCard(title,body){
+ return '<section class="ath-card"><h3>'+escapeHTML(title)+'</h3>'+body+'</section>';
+}
+function profileFacts(rows){
+ return '<dl class="ath-facts">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v??'—')+'</dd></div>').join('')+'</dl>';
+}
+function profileTabs(labels,active){
+ const base=location.hash.split('?')[0],params=new URLSearchParams(location.hash.split('?')[1]);
+ return '<nav class="ath-tabs" aria-label="Profile sections">'+Object.entries(labels).map(([key,label])=>{
+  params.set('tab',key);return '<a href="'+escapeHTML(base+'?'+params)+'"'+(key===active?' aria-current="page"':'')+'>'+escapeHTML(label)+'</a>';
+ }).join('')+'</nav>';
+}
+function activeProfileTab(labels){
+ const key=new URLSearchParams(location.hash.split('?')[1]).get('tab');
+ return Object.hasOwn(labels,key)?key:'overview';
+}
+function profileLayout(panel,profile,back,hero,tabs,body){
+ const color=/^#[a-f0-9]{6}$/i.test(profile?.color)?profile.color:'#168976';
+ panel.innerHTML='<div class="ath-profile" style="--club:'+color+'">'+back+'<div class="ath-hero">'+hero+'</div>'+tabs+'<div class="ath-grid">'+body+'</div></div>';
+}
+function profileTable(headers,rows){
+ return '<div class="ath-scroll"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+escapeHTML(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+escapeHTML(v??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function squadList(profile,league,id){
+ if(!profile?.players?.length)return '<p>Squad data unavailable.</p>';
+ return '<div class="ath-squad">'+profile.players.map(x=>'<a href="#player/'+encodeURIComponent(league)+'/'+id+'/'+encodeURIComponent(x.id)+'"><b>'+escapeHTML(x.number??'—')+'</b><span>'+escapeHTML(x.name)+'<small>'+escapeHTML(x.position||'Position unavailable')+'</small></span></a>').join('')+'</div>';
+}
+function profileBadge(text){return text?'<span class="ath-tag">'+escapeHTML(text)+'</span>':''}
+function clubMark(name,id){return crest(name,{home:name,homeProviderTeamId:id})}
+function positionMap(position){
+ const pos=String(position||'').toLowerCase(),spot=pos.includes('keeper')?90:pos.includes('defen')||pos.includes('back')?72:pos.includes('midfield')?50:pos.includes('forward')||pos.includes('striker')||pos.includes('wing')?23:null;
+ return spot===null?'':'<div class="position-pitch" role="img" aria-label="'+escapeHTML(position)+' position zone"><i style="top:'+spot+'%"></i></div>';
 }
 const profileHistoryCache=new Map(),profileHistoryPending=new Set();
 function profileHistoryHTML(league,id){
@@ -309,17 +341,37 @@ function renderTeamProfile(id,name){
  for(const m of finals){const home=id?String(m.homeProviderTeamId)===id:m.home===name;const [a,b]=home?m.score:[m.score[1],m.score[0]];gf+=a;ga+=b;if(a>b)won++;else if(a===b)draw++;else lost++;const s=home?split.home:split.away;s.p++;s.gf+=a;s.ga+=b;if(a>b)s.w++;else if(a===b)s.d++;else s.l++;}
  const splitRow=(label,s)=>'<div class="stat-row"><b>'+s.p+'</b><span>'+label+'</span><b>'+s.w+'-'+s.d+'-'+s.l+'</b></div><div class="stat-compare"><i style="width:'+((s.gf/(s.gf+s.ga||1))*100)+'%"></i><i style="width:'+((s.ga/(s.gf+s.ga||1))*100)+'%"></i></div>';
  const recentForm=finals.slice().sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,5).map(m=>{const home=id?String(m.homeProviderTeamId)===id:m.home===name;const [a,b]=home?m.score:[m.score[1],m.score[0]];return a>b?'W':a===b?'D':'L'});
- const formPills='<span class="form-pills" aria-label="Recent form">'+(recentForm.length?recentForm.map(r=>'<i class="form-'+r+'">'+r+'</i>').join(''):'<i class="form-N">—</i>')+'</span>';
- const leagues=[...new Set([...matches.map(m=>m.league),...[...leagueCache.entries()].filter(([n,p])=>p.groups?.some(g=>g.teams.some(t=>t.id===id))).map(([n])=>n)])];
+ const formPills='<span class="form-pills" aria-label="Recent form">'+(recentForm.length?recentForm.map(r=>'<i class="form-'+r+'">'+r+'</i>').join(''):'<i class="form-N" title="Recent form unavailable">—</i>')+'</span>';
+ const leagueHint=new URLSearchParams(location.hash.split('?')[1]).get('league');
+ const leagues=[...new Set([...(rankingLeagues.includes(leagueHint)?[leagueHint]:[]),...matches.map(m=>m.league),...[...leagueCache.entries()].filter(([n,p])=>p.groups?.some(g=>g.teams.some(t=>t.id===id))).map(([n])=>n)])];
  $('#title').textContent=name;$('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
- panel.innerHTML='<p><a href=\"#fixtures\">← Fixtures</a></p><nav class=\"subnav\" aria-label=\"Profile sections\"><button type=\"button\" data-subnav=\"profile-summary\">Overview</button><button type=\"button\" data-subnav=\"profile-results\">Matches</button><button type=\"button\" data-subnav=\"profile-club\">Squad</button><button type=\"button\" data-subnav=\"profile-history\">Stats</button></nav><div class=\"hero profile-hero\" style=\"margin:16px 0\"><div class="profile-crest">'+crest(name)+'</div><div class="profile-head"><h2>'+escapeHTML(name)+'</h2><p>'+(leagues.length?leagues.map(leagueLink).join(' · '):'Competition unavailable')+'</p>'+teamRankSection(id,leagues)+formPills+'</div></div><h2 id=\"profile-summary\">Team summary</h2><p class="match-note">Statistics from available Touchline fixtures in the '+currentSeason()+' season.</p><div class="performance-metrics">'+[['Played',finals.length],['Won',won],['Draw',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><h3>Home / Away split</h3><div class="stat-row stat-heading"><b>Played</b><span>Venue</span><b>W-D-L</b></div>'+splitRow('Home',split.home)+splitRow('Away',split.away)+'<div class=\"sectionhead\" id=\"profile-results\"><h2>Recent results</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,10).map(m=>card(m,data.matches.indexOf(m))).join('')+'</div><div class=\"sectionhead\" id=\"profile-club\"><h2>Club information</h2></div>'+teamProviderSection(id,leagues[0])+'<h3 id=\"profile-history\">Historical results</h3>'+profileHistoryHTML(leagues[0],id)+'<h3>Trophy cabinet</h3>'+honoursHTML(teamProfileCache.get(leagues[0]+'|'+id)?.honours)+'';
+ const league=leagues[0],loading=teamProviderSection(id,league),club=teamProfileCache.get(league+'|'+id);
+ const labels={overview:'Overview',squad:'Squad',fixtures:'Fixtures & Results',standings:'Standings',stats:'Stats'},active=activeProfileTab(labels);
+ const rank=teamRankSection(id,leagues);
+ const rankForm=profileRanks.get(league)?.teams?.find(t=>String(t.id)===id)?.form;
+ const heroContent='<div class="ath-emblem">'+clubMark(name,id)+'</div><div><div class="ath-tags">'+profileBadge(league)+profileBadge(club?.country)+'</div><h2>'+escapeHTML(name)+'</h2><p>'+escapeHTML(club?.stadium||'Stadium unavailable')+'</p>'+(recentForm.length?formPills:teamFormPills({form:rankForm}))+'</div>';
+ let body='';
+ if(active==='overview'){
+  body=profileCard('Club information',loading||profileFacts([['Manager',club?.manager],['Founded',club?.founded],...(club?.record||[]).map(r=>[r.label,r.summary])]))+profileCard('Touchline Rank',rank)+profileCard('Honours',honoursHTML(club?.honours));
+ }else if(active==='squad')body=profileCard('First-team squad',loading||squadList(club,league,id));
+ else if(active==='fixtures'){
+  const matchesHTML=list=>list.length?'<div class="ath-matches">'+list.map(m=>card(m,data.matches.indexOf(m))).join('')+'</div>':'<p>No matches in the current fixture window.</p>';
+  body=profileCard('Upcoming fixtures',matchesHTML(matches.filter(m=>matchStatus(m)!=='finished').sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff))))+profileCard('Results',matchesHTML(finals.sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff))));
+ }else if(active==='standings')body=profileCard(league||'Standings',league?leagueStandings(league):'<p>Competition unavailable.</p>');
+ else{
+  const metrics=[['Played',finals.length],['Won',won],['Drawn',draw],['Lost',lost],['Goals for',gf],['Goals against',ga]];
+  const fields=[['Goals','goals'],['Assists','assists'],['Appearances','appearances'],['Minutes','minutesPlayed']];
+  const players=(club?.players||[]).filter(x=>fields.some(([,key])=>Number.isFinite(x.statistics?.[key])));
+  body=profileCard('Available fixture results',finals.length?profileFacts(metrics)+splitRow('Home',split.home)+splitRow('Away',split.away):'<p>No completed fixtures in this window.</p>')+profileCard('Squad performance',players.length?profileTable(['Player',...fields.map(f=>f[0])],players.map(x=>[x.name,...fields.map(([,k])=>x.statistics?.[k])])):'<p>No squad statistics available.</p>')+profileCard('Historical results',id?profileHistoryHTML(league,id):'<p>Verified team identity unavailable.</p>');
+ }
+ profileLayout(panel,club,'<a class="ath-back" href="#fixtures">← Fixtures</a>',heroContent,profileTabs(labels,active),body);
 }
 function leagueLink(name){return '<a href="#league/'+encodeURIComponent(name).replace(/'/g,'%27')+'" data-league-profile>'+escapeHTML(name)+'</a>';}
 const leagueCache=new Map(),leaguePending=new Set();
 function leagueStandings(name){
  const p=(leagueCache.get(name)?.retryAt<=Date.now()?(leagueCache.delete(name),undefined):leagueCache.get(name));
- if(!p){if(!leaguePending.has(name)){leaguePending.add(name);fetch('/league-profile?'+new URLSearchParams({league:name}),{signal:AbortSignal.timeout(15000)}).then(async r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(d=>leagueCache.set(name,d)).catch(()=>leagueCache.set(name,{error:true,retryAt:Date.now()+60000})).finally(()=>{leaguePending.delete(name);if(location.hash.startsWith('#league/'))render()});}return skeleton(5);}
+ if(!p){if(!leaguePending.has(name)){leaguePending.add(name);fetch('/league-profile?'+new URLSearchParams({league:name}),{signal:AbortSignal.timeout(15000)}).then(async r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(d=>leagueCache.set(name,d)).catch(()=>leagueCache.set(name,{error:true,retryAt:Date.now()+60000})).finally(()=>{leaguePending.delete(name);if(/^#(league|team)\//.test(location.hash))render()});}return skeleton(5);}
  if(p.error)return '<p class="match-note">Provider standings unavailable for this competition.</p>';
  const columns=[['rank','#'],['gamesPlayed','P'],['wins','W'],['ties','D'],['losses','L'],['pointDifferential','GD'],['points','Pts']];
  return (p.standingsUnavailable?'<p class="match-note">Current standings temporarily unavailable.</p>':'')+p.groups.map(g=>'<h3>'+escapeHTML(g.name)+'</h3><div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>Team</th>'+columns.slice(1).map(([k,n])=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+g.teams.map(t=>'<tr data-zone="'+zoneOf(t.stats.rank,g.teams.length)+'"><td>'+escapeHTML(String(t.stats.rank??'—'))+'</td><td><a href="#team/'+encodeURIComponent(t.id)+'/'+encodeURIComponent(t.name).replace(/'/g,'%27')+'">'+escapeHTML(t.name)+'</a></td>'+columns.slice(1).map(([k])=>'<td>'+escapeHTML(String(t.stats[k]??'—'))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>').join('')+'<p class="meta">Source: '+escapeHTML(p.source||'ESPN')+' · '+escapeHTML(p.retrievedAt)+'</p>'+((p.historicalHonours||[]).length?'<h3>All-time European Cup / Champions League titles</h3><p class="match-note">Historical title counts, not current standings or season-by-season results.</p><div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>Club</th><th>Titles</th></tr></thead><tbody>'+[...p.historicalHonours].sort((a,b)=>b.titles-a.titles||a.club.localeCompare(b.club)).map(h=>'<tr><td>'+escapeHTML(h.club)+'</td><td>'+escapeHTML(String(h.titles))+'</td></tr>').join('')+'</tbody></table></div><p class="meta"><a href="https://www.uefa.com/uefachampionsleague/history/" target="_blank" rel="noopener noreferrer">UEFA historical records</a></p>':'');
@@ -339,6 +391,17 @@ function playerRankSection(league,id){
  const appearance=(c.appearanceGroups||[]).flat().filter(p=>String(p.id)===String(id));
  return c.loading?skeleton(1):'<p class="meta"><a href="#rank/players">Touchline Rank</a> · '+(c.error?'Unavailable':rows.length?rows.map(p=>escapeHTML(p.season+' '+p.position+' #'+p.rank+' (experimental)')).join(' · '):'Not ranked')+'</p>'+appearance.map(p=>'<p class="meta">'+escapeHTML(p.season+' '+p.position+' #'+p.rank+' · '+p.appearances+' appearances · '+p.competitions.join(', ')+' · Experimental per appearance')+'</p>').join('');
 }
+const playerLogs=new Map();
+function playerLogHTML(league,id){
+ const key=league+'|'+id,entry=playerLogs.get(key);
+ if(!entry||entry.expires<Date.now()){
+  playerLogs.set(key,{loading:true,expires:Date.now()+30000});
+  fetch('/player-match-log?'+new URLSearchParams({league,id}),{signal:AbortSignal.timeout(12000)}).then(async r=>{if(!r.ok)throw Error();const data=await r.json();playerLogs.set(key,{rows:data.rows,expires:Date.now()+1800000})}).catch(()=>playerLogs.set(key,{error:true,expires:Date.now()+60000})).finally(()=>{if(location.hash.startsWith('#player/'))render()});
+  return skeleton(3);
+ }
+ if(entry.loading)return skeleton(3);
+ return entry.rows?.length?profileTable(['Date','Opponent','Result','Score','Goals','Assists'],entry.rows.map(r=>[dayLong(r.date),r.opponent,r.result,r.score,r.goals,r.assists])):'<p>'+ (entry.error?'Match log temporarily unavailable.':'No recorded player appearances available.')+'</p>';
+}
 function renderPlayerProfile(league,id,playerId){
  $('#feature').hidden=true;$('#fixturesPanel').hidden=true;$('#agentsPanel').hidden=true;const hero=$('#siteHero');if(hero)hero.hidden=true;const perf=$('#overviewPerformance');if(perf)perf.hidden=true;const tp=$('#topPicks');if(tp)tp.hidden=true;
  let panel=$('#teamProfile');if(!panel){panel=document.createElement('section');panel.id='teamProfile';$('main').append(panel);}panel.hidden=false;
@@ -346,8 +409,17 @@ function renderPlayerProfile(league,id,playerId){
  $('#title').textContent=player?.name||'Player profile';
  if(!p){panel.innerHTML=teamProviderSection(id,league);return;}
  if(!player){panel.textContent='Player information unavailable from current squad.';return;}
- const esc=v=>escapeHTML(String(v??'Unavailable'));
- panel.innerHTML='<p><a href="#team/'+id+'/'+encodeURIComponent(p.name)+'">← '+esc(p.name)+'</a></p><nav class="subnav" aria-label="Player sections"><button type="button" data-subnav="profile-summary">Overview</button><button type="button" data-subnav="profile-history">Stats</button></nav><div class="hero profile-hero" id="profile-summary"><div class="profile-crest">'+playerPortrait(player)+'</div><div class="profile-head"><h2>'+esc(player.name)+'</h2><p>'+esc(p.name)+' · '+esc(player.position)+'</p>'+playerRankSection(league,playerId)+'</div></div><div class="performance-metrics">'+[['Shirt number',player.number],['Age',player.age],['Position',player.position]].map(([k,v])=>'<div class="performance-metric"><small>'+k+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><h2>Player performance</h2>'+(Object.keys(player.statistics||{}).length?'<dl class="outcomes">'+Object.entries(player.statistics).map(([k,n])=>'<div><dt>'+esc(k.replace(/([a-z])([A-Z])/g,'$1 $2'))+'</dt><dd>'+esc(n)+'</dd></div>').join('')+'</dl><p class="meta">Provider roster statistics; season and competition scope may vary.</p>':'<p class="match-note">Individual performance statistics unavailable from provider.</p>')+'<h2 id="profile-history">Career history</h2>'+playerCareerHTML(player.career)+'<h2>Career achievements</h2><p class="match-note">Verified individual awards unavailable from current provider.</p>'+'<p class="meta">Source: ESPN squad · '+esc(p.retrievedAt)+'</p>';
+ const labels={overview:'Overview',stats:'Season Stats',career:'Career History',log:'Match Log'},active=activeProfileTab(labels);
+ const clubURL='#team/'+id+'/'+encodeURIComponent(p.name)+'?league='+encodeURIComponent(league);
+ const flag=player.flag&&/^https:\/\//.test(player.flag)?'<img class="ath-flag" alt="" src="'+escapeHTML(player.flag)+'">':'';
+ const heroContent='<div class="ath-avatar">'+playerPortrait(player)+(player.number!=null?'<b>#'+escapeHTML(player.number)+'</b>':'')+'</div><div><div class="ath-tags">'+profileBadge(player.position)+(player.nationality?'<span class="ath-tag">'+flag+escapeHTML(player.nationality)+'</span>':'')+'</div><h2>'+escapeHTML(player.name)+'</h2><a class="ath-club" href="'+escapeHTML(clubURL)+'">'+clubMark(p.name,id)+escapeHTML(p.name)+'</a></div>';
+ const metrics=Object.entries(player.statistics||{}),statName=k=>k.replace(/([a-z])([A-Z])/g,'$1 $2');
+ let body='';
+ if(active==='overview')body=profileCard('Player bio',profileFacts([['Age',player.age],['Height',player.height],['Preferred foot',player.foot],['Contract ends',player.contract]]))+profileCard('Position',positionMap(player.position)+profileBadge(player.position))+profileCard('Touchline Rank',playerRankSection(league,playerId));
+ if(active==='stats')body=profileCard('Season stats',metrics.length?'<p class="meta">ESPN roster totals · Competition and season coverage may vary.</p>'+profileFacts(metrics.map(([k,v])=>[statName(k),v])):'<p>No individual statistics available.</p>');
+ if(active==='career')body=profileCard('Career history',playerCareerHTML(player.career))+profileCard('Achievements','<p>No verified individual awards available.</p>');
+ if(active==='log')body=profileCard('Match log',playerLogHTML(league,playerId));
+ profileLayout(panel,p,'<a class="ath-back" href="'+escapeHTML(clubURL)+'">← '+escapeHTML(p.name)+'</a>',heroContent,profileTabs(labels,active),body);
 }
 const newsCache=new Map();
 let newsHealthCache=null;
@@ -479,7 +551,7 @@ let rankLeague='Premier League',playerRankLeague='All competitions';
 let rankRequest=0,playerRankMode='appearance',playerRankPosition='All';
 function rankTeamLink(t){
  const id=/^\d+$/.test(String(t.id))?t.id:teamIdentity(t.name);
- return id?'<a href="#team/'+encodeURIComponent(id)+'/'+encodeURIComponent(t.name)+'">'+escapeHTML(t.name)+'</a>':escapeHTML(t.name);
+ return id?'<a href="#team/'+encodeURIComponent(id)+'/'+encodeURIComponent(t.name)+'?league='+encodeURIComponent(t.league||t.competitions?.[0]||'')+'">'+escapeHTML(t.name)+'</a>':escapeHTML(t.name);
 }
 function teamFormPills(t){
  const form=Array.isArray(t?.form)?t.form:[];
@@ -561,7 +633,7 @@ function render(){
  const news=$('#newsPanel');if(news)news.hidden=true;
  if(/^#news(?:\/(?:rumors(?:\/[a-zA-Z0-9_-]+)?|[a-zA-Z0-9_-]+))?$/.test(location.hash)){renderNews(location.hash.slice(1));return;}
 
- const route=location.hash.slice(1);if(route.startsWith('player/')){const parts=route.split('/');try{if(parts.length===4&&/^\d+$/.test(parts[2])&&/^\d+$/.test(parts[3])){renderPlayerProfile(decodeURIComponent(parts[1]),parts[2],parts[3]);return;}}catch(error){console.error('Player profile unavailable',error);}}if(route.startsWith('league/')){try{renderLeagueProfile(decodeURIComponent(route.slice(7)));return;}catch(error){console.error('League profile unavailable',error);}}if(route.startsWith('team/')){const parts=route.split('/');try{renderTeamProfile(parts[1],decodeURIComponent(parts.slice(2).join('/')));return;}catch(error){console.error('Team profile unavailable',error);}}
+ const route=location.hash.slice(1).split('?')[0];if(route.startsWith('player/')){const parts=route.split('/');try{if(parts.length===4&&/^\d+$/.test(parts[2])&&/^\d+$/.test(parts[3])){renderPlayerProfile(decodeURIComponent(parts[1]),parts[2],parts[3]);return;}}catch(error){console.error('Player profile unavailable',error);}}if(route.startsWith('league/')){try{renderLeagueProfile(decodeURIComponent(route.slice(7)));return;}catch(error){console.error('League profile unavailable',error);}}if(route.startsWith('team/')){const parts=route.split('/');try{renderTeamProfile(parts[1],decodeURIComponent(parts.slice(2).join('/')));return;}catch(error){console.error('Team profile unavailable',error);}}
  const profile=$('#teamProfile');if(profile)profile.hidden=true;
  const page=['fixtures','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
  const hero=$('#siteHero');if(hero)hero.hidden=page!=='overview';

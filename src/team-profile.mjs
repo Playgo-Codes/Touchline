@@ -3,7 +3,7 @@ import {feedLeagues} from './live.mjs';
 export async function teamProfile(request,env){
  const q=new URL(request.url).searchParams,id=q.get('id'),league=q.get('league'),code=feedLeagues.find(([n])=>n===league)?.[1];
  if(!code||!/^\d{1,12}$/.test(id||''))return Response.json({error:'Invalid team identity'},{status:400});
- const key='team-profile:v14:'+code+':'+id;
+ const key='team-profile:v15:'+code+':'+id;
  const cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);
  if(cached)return Response.json(cached);
  const base='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/teams/'+id;
@@ -11,11 +11,36 @@ export async function teamProfile(request,env){
  const [info,roster]=await Promise.all([get(base),get(base+'/roster')]);
  const t=info?.team;if(!t||String(t.id)!==id)return Response.json({error:'Provider team unavailable'},{status:503});
  const athletes=Array.isArray(roster?.athletes)?roster.athletes.flatMap(x=>Array.isArray(x.items)?x.items:[x]):[];
- const players=athletes.filter(x=>x?.displayName||x?.fullName).map(x=>({id:String(x.id||''),name:x.displayName||x.fullName,position:x.position?.displayName||x.position?.name||null,number:x.jersey??null,age:Number.isInteger(x.age)?x.age:null,career:parsePlayerCareer(x),statistics:Object.fromEntries((Array.isArray(x.statistics)?x.statistics:(Array.isArray(x.statistics?.splits?.categories)?x.statistics.splits.categories:[])).flatMap(g=>Array.isArray(g.stats)?g.stats:[g]).filter(v=>typeof v?.name==='string'&&Number.isFinite(v.value)).map(v=>[v.name,v.value]))}));
+ const players=athletes.filter(x=>x?.displayName||x?.fullName).map(x=>({id:String(x.id||''),name:x.displayName||x.fullName,position:x.position?.displayName||x.position?.name||null,number:x.jersey??null,photo:x.headshot?.href||null,height:x.displayHeight||null,foot:typeof x.preferredFoot==='string'?x.preferredFoot:x.preferredFoot?.displayName||null,nationality:x.citizenship||null,flag:x.flag?.href||null,contract:x.contract?.endDate||null,age:Number.isInteger(x.age)?x.age:null,career:parsePlayerCareer(x),statistics:Object.fromEntries((Array.isArray(x.statistics)?x.statistics:(Array.isArray(x.statistics?.splits?.categories)?x.statistics.splits.categories:[])).flatMap(g=>Array.isArray(g.stats)?g.stats:[g]).filter(v=>typeof v?.name==='string'&&Number.isFinite(v.value)).map(v=>[v.name,v.value]))}));
  const coach=roster?.coach||t.coach;
- const result={id,league,name:t.displayName||t.name,color:/^[0-9a-f]{6}$/i.test(t.color||'')?'#'+t.color:null,alternateColor:/^[0-9a-f]{6}$/i.test(t.alternateColor||'')?'#'+t.alternateColor:null,founded:Number.isInteger(t.founded)&&t.founded>=1800&&t.founded<=new Date().getUTCFullYear()?t.founded:null,stadium:t.venue?.fullName||t.venue?.name||null,manager:(Array.isArray(coach)?coach[0]:coach)?.displayName||(Array.isArray(coach)?coach[0]:coach)?.fullName||null,players,honours:[...clubHonours(t.displayName||t.name),...domesticHonours(t.displayName||t.name),...bundesligaHonours(t.displayName||t.name),...additionalHonours(t.displayName||t.name)],record:(t.record?.items||[]).filter(x=>typeof x.summary==='string').map(x=>({label:x.description||x.type||'Record',summary:x.summary})),source:'ESPN',retrievedAt:new Date().toISOString()};
+ const result={id,league,name:t.displayName||t.name,color:/^[0-9a-f]{6}$/i.test(t.color||'')?'#'+t.color:null,alternateColor:/^[0-9a-f]{6}$/i.test(t.alternateColor||'')?'#'+t.alternateColor:null,founded:Number.isInteger(t.founded)&&t.founded>=1800&&t.founded<=new Date().getUTCFullYear()?t.founded:null,country:t.address?.country||null,stadium:t.franchise?.venue?.fullName||t.venue?.fullName||t.venue?.name||null,manager:(Array.isArray(coach)?coach[0]:coach)?.displayName||(Array.isArray(coach)?coach[0]:coach)?.fullName||null,players,honours:[...clubHonours(t.displayName||t.name),...domesticHonours(t.displayName||t.name),...bundesligaHonours(t.displayName||t.name),...additionalHonours(t.displayName||t.name)],record:(t.record?.items||[]).filter(x=>typeof x.summary==='string').map(x=>({label:x.description||x.type||'Record',summary:x.summary})),source:'ESPN',retrievedAt:new Date().toISOString()};
  if(roster)await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:3600}).catch(()=>{});
  return Response.json(result);
+}
+
+export async function playerMatchLog(request,env){
+ const q=new URL(request.url).searchParams,id=q.get('id'),code=feedLeagues.find(([name])=>name===q.get('league'))?.[1];
+ if(!code||!/^\d{1,12}$/.test(id||''))return Response.json({error:'Invalid player'},{status:400});
+ const key='player-log:v1:'+code+':'+id,cached=await env.LIVE_CACHE.get(key,'json').catch(()=>null);
+ if(cached)return Response.json(cached);
+ try{
+  const r=await fetch('https://site.web.api.espn.com/apis/common/v3/sports/soccer/'+code+'/athletes/'+id+'/gamelog',{signal:AbortSignal.timeout(6500)});
+  if(!r.ok)throw Error();
+  const result=parsePlayerLog(await r.json());
+  await env.LIVE_CACHE.put(key,JSON.stringify(result),{expirationTtl:1800}).catch(()=>{});
+  return Response.json(result);
+ }catch{return Response.json({error:'Match log unavailable'},{status:503});}
+}
+
+export function parsePlayerLog(payload){
+ const events=new Map();
+ for(const season of payload.seasonTypes||[])for(const category of season.categories||[])for(const row of category.events||[]){
+  const e=payload.events?.[row.eventId];
+  if(!e?.opponent?.displayName||!Number.isFinite(Date.parse(e.gameDate)))continue;
+  const stats=Object.fromEntries((payload.names||[]).map((k,i)=>[k,row.stats?.[i]??null]));
+  events.set(row.eventId,{date:e.gameDate,opponent:e.opponent.displayName,result:e.gameResult||null,score:e.score||null,goals:stats.totalGoals,assists:stats.goalAssists});
+ }
+ return {rows:[...events.values()].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))};
 }
 
 export async function leagueProfile(request,env){
