@@ -78,9 +78,11 @@ export function parseRosterObservations(payload,league,code,teamId,url,now=Date.
  const season=payload?.season?.year;
  if(!Number.isInteger(season)||String(payload?.team?.id)!==String(teamId))return [];
  return (Array.isArray(payload.athletes)?payload.athletes.flatMap(x=>Array.isArray(x.items)?x.items:[x]):[]).flatMap(a=>{
- const split=a.statistics?.splits;
- if(split?.type!=='total'||!a.id||!(a.displayName||a.fullName))return [];
- const stats=Object.fromEntries((split.categories||[]).flatMap(c=>c.stats||[]).filter(x=>typeof x.name==='string'&&Number.isFinite(x.value)&&x.value>=0).map(x=>[x.name,x.value]));
+ const legacy=a.statistics?.splits?.type==='total'?(a.statistics.splits.categories||[]).flatMap(c=>c.stats||[]):null;
+ const current=Array.isArray(a.statistics)?a.statistics.flatMap(g=>Array.isArray(g?.stats)?g.stats:[]):null;
+ const rawStats=legacy??current;
+ if(!rawStats||!a.id||!(a.displayName||a.fullName))return [];
+ const stats=Object.fromEntries(rawStats.filter(x=>typeof x?.name==='string').map(x=>[x.name,Number.isFinite(x.value)?x.value:Number(x.displayValue)]).filter(([,v])=>Number.isFinite(v)&&v>=0));
  if(!Number.isInteger(stats.appearances)||stats.appearances<=0)return [];
  return [{id:String(a.id),name:a.displayName||a.fullName,position:a.position?.abbreviation??null,league,season:String(season),teamId,stats,scope:'Roster total; competition scope not independently confirmed',provenance:{provider:'ESPN',url,recordId:[code,season,teamId,a.id].join(':'),retrievedAt:new Date(now).toISOString()}}];
  });

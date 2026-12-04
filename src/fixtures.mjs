@@ -1,8 +1,8 @@
 import {parseLive,feedLeagues,mergeLive} from './live.mjs';
 const key='fixtures-v2';
-export function fixtureURL(id,now=Date.now()){
+export function fixtureURL(id,now=Date.now(),withLimit=true){
  const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
- return 'https://site.api.espn.com/apis/site/v2/sports/soccer/'+id+'/scoreboard?dates='+day(now)+'&limit=200';
+ return 'https://site.api.espn.com/apis/site/v2/sports/soccer/'+id+'/scoreboard?dates='+day(now)+(withLimit?'&limit=200':'');
 }
 export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
  const [league,id]=feedLeagues[Math.floor(now/60000)%feedLeagues.length];
@@ -17,7 +17,9 @@ export async function syncFixtures(env,now=Date.now(),fetcher=fetch){
   for(let offset=0;offset<=14;offset+=5){
    const batch=Array.from({length:Math.min(5,15-offset)},(_,i)=>now+(offset+i)*86400000);
    const rows=await Promise.allSettled(batch.map(async date=>{
-    const r=await fetcher(fixtureURL(id,date),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
+    let r=await fetcher(fixtureURL(id,date),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
+    // Some league endpoints reject the limit parameter with 400; retry once without it.
+    if(r.status===400)r=await fetcher(fixtureURL(id,date,false),{signal:AbortSignal.timeout(6500),headers:{Accept:'application/json'}});
     if(!r.ok)throw Error('HTTP '+r.status+' for '+new Date(date).toISOString().slice(0,10));
     return parseLive(await r.json(),league).map(g=>({...g,fixtureVerifiedAt:checkedAt}));
    }));

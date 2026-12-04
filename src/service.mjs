@@ -1,4 +1,5 @@
 import {summarizeRankRun} from './rank-run.mjs';
+import {taskIds} from './agents.mjs';
 import {readGlobalTeams} from './global-team-rank.mjs';
 import {topWinPicks,dailyPickMinimum} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
@@ -232,7 +233,7 @@ export class SyncCoordinator {
    };
    const intelligencePromise=collectScheduledMatchIntelligence(env,this.agents.storage);
    const intelligenceResult=task=>intelligencePromise.then(result=>result[task]||{state:'skipped',skipReason:result.skipReason||'No eligible match intelligence work',nextScheduledAt:result.nextScheduledAt});
-   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:failedProviders.length?('Offline leagues: '+failedProviders.map(provider=>provider.league).join(', ')).slice(0,160):(feed.historyRecovery?.error||null)}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory],['research',()=>syncOpenFootballImports(env,this.agents.storage)],['players',()=>intelligenceResult('players')],['lineup',()=>intelligenceResult('lineup')]];
+   const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true&&provider.unsupported!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:failedProviders.length?('Offline leagues: '+failedProviders.map(provider=>provider.league).join(', ')).slice(0,160):(feed.historyRecovery?.error||null)}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory],['research',()=>syncOpenFootballImports(env,this.agents.storage)],['players',()=>intelligenceResult('players')],['lineup',()=>intelligenceResult('lineup')]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
    const learning=await Promise.allSettled([this.agents.run('learning',async()=>{
     const [performance,backtest]=await Promise.allSettled([syncPerformance(env),syncCAFBacktest(env)]);
@@ -498,7 +499,13 @@ export default {
    if(path==='/news-engagement-batch'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement-batch?ids='+encodeURIComponent(new URL(request.url).searchParams.get('ids')||''));}
    if(path==='/news-engagement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement?id='+encodeURIComponent(new URL(request.url).searchParams.get('id')||''));}
    if(path==='/rank-movement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-movement'+new URL(request.url).search);}
-   if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
+   if(path==='/public-health'&&request.method==='GET'){
+    const records=await Promise.all(taskIds.map(id=>this.agents.storage.get('agent:'+id)));
+    const states={};for(const r of records){const s=r?.state||'waiting';states[s]=(states[s]||0)+1;}
+    const rank=await Promise.all(['rank-monitor','player-rank-monitor','competition-strength-monitor'].map(k=>this.agents.storage.get(k)));
+    return Response.json({generatedAt:new Date().toISOString(),agents:{total:taskIds.length,states},rank:{team:rank[0]?.state??'waiting',player:rank[1]?.state??'waiting',competition:rank[2]?.state??'waiting'}},{headers:{'Cache-Control':'no-store'}});
+   }
+  if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}
    if(path==='/competition-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competition-rank');}
    if(path==='/news-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-health');}

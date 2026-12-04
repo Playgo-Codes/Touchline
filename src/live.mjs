@@ -1,6 +1,9 @@
 import {cleanTeamName} from './team-name.mjs';
 // Live coverage: online when most leagues respond. A few persistently offline leagues
 // should not mark the whole feed degraded; the offline leagues are listed instead.
+// 400/404 from a league scoreboard means the endpoint is not supported for that league.
+// It is not an outage and is excluded from coverage.
+export function isUnsupportedProvider(result){return !result?.ok&&[400,404].includes(result?.status)}
 export function liveCoverageState(reachable,total,threshold=0.8){
  if(!total||reachable===0)return 'offline';
  return reachable/total>=threshold?'online':'degraded';
@@ -114,13 +117,13 @@ export async function liveFeed(env,force=false,storage=null){
   for(const g of saved?.games||[]){const id=JSON.stringify([g.league,g.providerId]);const t=Date.parse(g.kickoff);if(g.providerId&&(['postponed','cancelled','suspended'].includes(g.status)||(g.status==='finished'&&Array.isArray(g.score)&&g.score.length===2&&g.score.every(n=>Number.isInteger(n)&&n>=0)&&t<=Date.parse(now)))&&t>=Date.parse(now)-7*86400000&&t<=Date.parse(now)+14*86400000&&!ids.has(id)){games.push({...g,stale:true});ids.add(id);}}
   const next={
    online:success.length>0,
-   state:liveCoverageState(success.length,results.length),
+   state:liveCoverageState(success.length,results.filter(r=>!isUnsupportedProvider(r)).length),
    checkedAt:now,
    lastSuccess:success.length>0?now:saved?.lastSuccess||null,
    freshnessSuccess:success.length>0,
    historyRecovery:{league:historyLeague,date:historyDate,ok:historical.ok,count:historical.games.filter(g=>g.status==='finished').length,error:historical.error||null},
    games,
-   providers:results.map(r=>({league:r.league,online:r.ok,consecutiveFailures:r.ok?0:(prior(r.league)?.consecutiveFailures||0)+Number(!r.skipped),retryAt:r.ok?null:r.skipped?prior(r.league)?.retryAt||null:[403,429].includes(r.status)?new Date(Date.parse(now)+Math.max(Number(r.retryAfterMs)||0,Math.min(1800000,120000*2**Math.min(prior(r.league)?.consecutiveFailures||0,4)))).toISOString():null,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
+   providers:results.map(r=>({league:r.league,online:r.ok,unsupported:isUnsupportedProvider(r),consecutiveFailures:r.ok?0:(prior(r.league)?.consecutiveFailures||0)+Number(!r.skipped),retryAt:r.ok?null:r.skipped?prior(r.league)?.retryAt||null:[403,429].includes(r.status)?new Date(Date.parse(now)+Math.max(Number(r.retryAfterMs)||0,Math.min(1800000,120000*2**Math.min(prior(r.league)?.consecutiveFailures||0,4)))).toISOString():null,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
   liveMemory=next;
   try{if(storage){await storage.put('scoreboard-v1',next);next.persisted=true}else if(env?.LIVE_CACHE){await env.LIVE_CACHE.put('scoreboard',JSON.stringify(next),{expirationTtl:86400});next.persisted=true}}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
