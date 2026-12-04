@@ -1,3 +1,4 @@
+import {rankSlot} from "./rank-run.mjs";
 import {rankAppearances} from './appearance-rank.mjs';
 import {collectPlayerEvidence} from './player-evidence.mjs';
 import {saveRankHistory} from './rank-history.mjs';
@@ -22,7 +23,7 @@ export async function readPlayerRank(request,env){
  }catch{return Response.json({error:'Player evidence unavailable'},{status:503});}
 }
 export async function monitorPlayerRank(env,storage,now=Date.now()){
- const slot=Math.floor(now/300000),prior=await storage.get('player-rank-monitor');
+ const slot=rankSlot(now),prior=await storage.get("player-rank-monitor");
  if(prior?.slot===slot)return prior;
  const rotation=['All competitions',...feedLeagues.map(([name])=>name)];
  const league=rotation[slot%rotation.length];

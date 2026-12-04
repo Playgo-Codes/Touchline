@@ -758,7 +758,7 @@ function agentDetailHTML(id){
   return '<div class="agent-detail-head"><span class="symbol" aria-hidden="true">'+icon+'</span><div><h2>'+escapeHTML(name)+' Agent</h2><p class="meta">'+escapeHTML(desc)+'</p></div></div>'
    +'<div class="agent-detail-status">'+statePill(state)+'</div>'
    +progressHTML(state,active,done)
-   +factsHTML([['Last run',r?.finishedAt?dayLong(r.finishedAt)+' '+time(r.finishedAt):'No completed run'],['Duration',Number.isFinite(r?.durationMs)?r.durationMs+' ms':'—'],['Last completed work',r?.lastSuccess?dayLong(r.lastSuccess)+' '+time(r.lastSuccess):'Not recorded']])
+   +factsHTML([['Last run',r?.finishedAt?dayLong(r.finishedAt)+' '+time(r.finishedAt):'No completed run'],['Duration',Number.isFinite(r?.durationMs)?r.durationMs+' ms':'—'],['Last completed work',r?.lastSuccess?dayLong(r.lastSuccess)+' '+time(r.lastSuccess):'Not recorded'],['Reason',r?.failureReason||r?.skipReason||'None']])
    +(key?'<h3>Activity</h3>'+activityHTML(r):'<p class="match-note">This agent runs on request and has no scheduled telemetry.</p>')
    +(key?'<h3>Recent runs</h3>'+logsHTML(logs):'');
  }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readTeamRank,monitorTeamRank} from '../src/rank-feed.mjs';
+import {RANK_SLOT_MS} from '../src/rank-run.mjs';
 import {feedLeagues} from '../src/live.mjs';
 
 const espnRow=(id,home,away,homeGoals,awayGoals,date)=>({league:'Premier League',providerId:String(id),date,home,away,homeProviderTeamId:'h'+id,awayProviderTeamId:'a'+id,season:2026,homeGoals,awayGoals,provenance:{provider:'ESPN',url:'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard',recordId:String(id),retrievedAt:'2026-12-01T00:00:00Z'}});
@@ -33,7 +34,7 @@ test('readTeamRank stays honest when the history collection status is absent',as
 
 test('monitorTeamRank writes a per-league receipt next to the global monitor',async()=>{
  const kv=new Map(),doStore=new Map();
- const now=feedLeagues.length*300000;
+ const now=feedLeagues.length*RANK_SLOT_MS;
  const env={LIVE_CACHE:{get:async key=>kv.has(key)?JSON.parse(kv.get(key)):null,put:async(key,value)=>kv.set(key,value)}};
  const storage={get:async key=>doStore.has(key)?JSON.parse(doStore.get(key)):null,put:async(key,value)=>doStore.set(key,JSON.stringify(value))};
  const receipt=await monitorTeamRank(env,storage,now);

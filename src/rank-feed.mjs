@@ -1,3 +1,4 @@
+import {rankSlot} from "./rank-run.mjs";
 import {competitionStrength} from './competition-strength.mjs';
 import {saveRankHistory} from './rank-history.mjs';
 import {competitionMetrics} from './competition-rank.mjs';
@@ -28,7 +29,7 @@ export async function readTeamRank(request,env,now=Date.now()){
 }
 
 export async function monitorTeamRank(env,storage,now=Date.now()){
- const slot=Math.floor(now/300000),prior=await storage.get('rank-monitor');
+ const slot=rankSlot(now),prior=await storage.get("rank-monitor");
  if(prior?.slot===slot)return prior;
  const index=slot%feedLeagues.length,league=feedLeagues[index][0];
  const response=await readTeamRank(new Request('https://internal/team-rank?league='+encodeURIComponent(league)),env,now);

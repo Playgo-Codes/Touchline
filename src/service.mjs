@@ -1,3 +1,4 @@
+import {summarizeRankRun} from './rank-run.mjs';
 import {readGlobalTeams} from './global-team-rank.mjs';
 import {topWinPicks,dailyPickMinimum} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
@@ -338,9 +339,7 @@ export class SyncCoordinator {
      try{results.push({name,receipt:await monitor(env,this.agents.storage,now)});}
      catch(error){results.push({name,error:String(error?.message||error)});}
     }
-    const failures=results.filter(r=>r.error||r.receipt.state==='failed'||r.receipt.collection?.state==='failed');
-    const evaluated=results.filter(r=>Date.parse(r.receipt?.checkedAt)===now);
-    return {state:failures.length===3?'failed':failures.length?'degraded':evaluated.length?'completed':'skipped',processedCount:evaluated.length,source:'Team, player and competition rankings',skipReason:'Rank evaluations already ran for this interval',failureReason:failures.map(r=>r.name+' '+(r.error||'evaluation failed')).join(', ')};
+    return summarizeRankRun(results,now);
    }).catch(error=>console.warn('Ranking Agent unavailable',error?.message));
    let news={state:'skipped'};
    try{
