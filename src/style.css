@@ -763,3 +763,9 @@ main:has(#teamProfile:not([hidden]) .ath-profile) > #title{position:absolute;wid
 .position-pitch{position:relative;max-width:220px;height:136px;margin:0 0 10px;overflow:hidden;border:1px solid #559187;background:linear-gradient(0deg,transparent 49%,#528478 49% 51%,transparent 51%),repeating-linear-gradient(0deg,#112e2b 0 17px,#173734 17px 34px)}
 .position-pitch:before,.position-pitch:after{content:"";position:absolute;left:28%;right:28%;height:20%;border:1px solid #528478}.position-pitch:before{top:-1px}.position-pitch:after{bottom:-1px}
 .position-pitch i{position:absolute;left:50%;width:14px;height:14px;border-radius:50%;background:#adef98;box-shadow:0 0 0 7px #adef9833;transform:translate(-50%,-50%)}
+
+/* Pending fixture cards everywhere (team and league profiles, overview): solid dark, readable text */
+.card.is-pending{background:linear-gradient(180deg,#141e28,#0e151c);opacity:1}
+.card.is-pending .team,.card.is-pending .team-name{color:#f4f7fa}
+.card.is-pending .comp,.card.is-pending small,.card.is-pending .match-card-footer span{color:var(--muted)}
+.card.is-pending .match-card-footer strong{color:var(--text)}
