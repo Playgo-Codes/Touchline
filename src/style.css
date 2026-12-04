@@ -850,3 +850,20 @@ table.rank-table tr.is-unavailable td .name-cell a{color:var(--muted)}
 .scope-switch a:hover{border-color:rgba(76,141,255,.45)}
 .scope-switch a[aria-current="page"]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff}
 #rankContent>.rank-controls+.meta{margin:4px 0 10px}
+
+/* ===== Agents: attention list and plain-language activity ===== */
+.agent-attention{margin:14px 0 6px;padding:14px 16px;border-radius:14px;background:var(--surface-2);border:1px solid rgba(233,185,73,.3)}
+.agent-attention.ok{border-color:rgba(47,210,138,.3)}
+.agent-attention h3{margin:0 0 10px;font-size:15px}
+.attention-item{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.attention-item:first-of-type{border-top:0}
+.attention-item p{margin:6px 0 0;color:var(--text)}
+.attention-item small{display:block;margin-top:6px;color:var(--muted);font-size:12px;word-break:break-word}
+.attention-item .analyse{flex:none;min-height:44px}
+.activity-row{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.activity-row p{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px}
+.activity-row.needs-attention{box-shadow:inset 3px 0 0 var(--gold);padding-left:10px}
+.activity-time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.agent-state.state-degraded,.agent-state.state-stale{background:rgba(233,185,73,.14);color:#f1d48a}
+.agent-state.state-failed{background:rgba(255,93,93,.14);color:#ff9b9b}
+@media (max-width:560px){.attention-item{flex-direction:column}.activity-row{grid-template-columns:1fr auto}.activity-time{grid-column:1/-1}}

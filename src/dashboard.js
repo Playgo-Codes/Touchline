@@ -1,6 +1,6 @@
 let telemetry=null,telemetryBusy=false;
 const roles=[
- ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit',' inspec','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank'],['News Desk','✉','Free football RSS aggregation — 8 feeds','news'],['Breaking','⚡','Priority headline sweep every 2 min','breaking'],['Rumors','✱','Transfer gossip curation every 15 min','rumors']
+ ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit','⌬','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank'],['News Desk','✉','Free football RSS aggregation — 8 feeds','news'],['Breaking','⚡','Priority headline sweep every 2 min','breaking'],['Rumors','✱','Transfer gossip curation every 15 min','rumors']
 ];
 const $=s=>document.querySelector(s);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -726,6 +726,27 @@ function activityHTML(record){
 }
 let newsHealth=null,rankHealth=null;
 const onDemandRoles=[2,6,7,8,9,10,11,12];
+function agentDisplayName(id){const role=roles.find(r=>r[3]===id);if(role)return role[0]+' Agent';const extra=extraAgents.find(e=>e[0]===id);return extra?extra[1]:String(id)}
+function friendlyState(state){return {completed:'Finished',checked:'Checked',skipped:'Not due yet',degraded:'Partly failed',failed:'Failed',stale:'Not reporting',running:'Running',waiting:'Waiting to start','insufficient evidence':'Waiting for data',cached:'Up to date',online:'Online',offline:'Offline'}[state]||String(state||'Unknown')}
+function plainProblem(id,state,reason){
+ const why=String(reason||'');
+ if(state==='stale')return 'This agent has not reported recently. It may be stopped or blocked.';
+ if(id==='fixtures')return "The provider rejected today's fixture request. The agent retries automatically.";
+ if(id==='live'){const m=why.match(/Offline leagues: (.*)/);const n=m?m[1].split(',').length:0;return n?n+' league'+(n===1?'':'s')+' not responding. Live scores still come from the others.':'Some live sources did not respond on the last run.'}
+ if(id==='rank')return 'Player data for one league could not be collected. Team rankings are not affected.';
+ if(id==='breaking')return 'The breaking-news sweep had a problem. Headlines may be a little behind until the next run.';
+ if(state==='failed')return 'The last run could not finish. It retries automatically.';
+ return 'Partly working. Some sources failed on the last run.';
+}
+function attentionHTML(records){
+ const items=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state));
+ if(!items.length)return '<div class="agent-attention ok"><strong>No problems right now.</strong></div>';
+ return '<div class="agent-attention" id="agentAttention"><h3>Needs attention ('+items.length+')</h3>'+items.map(([id,r])=>{const idx=roles.findIndex(x=>x[3]===id);const target=idx>=0?idx:id;return '<div class="attention-item '+escapeHTML(r.state)+'"><div><strong>'+escapeHTML(agentDisplayName(id))+'</strong> <span class="agent-state state-'+escapeHTML(r.state)+'">'+escapeHTML(friendlyState(r.state))+'</span><p>'+escapeHTML(plainProblem(id,r.state,r.failureReason))+'</p>'+(r.failureReason?'<small>Technical detail: '+escapeHTML(String(r.failureReason).slice(0,140))+'</small>':'')+'</div><button type="button" class="analyse" data-agent-open="'+escapeHTML(String(target))+'">Details</button></div>'}).join('')+'</div>';
+}
+function activityHTML(logs){
+ if(!logs.length)return '<p>No activity recorded yet.</p>';
+ return logs.map(l=>{const bad=['failed','degraded','stale'].includes(l.state);const detail=bad?plainProblem(l.id,l.state,l.failureReason):l.state==='completed'?'Finished normally.':l.skipReason?'Waiting for its next scheduled run.':'';return '<div class="activity-row'+(bad?' needs-attention':'')+'"><span class="activity-time">'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span><strong>'+escapeHTML(agentDisplayName(l.id))+'</strong><span class="agent-state state-'+escapeHTML(l.state)+'">'+escapeHTML(friendlyState(l.state))+'</span>'+(detail?'<p>'+escapeHTML(detail)+'</p>':'')+'</div>'}).join('');
+}
 const extraAgents=[['team','Team Monitoring Agent','⌕'],['player','Player Monitoring Agent','♙'],['competition','Competition Strength Monitoring Agent','▥']];
 let openAgent=null;
 function agentState(i){const key=roles[i][3];return key?(telemetry?.[key]?.state||'waiting'):(onDemandRoles.includes(i)?'on-demand analysis':'not configured')}
@@ -787,8 +808,9 @@ function renderAgents(){
  const rc=$('#roleCount');if(rc)rc.textContent=(roles.length+extraAgents.length)+' roles';
  const records=Object.entries(telemetry||{}),reporting=records.filter(([,r])=>r.startedAt||r.finishedAt).length,running=agentConnection==='online'?records.filter(([,r])=>r.state==='running').length:0,attention=records.filter(([,r])=>['failed','stale','degraded'].includes(r.state)).length;
  $('#agentSummary').innerHTML='<div class="agent-summary command-center"><div class="command-heading"><strong>Central orchestrator</strong><span class="connection '+(agentConnection==='online'?'connected':'')+'">'+escapeHTML(agentConnection)+'</span></div><div class="command-metrics"><div><b>'+reporting+' / '+records.length+'</b><span>Reporting</span></div><div><b>'+running+'</b><span>Running</span></div><div><b>'+attention+'</b><span>Attention</span></div></div><div class="poll-caption"><span id="agentClock"></span><span>'+(agentReceivedAt?'Last received '+time(agentReceivedAt):'Awaiting telemetry')+'</span></div><div class="poll-track"><i id="agentPollProgress"></i></div></div>';
+ $('#agentSummary').insertAdjacentHTML('beforeend',attentionHTML(records));
  const logs=records.flatMap(([id,r])=>(r.logs||[]).map(l=>({...l,id}))).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0,12);
- $('#agentTimeline').innerHTML=logs.map(l=>'<div class="agent-event"><strong>'+escapeHTML(l.id)+'</strong><span>'+escapeHTML(l.state)+'</span><span>'+escapeHTML(l.finishedAt?dayLong(l.finishedAt)+' '+time(l.finishedAt):'')+'</span></div>').join('')||'<p>No execution receipts available.</p>';
+ $('#agentTimeline').innerHTML=activityHTML(logs);
  $('#agents').innerHTML=roles.map((_,i)=>agentCardHTML(i)).join('')+extraAgents.map(extraCardHTML).join('');
  if(openAgent!==null&&$('#agentDetail')?.open)$('#agentDetailBody').innerHTML=agentDetailHTML(openAgent);
  updateAgentClock();
