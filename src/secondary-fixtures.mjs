@@ -27,3 +27,14 @@ export function annotateFixtures(matches,secondary,now=Date.now()){
  return fixtureCorroboration.state==='conflict'?{...m,fixtureCorroboration,analysisPending:true,predictionReason:'Fixture sources disagree; forecast withheld',verification:{...m.verification,passed:false}}:{...m,fixtureCorroboration};
  });
 }
+
+// Evidence only: never substitute secondary IDs for primary ledger IDs.
+export function secondaryFinalEvidence(match,rows,now=Date.now()){
+ const kickoff=Date.parse(match?.kickoff);
+ if(!Number.isFinite(kickoff)||kickoff>=now||!match?.home||!match?.away||match.home===match.away)return {state:'unavailable'};
+ const candidates=(Array.isArray(rows)?rows:[]).filter(m=>m&&leagues[m.competition?.code]===match.league&&m.homeTeam?.name===match.home&&m.awayTeam?.name===match.away&&Date.parse(m.utcDate)===kickoff);
+ if(candidates.length!==1)return {state:candidates.length?'ambiguous':'not-found'};
+ const m=candidates[0],score=[m.score?.fullTime?.home,m.score?.fullTime?.away];
+ if(!Number.isSafeInteger(m.id)||m.id<=0||m.status!=='FINISHED'||m.score?.duration!=='REGULAR'||!score.every(n=>Number.isInteger(n)&&n>=0))return {state:'unavailable'};
+ return {state:'candidate',source:'football-data.org',secondaryId:String(m.id),league:match.league,home:match.home,away:match.away,kickoff:new Date(kickoff).toISOString(),score,regulationFinal:true};
+}
