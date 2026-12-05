@@ -20,4 +20,5 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node tests/worker-build-smoke.mjs
+      - run: node tests/worker-runtime-smoke.mjs
       - run: npm run deploy:check
