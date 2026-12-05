@@ -166,9 +166,9 @@ export class PredictionLedger{
    genuineCounts:{today:recommended.today,yesterday:recommended.yesterday,currentWeek:recommended.currentWeek,monthly:recommended.monthly,allTime:recommended.allTime},
    retrospective:recommendedRate(recommendedRetro),
    retrospectiveCounts:recommendedRetro,
-   target:0.75,
+   target:0.80,
    minimumProspectiveSettled:500,
-   progressTowardTarget:(()=>{const a=recommendedRate(recommended.allTime);return a?Math.round(a.winRate/0.75*10000)/10000:null;})(),
+   progressTowardTarget:(()=>{const a=recommendedRate(recommended.allTime);return a?Math.round(a.winRate/0.80*10000)/10000:null;})(),
    coverage:(()=>{const g=recommended.allTime;const settled=g.won+g.lost;const all=allTime.won+allTime.lost;return all?Math.round(settled/all*10000)/10000:null;})()
   }};
  }
