@@ -464,7 +464,7 @@ function newsMediaBlock(a){
 }
 function newsTagBadge(a){const tagLabel=({transfers:'Transfers',report:'Match Report',video:'Video',injury:'Injury',general:'News'})[a.tag]||a.tag;return a.tag?'<span class="news-tag news-tag-'+escapeHTML(a.tag)+'">'+escapeHTML(tagLabel)+'</span>':''}
 function newsConfirmationBadge(a){const map={confirmed:['Confirmed','confirmed'],reported:['Reported','reported'],rumor:['Rumor','rumor']};const m=map[a.confirmationStatus];return m?'<span class="news-tag news-confirm-'+m[1]+'">'+escapeHTML(m[0])+'</span>':''}
-function newsReliabilityBadge(a){if(!Number.isFinite(a.sourceReliability))return '';const r=a.sourceReliability;const label=r>=0.9?'Verified source':r>=0.8?'Credible source':r>=0.6?'Regional source':'Gossip outlet';return '<span class="news-reliability'+(r>=0.9?' high':r<0.6?' low':'')+'" title="Editorial source reliability '+Math.round(r*100)+'%">'+escapeHTML(label)+'</span>'}
+function newsReliabilityBadge(a){if(!Number.isFinite(a.sourceReliability))return '';const r=a.sourceReliability;const label=r>=0.9?'High-credibility source':r>=0.8?'Credible source':r>=0.6?'Regional source':'Gossip outlet';return '<span class="news-reliability'+(r>=0.9?' high':r<0.6?' low':'')+'" title="Editorial reliability '+Math.round(r*100)+'% — static editorial assessment of the publisher, not a measured factual score">'+escapeHTML(label)+'</span>'}
 function newsSourceCountBadge(a){return Number.isInteger(a.sourceCount)&&a.sourceCount>1?'<span class="news-source-count">'+a.sourceCount+' sources</span>':''}
 function newsRelatedTeams(a){const t=Array.isArray(a.relatedTeams)?a.relatedTeams:[];return t.length?'<span class="news-related-teams">'+t.map(x=>'<span class="news-team-chip">'+escapeHTML(shortName(x.name))+'</span>').join('')+'</span>':''}
 function newsIntelligenceBadges(a){return newsConfirmationBadge(a)+newsReliabilityBadge(a)+newsSourceCountBadge(a)+newsRelatedTeams(a)}
@@ -1067,3 +1067,65 @@ document.addEventListener('click',e=>{
  const sub=e.target.closest('[data-subnav]');
  if(sub)document.getElementById(sub.dataset.subnav)?.scrollIntoView({behavior:'smooth',block:'start'});
 });
+// ── Dark/light theme toggle (mission §9) + Global Football Explorer UI (§1, §2) ──
+function initTheme(){
+ const stored=localStorage.getItem('touchline-theme');
+ const prefersDark=matchMedia('(prefers-color-scheme: dark)').matches;
+ const theme=stored||(prefersDark?'dark':'light');
+ document.documentElement.setAttribute('data-theme',theme);
+ const btn=document.createElement('button');
+ btn.type='button';btn.className='theme-toggle';btn.id='themeToggle';
+ btn.setAttribute('aria-label','Toggle dark and light theme');
+ btn.title='Toggle theme';
+ btn.textContent=theme==='dark'?'☀':'☾';
+ btn.onclick=()=>{const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);localStorage.setItem('touchline-theme',next);btn.textContent=next==='dark'?'☀':'☾';};
+ const trig=$('#openSettings');
+ if(trig&&trig.parentElement)trig.parentElement.insertBefore(btn,trig);
+}
+const explorerState={loaded:false};
+function explorerHTML(cov,tree){
+ const cards=[['Competitions',cov.competitionsRegistered],['Countries',cov.countriesCoveredCount],['Confederations',Object.keys(cov.byConfederation).length],['Leagues',cov.byType.league||0],['Cups',cov.byType.cup||0],['International',((cov.byType['club-international']||0)+(cov.byType.international||0))]].map(([k,v])=>'<div class="coverage-card"><b>'+escapeHTML(String(v))+'</b><span>'+escapeHTML(k)+'</span></div>').join('');
+ const notCov=(cov.notCovered||[]).map(n=>'<li><b>'+escapeHTML(n.population)+'</b> — '+escapeHTML(n.reason)+'</li>').join('');
+ const comps=[];
+ for(const con of Object.keys(tree).sort())for(const conf of Object.keys(tree[con]))for(const country of Object.keys(tree[con][conf]))for(const c of tree[con][conf][country])comps.push({name:c.name,where:country==='Continental'?con+' · '+conf:country+' · '+conf,type:c.type});
+ const list=comps.map(c=>'<div class="explorer-comp"><b>'+escapeHTML(c.name)+'</b><span>'+escapeHTML(c.where)+' · '+escapeHTML(c.type)+'</span></div>').join('');
+ return '<div class="sectionhead"><h2>Global Football Explorer</h2><span class="meta">'+escapeHTML(String(cov.competitionsRegistered))+' discovered competitions · '+escapeHTML(String(cov.countriesCoveredCount))+' countries</span></div>'
+  +'<div class="coverage-grid">'+cards+'</div>'
+  +'<div class="coverage-not-covered"><h3>Not yet covered</h3><ul>'+notCov+'</ul></div>'
+  +'<div class="explorer-filters" id="explorerFilters"><label>Confederation<select id="xfConf"></select></label><label>Type<select id="xfType"></select></label><label>Gender<select id="xfGender"></select></label><label>Age group<select id="xfAge"></select></label></div>'
+  +'<div class="explorer-list" id="explorerList">'+list+'</div>'
+  +'<p class="meta">Discovered competitions (taxonomy) are separated from operational/verified coverage, which comes from live fixture feeds and prediction outputs. Unsupported filters return empty rather than invented entries.</p>';
+}
+async function renderExplorer(){
+ const panel=$('#explorerPanel');if(!panel)return;
+ panel.innerHTML='<p class="match-note">Loading global football explorer…</p>';
+ try{
+  const [covRes,treeRes]=await Promise.all([fetch('/explorer/coverage',{signal:AbortSignal.timeout(10000)}),fetch('/explorer/tree',{signal:AbortSignal.timeout(10000)})]);
+  if(!covRes.ok||!treeRes.ok)throw Error('Explorer unavailable');
+  const [cov,treeJson]=await Promise.all([covRes.json(),treeRes.json()]);
+  panel.innerHTML=explorerHTML(cov,treeJson.tree||{});
+  wireExplorerFilters();
+  explorerState.loaded=true;
+ }catch(e){panel.innerHTML='<p class="match-note">Global football explorer is temporarily unavailable. Please retry.</p>';}
+}
+function wireExplorerFilters(){
+ const vals={xfConf:['UEFA','AFC','CAF','CONCACAF','CONMEBOL','FIFA'],xfType:['league','cup','club-international','international'],xfGender:['men','women'],xfAge:['senior','u23','u21','u20','u19','u18','u17']};
+ for(const id of Object.keys(vals)){const sel=$('#'+id);if(sel)sel.innerHTML='<option value="">All</option>'+vals[id].map(o=>'<option>'+o+'</option>').join('');}
+ const apply=async()=>{const p=new URLSearchParams();for(const[k,id]of[['confederation','xfConf'],['type','xfType'],['gender','xfGender'],['ageGroup','xfAge']]){const v=$('#'+id)?.value;if(v)p.set(k,v);}try{const r=await fetch('/explorer/tree?'+p,{signal:AbortSignal.timeout(10000)});const j=await r.json();const list=$('#explorerList');if(!list)return;const comps=[];for(const con of Object.keys(j.tree||{}).sort())for(const conf of Object.keys(j.tree[con]))for(const country of Object.keys(j.tree[con][conf]))for(const c of j.tree[con][conf][country])comps.push('<div class="explorer-comp"><b>'+escapeHTML(c.name)+'</b><span>'+escapeHTML(country==='Continental'?con+' · '+conf:country+' · '+conf)+' · '+escapeHTML(c.type)+'</span></div>');list.innerHTML=comps.join('')||'<p class="match-note">No competitions match this filter on the current taxonomy (not yet covered).</p>';}catch{}};
+ for(const id of Object.keys(vals)){const sel=$('#'+id);if(sel)sel.onchange=apply;}
+}
+function initExplorer(){
+ const nav=document.querySelector('header nav');
+ if(nav){const a=document.createElement('a');a.href='#explorer';a.textContent='Explorer';a.onclick=e=>{e.preventDefault();toggleExplorer(true);};nav.appendChild(a);}
+ const main=document.querySelector('main');
+ if(main){const sec=document.createElement('section');sec.id='explorerPanel';sec.hidden=true;main.appendChild(sec);}
+ window.addEventListener('hashchange',()=>{const panel=$('#explorerPanel');if(panel)panel.hidden=true;document.querySelectorAll('nav a').forEach(a=>{if(a.textContent==='Explorer')a.classList.remove('on');});});
+}
+function toggleExplorer(show){
+ const panel=$('#explorerPanel');if(!panel)return;
+ panel.hidden=!show;
+ if(show&&!explorerState.loaded)renderExplorer();
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.textContent==='Explorer'&&show));
+ if(show){for(const id of ['#feature','#fixturesPanel','#agentsPanel','#siteHero','#overviewPerformance','#topPicks','#performancePanel','#teamProfile']){const el=$('#'+id);if(el)el.hidden=true;}const t=$('#title');if(t)t.textContent='Global Football Explorer';}
+}
+initTheme();initExplorer();

@@ -3,16 +3,21 @@
 // search/relevance scoring and trending. Every function here is pure and
 // side-effect free so it can be unit-tested without network or storage.
 //
-// No data is fabricated. Reliability scores are static editorial assessments of
+// No data is fabricated. Reliability scores are STATIC EDITORIAL ASSESSMENTS of
 // each configured publisher (official confederation feeds and major wire/legacy
-// publishers rate highest; gossip outlets rate lowest). Confirmation status is
-// derived from the publisher score plus keyword signals in the article text —
-// it never asserts a fact the sources did not report.
+// publishers rate highest; gossip outlets rate lowest) — they are NOT measured
+// factual reliability scores. Every enriched article carries
+// sourceReliabilityBasis:'editorial' + a note so the UI never presents them as
+// measured. Confirmation status never labels a headline 'confirmed' from
+// publisher score + keyword alone: uncertainty (speculation) and negation always
+// win, and 'confirmed' requires an explicit official-attribution signal from a
+// high-reliability source. Injury news is tagged and kept SEPARATE from
+// confirmed player availability and prediction inputs (see enrichArticle).
 
 // Editorial reliability scores (0..1) keyed by feed id (see NEWS_FEEDS).
 // Official confederation/federation feeds and major wire services rate highest;
 // transfer-rumour/gossip outlets rate lowest. Drives the reliability badge and
-// the confirmation-tier classifier.
+// the confirmation-tier classifier. Basis: editorial (not measured).
 export const SOURCE_RELIABILITY=Object.freeze({
  fifa:0.99, uefa:0.97, caf:0.95, afc:0.95, concacaf:0.93, conmebol:0.93, ofc:0.9,
  reuters:0.95, bbc:0.95, guardian:0.9, ap:0.9, sky:0.9, espn:0.85, nyt:0.85,
@@ -24,55 +29,77 @@ export function reliabilityOf(feedId){
  return Number.isFinite(v)?v:DEFAULT_RELIABILITY;
 }
 
-// Keyword signals. 'confirmed' requires an official-source attribution
-// (reliability>=0.9) AND confirmation verbs. 'rumor' is a rumour keyword from a
-// low-credibility source. Everything else from a credible source is 'reported'.
-const RUMOR_WORDS=/\b(rumou?rs?|gossip|reportedly|linked with|eyeing|monitoring|keen on|target(?:s|ed)?|interested in|poised to|could sign|may move|weighing up)\b/i;
-const CONFIRM_WORDS=/\b(officially|confirmed|signs? for|joins?|completes? (?:the )?move|medical|unveiled|announces?|reveals?|deal confirmed|agrees? (?:terms|deal))\b/i;
+// Speculative / uncertain signals. These ALWAYS win: a speculative headline can
+// never be 'confirmed', regardless of publisher score or confirm keywords.
+const SPECULATIVE_WORDS=/\b(rumou?rs?|gossip|reportedly|linked with|eyeing|monitoring|keen on|target(?:s|ed)?|interested in|poised to|could sign|may move|weighing up|apparent(?:ly)?|alleged(?:ly)?|said to|understood to|claim(?:s|ed)?|suggests?|reports? suggest|in talks)\b/i;
+// Negation / refutation signals. When present, a "confirmed" claim is being
+// denied or walked back — the article can never be 'confirmed'.
+const NEGATION_WORDS=/\b(denies|denied|denying|no deal|not (?:joining|signing|leaving|for sale|happening|going to|moving to)|rubbish(?:es|ed)?|rejects|rejected|rules out|ruled out|no truth|false|untrue|refutes|refuted|quashes|quashed|plays down|played down|contradicts|walks? back|backtracks?)\b/i;
+// Explicit official-attribution signals. 'confirmed' requires one of these AND
+// a high-reliability source — a confirm keyword alone is NOT enough. Tentative
+// signals (personal terms / medical / "agrees terms") are deliberately excluded
+// so "reportedly agrees deal" never becomes 'confirmed'.
+const OFFICIAL_CONFIRM=/\b(officially(?: confirmed)?|club confirm(?:s|ed)?|confirms?|confirmed|signs? for|joins?|completes? (?:the )?move|unveiled|announces?|reveals?|deal (?:is )?done)\b/i;
 
 // Three-tier confirmation status: 'confirmed' | 'reported' | 'rumor'.
+// Uncertainty and negation always win over confirmation (mission §6 + review).
 export function confirmationStatus({reliability=DEFAULT_RELIABILITY,title='',summary=''}={}){
  const text=String(title||'')+' '+String(summary||'');
- const isRumor=RUMOR_WORDS.test(text);
- const isConfirmed=CONFIRM_WORDS.test(text);
- if(isConfirmed&&reliability>=0.9)return 'confirmed';
- if(isRumor&&reliability<0.8)return 'rumor';
+ const hasSpeculative=SPECULATIVE_WORDS.test(text);
+ const hasNegation=NEGATION_WORDS.test(text);
+ const hasOfficial=OFFICIAL_CONFIRM.test(text);
+ // 'confirmed' requires explicit official attribution from a high-reliability
+ // source, with NO speculative and NO negation signal present.
+ if(hasOfficial&&!hasSpeculative&&!hasNegation&&reliability>=0.9)return 'confirmed';
  if(reliability>=0.8)return 'reported';
  return 'rumor';
 }
 
 // Normalize a headline into a comparison key for cross-source duplicate
-// detection: lowercase, strip diacritics + punctuation, collapse whitespace.
-// Two articles from different publishers about the same event collapse together.
+// detection, entity linking and search: lowercase, fold Latin diacritics, strip
+// punctuation (keeping letters/digits in ANY script), collapse whitespace.
+// Unicode property escapes preserve non-Latin scripts (Cyrillic, Arabic, CJK)
+// so global search and entity linking work for every federation. No truncation:
+// the previous 200-char cap harmed long headlines and global entity matching.
 export function normalizeTitle(title=''){
  return String(title||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-  .replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim().slice(0,200);
+  .replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
 }
 
+// Default cross-source dedupe window: stories published more than this many
+// hours apart are NOT duplicates (recurring weekly fixtures share headlines).
+export const DEDUPE_WINDOW_HOURS=72;
 // Two articles are duplicates when their normalized titles match exactly, OR
-// one title is a contiguous substring of the other (handles section-prefix
-// rewrites like "Transfer: <headline>") with a length guard so short or
-// templated headlines that differ by one entity ("Arsenal beat Chelsea" vs
-// "Arsenal beat Liverpool") do not collapse. Same-publisher matches never fold.
-export function areDuplicates(a,b){
+// one is a contiguous substring of the other with a length-ratio guard (so
+// "Arsenal beat Chelsea" does not fold with "Arsenal beat Chelsea 2-0 derby"),
+// AND they were published within the dedupe window. Same-publisher matches never
+// fold. Options: {windowHours} to tune the time window.
+export function areDuplicates(a,b,{windowHours=DEDUPE_WINDOW_HOURS}={}){
  if(!a||!b)return false;
  const sa=a.sourceName||a.sourceUrl, sb=b.sourceName||b.sourceUrl;
  if(sa&&sb&&sa===sb)return false;
+ const ta=Date.parse(a.publishedAt), tb=Date.parse(b.publishedAt);
+ if(Number.isFinite(ta)&&Number.isFinite(tb)){
+  const diffH=Math.abs(ta-tb)/3600000;
+  if(diffH>windowHours)return false;
+ }
  const na=normalizeTitle(a.title), nb=normalizeTitle(b.title);
  if(!na||!nb||na.length<12||nb.length<12)return false;
  if(na===nb)return true;
- const minLen=Math.min(na.length,nb.length);
- return minLen>=20&&(na.includes(nb)||nb.includes(na));
+ const minLen=Math.min(na.length,nb.length), maxLen=Math.max(na.length,nb.length);
+ return minLen>=20&&maxLen>0&&minLen/maxLen>=0.65&&(na.includes(nb)||nb.includes(na));
 }
 
-// Group articles into deduplicated story clusters. Each cluster keeps the
-// earliest article (by publishedAt) as the canonical story and records how many
-// distinct sources reported it. Returns canonical articles with sourceCount and
-// alsoReportedBy populated. Order follows first appearance.
-export function dedupeArticles(articles){
+// Group articles into deduplicated story clusters within the time window. Each
+// cluster keeps the earliest article (by publishedAt) as canonical and records
+// the distinct sources. corroboration distinguishes independent reporting
+// ('corroborated') from verbatim wire copy ('syndicated'); provenance preserves
+// every member's source/publishedAt so downstream UIs never lose the source
+// chain. Order follows first appearance.
+export function dedupeArticles(articles,{windowHours=DEDUPE_WINDOW_HOURS}={}){
  const groups=[];
  for(const a of Array.isArray(articles)?articles:[]){
-  const g=groups.find(grp=>areDuplicates(grp.canonical,a));
+  const g=groups.find(grp=>areDuplicates(grp.canonical,a,{windowHours}));
   if(g){
    g.sources.add(a.sourceName||a.sourceUrl||'');
    g.members.push(a);
@@ -83,7 +110,14 @@ export function dedupeArticles(articles){
  }
  return groups.map((g,idx)=>{
   const sources=[...g.sources].filter(Boolean);
-  return {...g.canonical,sourceCount:sources.length,alsoReportedBy:sources.filter(s=>s!==(g.canonical.sourceName||g.canonical.sourceUrl)).slice(0,6),storyGroupId:idx};
+  const sourceCount=sources.length;
+  // 'syndicated' = multiple sources carrying the same normalized summary text
+  // (verbatim wire copy); 'corroborated' = independent wording from multiple
+  // sources; 'single' = only one source.
+  const summaries=new Set(g.members.map(m=>normalizeTitle(m.summary||'')).filter(Boolean));
+  const corroboration=sourceCount<=1?'single':(summaries.size<=1?'syndicated':'corroborated');
+  const provenance=g.members.map(m=>({sourceName:m.sourceName||null,sourceUrl:m.sourceUrl||null,publishedAt:m.publishedAt||null,confirmationStatus:m.confirmationStatus||null}));
+  return {...g.canonical,sourceCount,alsoReportedBy:sources.filter(s=>s!==(g.canonical.sourceName||g.canonical.sourceUrl)).slice(0,6),storyGroupId:idx,corroboration,provenance};
  });
 }
 
@@ -109,7 +143,8 @@ export function linkEntities(text='',knownTeams=[]){
 
 // Injury / suspension / availability classification. True when the text
 // describes an injury, knock, suspension or return-from-injury story. Used to
-// tag the 'injury' category for the dedicated Injury & Availability agent.
+// tag the 'injury' category for the dedicated Injury & Availability agent and
+// to separate injury NEWS from confirmed player availability (see enrichArticle).
 const INJURY_WORDS=/\b(injur(?:y|ies|ed)|sidelined|knock|setback|ruled out|hamstring|ACL|cruciate|fitness|doubt|strain|fracture|break|suspended|ban|red[- ]card|miss(?:es|ed)?|returns? from injury|recovery|layout|weeks? out)\b/i;
 export function classifyInjury(title='',summary=''){
  return INJURY_WORDS.test(String(title||'')+' '+String(summary||''));
@@ -129,15 +164,17 @@ export function relevanceScore(article,q=''){
  return score;
 }
 
-// Search + filter + paginate over an in-memory article list.
-// Options: q, tag, league, team (matches relatedTeams), confirmation, page, limit.
+// Search + filter + paginate over an in-memory article list. PURE: never mutates
+// the input articles (the _score is attached to shallow copies and stripped from
+// the output). Options: q, tag, league, team, confirmation, page, limit.
 // Returns {articles, total, page, limit, hasMore}. Sorted by relevance when q
 // is present, otherwise by recency.
 export function searchArticles(articles,opts={}){
  const {q='',tag=null,league=null,team=null,confirmation=null,page=1,limit=30}={...opts};
  const query=normalizeTitle(q);
  const limitN=Math.max(1,Math.min(100,Math.abs(limit|0)||30));
- const filtered=(Array.isArray(articles)?articles:[]).filter(a=>{
+ const work=(Array.isArray(articles)?articles:[]).map(a=>({...a}));
+ const filtered=work.filter(a=>{
   if(tag&&a.tag!==tag)return false;
   if(league&&a.league!==league)return false;
   if(confirmation&&a.confirmationStatus!==confirmation)return false;
@@ -170,11 +207,19 @@ export function trendingArticles(articles,countsMap={},now=Date.now(),n=8){
   .slice(0,Math.max(1,n|0));
 }
 
-// Stamp a parsed article with reliability, confirmation status and related
-// teams. Pure: returns a new enriched article object.
+// Stamp a parsed article with reliability, confirmation status, related teams,
+// editorial-basis labeling and injury/availability separation. Pure: returns a
+// new enriched article object.
 export function enrichArticle(article,{feedId='',knownTeams=[]}={}){
  const reliability=reliabilityOf(feedId);
  const confirmation=confirmationStatus({reliability,title:article?.title,summary:article?.summary});
  const relatedTeams=linkEntities(String(article?.title||'')+' '+String(article?.summary||''),knownTeams);
- return {...article,feedId:article?.feedId||feedId||null,sourceReliability:reliability,confirmationStatus:confirmation,relatedTeams};
+ const base={...article,feedId:article?.feedId||feedId||null,sourceReliability:reliability,sourceReliabilityBasis:'editorial',sourceReliabilityNote:'Static editorial assessment of the publisher; not a measured factual reliability score.',confirmationStatus:confirmation,relatedTeams};
+ // Injury news is SEPARATE from confirmed player availability and prediction
+ // inputs. It is news about a possible absence, not an official lineup
+ // confirmation, and must not feed predictions without official verification.
+ if(classifyInjury(article?.title,article?.summary)){
+  return {...base,injuryNews:true,availabilityStatus:'unconfirmed',availabilityNote:'Injury news is reported, not confirmed player availability. Do not use as a prediction input without official lineup verification.'};
+ }
+ return base;
 }

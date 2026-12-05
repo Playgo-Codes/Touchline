@@ -898,3 +898,56 @@ table.rank-table tr.is-unavailable td .name-cell a{color:var(--muted)}
 #performanceMetrics .performance-metric{padding:8px 10px;border-radius:12px;min-height:0}
 #performanceMetrics .performance-metric small{font:600 11px/1.3 Arial,sans-serif;min-height:0;letter-spacing:0}
 #performanceMetrics .performance-metric strong{font-size:17px;line-height:1.15;margin-top:4px}
+/* Dark theme — applied via [data-theme="dark"] on <html>. Light is the default.
+   Prefers-color-scheme initializes the toggle; the user choice persists. */
+[data-theme="dark"] body{background:#0e1512;color:#d6ded9}
+[data-theme="dark"] header{background:#0a100e;border-bottom:1px solid #1d2a24}
+[data-theme="dark"] .brand{color:#eef3ef}
+[data-theme="dark"] nav a{color:#9fb0a6}
+[data-theme="dark"] nav a.on{color:#fff;border-color:#8cbf2f}
+[data-theme="dark"] .card,[data-theme="dark"] .agent,[data-theme="dark"] .agent-summary,[data-theme="dark"] .filters,[data-theme="dark"] .roster,[data-theme="dark"] .outcomes{background:#16221d;border-color:#283831;color:#d6ded9}
+[data-theme="dark"] select,[data-theme="dark"] input{background:#1a2620;border-color:#2e3d35;color:#e6ece8}
+[data-theme="dark"] .filters button{background:#16221d;border-color:#2e3d35;color:#d6ded9}
+[data-theme="dark"] .filters button[aria-pressed=true]{background:#17352b;color:#fff;outline:none;border-color:#17352b}
+[data-theme="dark"] .comp,[data-theme="dark"] .time,[data-theme="dark"] .meta,[data-theme="dark"] small{color:#94a59a}
+[data-theme="dark"] .hero{background:#12302a}
+[data-theme="dark"] .analyse{background:#16221d;border-color:#2e3d35;color:#c6f56b}
+[data-theme="dark"] dialog{background:#16221d;border-color:#283831;color:#d6ded9}
+[data-theme="dark"] dialog .close{background:#1a2620;color:#d6ded9}
+[data-theme="dark"] .match-note,[data-theme="dark"] .stat-heading,[data-theme="dark"] .roster summary{background:#1a2620;color:#b6c3bb}
+[data-theme="dark"] .player-stats span,[data-theme="dark"] .formation-grid>div{background:#1a2620}
+[data-theme="dark"] .event-row{border-bottom-color:#283831}
+[data-theme="dark"] .event-row small{color:#94a59a}
+[data-theme="dark"] .settings-trigger{background:#16221d;border-color:#2e3d35;color:#c6f56b}
+[data-theme="dark"] .settings-options label{border-color:#283831}
+[data-theme="dark"] .track{background:#283831}
+[data-theme="dark"] .news-reliability{background:#1a2620}
+[data-theme="dark"] .news-story{background:#16221d}
+/* Theme toggle button */
+.theme-toggle{flex:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid #d8e1da;border-radius:10px;background:#fff;color:#173c30;cursor:pointer}
+.theme-toggle:hover{background:#edf4ef}
+[data-theme="dark"] .theme-toggle{background:#16221d;border-color:#2e3d35;color:#c6f56b}
+[data-theme="dark"] .theme-toggle:hover{background:#1a2620}
+@media(max-width:600px){.theme-toggle{order:2}}
+/* Global Football Explorer + coverage dashboard */
+.explorer-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:#fff;border:1px solid #dce1e5;padding:12px;border-radius:8px;margin-bottom:14px}
+.explorer-filters label{margin:0;flex:1;min-width:120px;font-size:12px;display:grid;gap:4px}
+.explorer-filters select{width:100%;min-width:0}
+[data-theme="dark"] .explorer-filters{background:#16221d;border-color:#283831}
+.coverage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:12px 0}
+.coverage-card{background:#fff;border:1px solid #dce1e5;border-radius:10px;padding:14px}
+.coverage-card b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.coverage-card span{font-size:12px;color:#52616c}
+[data-theme="dark"] .coverage-card{background:#16221d;border-color:#283831}
+[data-theme="dark"] .coverage-card span{color:#94a59a}
+.coverage-not-covered{margin:12px 0}
+.coverage-not-covered li{font-size:13px;padding:6px 0;border-bottom:1px solid #e4e9e6}
+.coverage-not-covered li b{color:#875d12}
+[data-theme="dark"] .coverage-not-covered li{border-bottom-color:#283831}
+.explorer-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.explorer-comp{background:#fff;border:1px solid #dce1e5;border-radius:8px;padding:12px}
+.explorer-comp b{display:block;font-size:15px}
+.explorer-comp span{font-size:12px;color:#52616c}
+[data-theme="dark"] .explorer-comp{background:#16221d;border-color:#283831}
+[data-theme="dark"] .explorer-comp span{color:#94a59a}
+@media(max-width:560px){.explorer-filters label{min-width:42%}.explorer-filters label:first-child{flex-basis:100%}}

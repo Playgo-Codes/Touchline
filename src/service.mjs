@@ -12,6 +12,7 @@ import {collectFeedNews,NEWS_FEEDS,BREAKING_FEEDS,RUMOR_FEEDS} from './news-feed
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
 import {dedupeArticles,classifyInjury} from './news-intelligence.mjs';
+import {explorerTree,coverageSummary,searchExplorer,filterCompetitions,FILTER_VALUES} from './football-explorer.mjs';
 import {playerMatchLog,teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
@@ -498,6 +499,10 @@ export default {
    if(path==='/player-rank'&&request.method==='GET')return readPlayerRank(request,env);
    if(path==='/team-rank'&&request.method==='GET')return readTeamRank(request,env);
    if(path==='/news'&&request.method==='GET')return readNews(request,env);
+   if(path==='/explorer/tree'&&request.method==='GET'){const q=new URL(request.url).searchParams;const filters={continent:q.get('continent'),confederation:q.get('confederation'),country:q.get('country'),type:q.get('type'),tier:q.get('tier'),gender:q.get('gender'),ageGroup:q.get('ageGroup'),level:q.get('level')};return Response.json({filters:FILTER_VALUES,tree:explorerTree(filters)},{headers:{'Cache-Control':'public, max-age=300'}});}
+   if(path==='/explorer/coverage'&&request.method==='GET')return Response.json(coverageSummary(),{headers:{'Cache-Control':'public, max-age=300'}});
+   if(path==='/explorer'&&request.method==='GET'){const q=new URL(request.url).searchParams;const filters={continent:q.get('continent'),confederation:q.get('confederation'),country:q.get('country'),type:q.get('type'),tier:q.get('tier'),gender:q.get('gender'),ageGroup:q.get('ageGroup'),level:q.get('level')};const list=filterCompetitions(filters);return Response.json({filters:FILTER_VALUES,count:list.length,competitions:list},{headers:{'Cache-Control':'public, max-age=300'}});}
+   if(path==='/search'&&request.method==='GET'){const q=new URL(request.url).searchParams.get('q')||'';const page=Math.max(1,Math.abs(parseInt(new URL(request.url).searchParams.get('page')||'1',10)||1));const limit=Math.max(1,Math.min(100,Math.abs(parseInt(new URL(request.url).searchParams.get('limit')||'30',10)||30)));const res=searchExplorer(q);const start=(page-1)*limit;return Response.json({query:q,...res,results:res.results.slice(start,start+limit),page,limit,hasMore:start+limit<res.total},{headers:{'Cache-Control':'public, max-age=60'}});}
    if(path==='/profile-history'&&request.method==='GET')return profileHistory(request,env);
    if(path==='/league-profile'&&request.method==='GET')return leagueProfile(request,env);
    if(path==='/player-match-log'&&request.method==='GET')return playerMatchLog(request,env);
