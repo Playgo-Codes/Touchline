@@ -153,7 +153,7 @@ export class StrengthBook{
   const low={w00:this.low.w00*factor,w01:this.low.w01*factor,w10:this.low.w10*factor,w11:this.low.w11*factor,w:this.low.w*factor};
   const leagueHomeGoals=clamp(totals.hg/totals.w,this.cfg.leagueGoalsMin,this.cfg.leagueGoalsMax);
   const leagueAwayGoals=clamp(totals.ag/totals.w,this.cfg.leagueGoalsMin,this.cfg.leagueGoalsMax);
-  const mean=(leagueHomeGoals+leagueAwayGoals)/2;
+  
   // Decay-weighted Dixon-Coles rho grid search on low-score cells.
   let rho=0,best=-Infinity;
   for(let step=-15;step<=15;step++){
@@ -194,7 +194,7 @@ export class StrengthBook{
     scored+=w*row.gf;conceded+=w*row.ga;points+=w*(row.gf>row.ga?3:row.gf===row.ga?1:0);weight+=w;});
    return weight>0?{games:Math.min(s.form.length,this.cfg.formWindow),scored:scored/weight,conceded:conceded/weight,points:points/weight}:null;
   };
-  return {matches:this.count,leagueHomeGoals,leagueAwayGoals,leagueTotalGoals:mean,rho,team,meetings,form,cutoff:t};
+  return {matches:this.count,leagueHomeGoals,leagueAwayGoals,leagueTotalGoals:leagueHomeGoals+leagueAwayGoals,rho,team,meetings,form,cutoff:t};
  }
 }
 
