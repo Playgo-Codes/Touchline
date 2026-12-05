@@ -1,6 +1,10 @@
 import {readFileSync,readdirSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {feedLeagues} from './live.mjs';
 import {build} from 'esbuild';
+import {createHash} from 'node:crypto';
+const sourceHash=createHash('sha256');
+for(const file of readdirSync(new URL('./',import.meta.url)).filter(f=>f.endsWith('.mjs')||f.endsWith('.json')).filter(f=>f!=='generated.mjs').sort()){sourceHash.update(JSON.stringify([file,readFileSync(new URL(file,import.meta.url),'utf8')]));}
+const runtimeSourceFingerprint=sourceHash.digest('hex');
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const crestDir=new URL('crests/',import.meta.url);
@@ -18,6 +22,7 @@ const page=read('page.html')
   .replace('/*APP*/',()=>'const rankingLeagues='+JSON.stringify(feedLeagues.map(([name])=>name))+';\nconst crestImages='+JSON.stringify(crests)+';\n'+reasons+'\n'+read('dashboard.js'));
 
 writeFileSync(new URL('generated.mjs',import.meta.url),[
+  'export const runtimeSourceFingerprint='+JSON.stringify(runtimeSourceFingerprint)+';',
   'export const page='+JSON.stringify(page)+';',
   'export const verifiedFixtures='+JSON.stringify(JSON.parse(read('fixtures.json')))+';',
   'export const aiModel='+JSON.stringify(JSON.parse(read('ai-model.json')))+';',
