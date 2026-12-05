@@ -51,6 +51,25 @@ Team identity matching uses league-scoped provider aliases and verified provider
 
 Health responses distinguish checks from completed processing and report freshness per live provider. A stale or unavailable provider degrades the global watchdog even when another provider has a recent success.
 
+## Global competition discovery
+
+Touchline discovers competitions worldwide without source-code changes:
+
+1. The Discovery Agent enumerates the provider's own league catalogue (ESPN core API, 300 soccer leagues listed) and merges a curated candidate list covering all six confederations - including priority African candidates - into a persistent registry (Durable Object storage, sharded, capped at 2 000 competitions).
+2. Each candidate is verified against real provider data (league detail plus a scoreboard probe) before anything else happens. Competitions the provider does not carry stay in the registry as `insufficient evidence` or `provider unavailable` - visible, never silently dropped.
+3. Verified competitions join the bounded history collector rotation automatically (capped at 40 registry leagues beyond the curated base, at most three provider requests per visit, one league per five-minute slot).
+4. Evidence counts sync back into the registry every discovery step. Competitions may only advance one lifecycle step at a time: DISCOVERED -> RESEARCHING -> COLLECTING -> VALIDATING -> SHADOW -> VERIFIED -> ACTIVE, with side states for missing evidence, unavailable providers, degradation, suspension and discontinuation. Activation additionally requires a completed statistical validation and an explicit operator promotion flag - discovery alone can never activate predictions.
+5. Men's, women's and youth competitions live in separate registry populations and are never ranked against each other.
+
+Provider research - what each source covers, costs and licensing - is documented in `docs/provider-matrix.md`, including the verified finding that ESPN carries no Tanzanian competition today (the discovery pipeline keeps Tanzania queued for a licensed provider).
+
+Public endpoints:
+
+- `/competitions` - the registry with confederation, country, state, gender, type, search, pagination
+- `/discovery-health` - discovery agent receipt (last run, processed count, next run)
+
+The dashboard's Discover page shows the pipeline metrics, coverage by confederation, per-competition lifecycle state and evidence, with filters and lazy pagination.
+
 ## Worker endpoints
 
 - `/` — application

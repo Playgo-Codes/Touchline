@@ -3,7 +3,8 @@
 Touchline is a Cloudflare Worker. The dashboard is plain HTML, CSS and JS: `src/page.html`, `src/style.css` and `src/dashboard.js` are concatenated by `src/build.mjs`. There is no React, Tailwind or TypeScript.
 
 ## Bundle structure
-- Presentation helpers that need unit tests live in `src/dashboard-reasons.mjs`. `src/build.mjs` strips their `export` prefixes and inlines them ahead of `src/dashboard.js`, so keep that file free of imports and DOM access; tests import it directly.
+- Presentation helpers that need unit tests live in `src/dashboard-reasons.mjs` and `src/discovery-views.mjs`. `src/build.mjs` strips their `export` prefixes and inlines them ahead of `src/dashboard.js`, so keep those files free of imports and DOM access; tests import them directly.
+- Competition discovery and the registry live in `src/competition-discovery.mjs` and `src/competition-registry.mjs`. New competitions must never be activated automatically: activation requires the full lifecycle plus the `operatorPromotion` flag.
 
 ## Verify before pushing
 - `npm test` must pass (includes `tests/frontend-structure.test.mjs`).
