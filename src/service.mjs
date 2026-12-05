@@ -30,7 +30,7 @@ import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
 import {ledgerCSV,ledgerPage} from './ledger-page.mjs';
-import {page,verifiedFixtures} from './generated.mjs';
+import {page,verifiedFixtures,runtimeSourceFingerprint} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {fetchIntelligence,collectScheduledMatchIntelligence} from './match-intelligence.mjs';
@@ -308,7 +308,7 @@ export class SyncCoordinator {
       }
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       const candidates=new Map(await Promise.all([...new Set(eligible.map(m=>m.league))].map(async league=>[league,await this.agents.storage.get('prospective-candidate:'+league)])));
-      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow,candidates);
+      inserted=this.ledger.record(eligible.map(m=>({...m,runtimeSourceFingerprint,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow,candidates);
       recordingDiagnostics={checkedAt:new Date(recordingNow).toISOString(),total:forecasts.length,eligible:eligible.length,withTeam:eligible.filter(m=>m.recommendation?.team).length,withoutTeam:eligible.filter(m=>!m.recommendation?.team).length,inserted,alreadyRecorded:eligible.length-inserted,reasons};
       const ids=new Set(eligible.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       let recorded=0,identityConflicts=0;
@@ -494,7 +494,7 @@ export default {
    if(path==='/prediction-push-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/push-health');}
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
-   if(path==='/prediction-optimization-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/optimization-health');const data=await r.json();return Response.json({checkedAt:data.checkedAt??null,state:data.execution?.state??data.state??'waiting',attempts:data.execution?.attempts??null,scope:'Research diagnostics only',automaticPromotion:false},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/prediction-optimization-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/optimization-health');const data=await r.json();return Response.json({runtimeSourceFingerprint,checkedAt:data.checkedAt??null,state:data.execution?.state??data.state??'waiting',attempts:data.execution?.attempts??null,scope:'Research diagnostics only',automaticPromotion:false},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-failure-audit'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/failure-audit');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/admin')return new Response(adminPage.replace('</body>',adminHistoryProgressScript+'</body>'),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
