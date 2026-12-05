@@ -84,8 +84,10 @@ export class PredictionLedger{
  const empty=()=>({won:0,lost:0,pending:0,overdue:0,excluded:0,conflicting:0});
  const today=empty(),yesterday=empty(),currentWeek=empty(),monthly=empty(),leagues=new Map(),markets=Object.fromEntries(['oneXTwo','btts','over25'].map(k=>[k,empty()])),lossPatterns={draw:0,opponentWin:0};
  const overdueThreshold=ko=>Number.isFinite(ko)&&ko+10800000<=now;
- const mainState=(p,r)=>{if(r?.secondary?.state==='conflict')return 'conflicting';if(!p.recommendation?.team)return 'excluded';if(!r)return overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';if(r.correct===true)return 'won';if(r.correct===false)return 'lost';return 'excluded';};
- const marketState=(p,k,r,v)=>{if(r?.secondary?.state==='conflict')return 'conflicting';if(!qualifiedMarket(p,k))return 'excluded';if(!r)return overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';if(v?.abstained===true)return 'excluded';if(v?.correct===true)return 'won';if(v?.correct===false)return 'lost';return 'excluded';};
+ const lifecycle=new Map(this.sql.exec('SELECT r.id,r.state FROM recovery r JOIN predictions p ON p.id=r.id WHERE p.result IS NULL').toArray().map(row=>[row.id,row.state]));
+ const inactive=p=>['cancelled','rescheduled','postponed','suspended'].includes(lifecycle.get(p.id));
+ const mainState=(p,r)=>{if(r?.secondary?.state==='conflict')return 'conflicting';if(!p.recommendation?.team)return 'excluded';if(!r)return inactive(p)?'excluded':overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';if(r.correct===true)return 'won';if(r.correct===false)return 'lost';return 'excluded';};
+ const marketState=(p,k,r,v)=>{if(r?.secondary?.state==='conflict')return 'conflicting';if(!qualifiedMarket(p,k))return 'excluded';if(!r)return inactive(p)?'excluded':overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';if(v?.abstained===true)return 'excluded';if(v?.correct===true)return 'won';if(v?.correct===false)return 'lost';return 'excluded';};
  for(const row of rows){
   const p=JSON.parse(row.forecast),r=row.result?JSON.parse(row.result):null;
   const state=mainState(p,r);
@@ -129,7 +131,7 @@ export class PredictionLedger{
  const recommendedState=(p,r)=>{
   if(r?.secondary?.state==='conflict')return 'conflicting';
   if(p.recommendation?.recommendedPick!==true)return p.recommendation&&p.recommendation.recommendedPick===undefined?'legacy':'not-recommended';
-  if(!r)return overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';
+  if(!r)return inactive(p)?'excluded':overdueThreshold(Date.parse(p.kickoff))?'overdue':'pending';
   if(r.correct===true)return 'won';
   if(r.correct===false)return 'lost';
   return 'excluded';
