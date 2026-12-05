@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attachForecast} from '../src/predictions.mjs';
-import {PredictionLedger} from '../src/ledger.mjs';
+import {attachForecast,enrichForecasts} from '../src/predictions.mjs';
+import {PredictionLedger,snapshot} from '../src/ledger.mjs';
 import {rankPredictions} from '../src/ranking.mjs';
 import {verifyForecast,validatedForecastModels} from '../src/evidence.mjs';
 import {failureAudit,categoriseLoss} from '../src/failure-audit.mjs';
@@ -191,4 +191,21 @@ test('probability calibration bands are reported from genuine picks only',()=>{
  const report=failureAudit(rows);
  assert.equal(report.probabilityCalibration['very-high'].sample,6);
  assert.equal(report.probabilityCalibration['very-high'].observedAccuracy,Math.round(4/6*10000)/10000);
+});
+
+test('domestic and pooled ensemble forecasts preserve generation fingerprints in ledger',async()=>{
+ const provenance={runtimeSourceFingerprint:'a'.repeat(64),modelCompatibilityFingerprint:'b'.repeat(64)};
+ const cup={...fixture,league:'UEFA Champions League',providerId:'1002'};
+ const cache=new Map([['history:La Liga:2026',history()],['history:La Liga:2025',history(1)],['expanded-history:UEFA Champions League',history(2,'UEFA Champions League')]]);
+ const env={LIVE_CACHE:{get:async key=>cache.get(key)??null}};
+ const forecasts=await enrichForecasts([fixture,cup],env,now,provenance);
+ for(const f of forecasts){
+ assert.equal(f.model,'ensemble-v2',JSON.stringify({league:f.league,reason:f.predictionReason}));
+ assert.equal(f.runtimeSourceFingerprint,provenance.runtimeSourceFingerprint);
+ assert.equal(f.modelCompatibilityFingerprint,provenance.modelCompatibilityFingerprint);
+ const p=snapshot(f,now+1000);assert.ok(p);
+ assert.equal(p.modelCompatibilityFingerprint,provenance.modelCompatibilityFingerprint);
+ assert.equal(p.runtimeSourceFingerprint,provenance.runtimeSourceFingerprint);
+ }
+ assert.equal(forecasts[1].ensembleMode,'pool');
 });
