@@ -21,7 +21,7 @@
 | `npm test` | 437 passed, 0 failed, 0 skipped |
 | `npm run build` | Passed |
 | `npm audit --audit-level=high` | Passed; 0 vulnerabilities |
-| `npm run deploy:check` | Passed; 1,389.98 KiB upload, 710.87 KiB gzip |
+| `npm run deploy:check` | Passed; 1,411.65 KiB upload, 713.07 KiB gzip |
 | Browser acceptance | 9/9 combinations passed: Chromium, Firefox, WebKit at 390 x 844, 768 x 844, and 1280 x 844. Synthetic coverage includes fixture search/status filters, live score and prediction detail, team/player profile routes, settings, agents/news/rank navigation, and the overview performance section. |
 
 Browser checks use synthetic fixtures and mocked API responses. WebKit is browser-engine emulation, not testing on a physical iPhone. The browser suite does not claim exhaustive acceptance of every profile or ranking interaction.
