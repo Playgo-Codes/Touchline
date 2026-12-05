@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {playerImpactResearch} from '../src/player-impact-research.mjs';
+const fixture={id:'f',homeId:'h',awayId:'a',kickoff:'2026-12-05T15:00:00Z'};
+const base={fixtureId:'f',teamId:'h',confirmed:true,observedAt:'2026-12-05T10:00:00Z',provenance:{provider:'test',recordId:'r',url:'https://example.com',retrievedAt:'2026-12-05T11:00:00Z'}};
+const records=[{...base,playerId:'p',replacementId:'q',status:'injured'},{...base,playerId:'q',status:'available'}];
+const rating={teamId:'h',position:'FW',minutes:900,asOf:'2026-12-04T10:00:00Z',retrievedAt:'2026-12-04T11:00:00Z',provider:'test',recordId:'rating'};
+const ratings=[{...rating,playerId:'p',score:.85},{...rating,playerId:'q',score:.60}];
+test('confirmed replacement produces research-only quality difference',()=>{const x=playerImpactResearch(fixture,records,ratings);assert.equal(x.impacts.length,1);assert.ok(Math.abs(x.impacts[0].scoreDifference-.25)<1e-9);assert.equal(x.usedInProbability,false);});
+test('unknown replacement availability prevents impact',()=>assert.equal(playerImpactResearch(fixture,records.slice(0,1),ratings).impacts.length,0));
+test('invalid replacement ratings prevent impact',()=>{for(const patch of [{position:'GK'},{minutes:449},{score:2},{teamId:'a'},{retrievedAt:fixture.kickoff}])assert.equal(playerImpactResearch(fixture,records,[ratings[0],{...ratings[1],...patch}]).impacts.length,0);});
+test('missing and duplicate ratings fail closed',()=>{for(const rs of [[],[ratings[0]],[...ratings,ratings[1]]])assert.equal(playerImpactResearch(fixture,records,rs).impacts.length,0);});
+test('replacement cannot be counted twice',()=>{const x=playerImpactResearch(fixture,[...records,{...records[0],playerId:'p2'}],[...ratings,{...ratings[0],playerId:'p2'}]);assert.equal(x.impacts.length,1);assert.equal(x.unknown.length,1);});
