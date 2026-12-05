@@ -11,9 +11,14 @@ export class AgentRegistry {
   if(this.active.has(id))return {busy:true};
   const startedAt=new Date(this.clock()).toISOString();
   this.active.set(id,{id,state:'running',startedAt});
-  let old,entry,result;
+  let old,entry,result,backoffSkipped=false;
   try{
    old=await this.storage.get('agent:'+id);
+   if(Date.parse(old?.retryAt)>this.clock()){
+    backoffSkipped=true;
+    entry={state:'skipped',startedAt,finishedAt:new Date(this.clock()).toISOString(),skipReason:'Provider backoff',failureReason:old.failureReason};
+    return {state:'skipped',skipReason:entry.skipReason};
+   }
    result=await work();
    const resultState=result?.state;
    const processed=resultState==='completed'||Number.isSafeInteger(result?.processedCount)||result?.snapshotPublished===true;
@@ -34,7 +39,15 @@ export class AgentRegistry {
    entry.failureReason=entry.error;
    throw error;
   }finally{
-   try{if(entry){const failed=['failed','degraded'].includes(entry.state);entry.consecutiveFailures=failed?(old?.consecutiveFailures||0)+1:entry.state==='completed'?0:old?.consecutiveFailures||0;entry.recoveryState=failed?'retry-next-scheduled-cycle':entry.state==='completed'&&old?.consecutiveFailures?'recovered':entry.consecutiveFailures?'awaiting-success':null;entry.recoveryMemory=updateRecoveryMemory(old?.recoveryMemory,entry);entry.durationMs=Math.max(0,Date.parse(entry.finishedAt)-Date.parse(entry.startedAt));const scheduled=Date.parse(result?.nextScheduledAt);entry.nextScheduledAt=Number.isFinite(scheduled)&&scheduled>Date.parse(entry.finishedAt)?new Date(scheduled).toISOString():new Date(Date.parse(entry.finishedAt)+60000).toISOString();}      if(entry)await this.storage.put('agent:'+id,{id,...entry,dataSource:entry.activity?.source??old?.lastActivity?.source??null,healthState:['failed','stale','degraded'].includes(entry.state)?'degraded':entry.state==='completed'?'healthy':'waiting',lastChecked:entry.state==='waiting'?old?.lastChecked||null:entry.finishedAt,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,lastSuccessfulProcessing:result?.lastSuccessfulProcessing|| (entry.state==='completed'?entry.finishedAt:old?.lastSuccessfulProcessing||null),lastSuccessfulCheck:['checked','completed','skipped','degraded'].includes(entry.state)?entry.finishedAt:old?.lastSuccessfulCheck||old?.lastChecked||null,lastActivity:['completed','degraded'].includes(entry.state)?entry.activity:old?.lastActivity||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
+   try{if(entry){const failed=['failed','degraded'].includes(entry.state);entry.consecutiveFailures=failed?(old?.consecutiveFailures||0)+1:entry.state==='completed'?0:old?.consecutiveFailures||0;entry.recoveryState=failed?'retry-next-scheduled-cycle':entry.state==='completed'&&old?.consecutiveFailures?'recovered':entry.consecutiveFailures?'awaiting-success':null;entry.hardFailures=entry.state==='failed'?(old?.hardFailures||0)+1:entry.state==='completed'?0:old?.hardFailures||0;
+entry.retryAt=entry.state==='completed'?null:old?.retryAt||null;
+if(entry.state==='failed'){
+ const delay=entry.hardFailures<2?0:Math.min(900000,120000*2**Math.min(10,entry.hardFailures-2));
+ entry.retryAt=new Date(Date.parse(entry.finishedAt)+delay).toISOString();
+ entry.recoveryState=entry.hardFailures>=8?'circuit-open':delay?'backoff-scheduled':'retry-next-scheduled-cycle';
+}
+if(backoffSkipped)entry.recoveryState='backoff';
+entry.recoveryMemory=updateRecoveryMemory(old?.recoveryMemory,entry);entry.durationMs=Math.max(0,Date.parse(entry.finishedAt)-Date.parse(entry.startedAt));const scheduled=Date.parse(result?.nextScheduledAt);entry.nextScheduledAt=Number.isFinite(scheduled)&&scheduled>Date.parse(entry.finishedAt)?new Date(scheduled).toISOString():new Date(Math.max(Date.parse(entry.finishedAt)+60000,Date.parse(entry.retryAt)||0)).toISOString();}      if(entry)await this.storage.put('agent:'+id,{id,...entry,dataSource:entry.activity?.source??old?.lastActivity?.source??null,healthState:['failed','stale','degraded'].includes(entry.state)?'degraded':entry.state==='completed'?'healthy':'waiting',lastChecked:entry.state==='waiting'?old?.lastChecked||null:entry.finishedAt,lastSuccess:entry.state==='completed'?entry.finishedAt:old?.lastSuccess||null,lastSuccessfulProcessing:result?.lastSuccessfulProcessing|| (entry.state==='completed'?entry.finishedAt:old?.lastSuccessfulProcessing||null),lastSuccessfulCheck:['checked','completed','skipped','degraded'].includes(entry.state)?entry.finishedAt:old?.lastSuccessfulCheck||old?.lastChecked||null,lastActivity:['completed','degraded'].includes(entry.state)?entry.activity:old?.lastActivity||null,logs:[entry,...(old?.logs||[])].slice(0,10)});}finally{this.active.delete(id);}
   }
  }
  async status(){
