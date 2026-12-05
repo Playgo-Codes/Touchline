@@ -38,3 +38,16 @@ export function secondaryFinalEvidence(match,rows,now=Date.now()){
  if(!Number.isSafeInteger(m.id)||m.id<=0||m.status!=='FINISHED'||m.score?.duration!=='REGULAR'||!score.every(n=>Number.isInteger(n)&&n>=0))return {state:'unavailable'};
  return {state:'candidate',source:'football-data.org',secondaryId:String(m.id),league:match.league,home:match.home,away:match.away,kickoff:new Date(kickoff).toISOString(),score,regulationFinal:true};
 }
+
+// One bounded date query; callers must share the request budget across a cycle.
+export async function fetchSecondaryFinalRows(env,day,fetcher=fetch){
+ if(!env?.FOOTBALL_DATA_TOKEN)return {state:'unconfigured',rows:[]};
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return {state:'invalid-date',rows:[]};
+ try{
+ const response=await fetcher('https://api.football-data.org/v4/matches?dateFrom='+day+'&dateTo='+day,{headers:{'X-Auth-Token':env.FOOTBALL_DATA_TOKEN,Accept:'application/json'},signal:AbortSignal.timeout(5000)});
+ if(!response.ok)return {state:'http-error',httpStatus:response.status,rows:[]};
+ const data=await response.json();
+ if(!Array.isArray(data?.matches))return {state:'invalid-response',rows:[]};
+ return {state:'ready',rows:data.matches};
+ }catch{return {state:'request-failed',rows:[]};}
+}
