@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
 const secret='isolated-runtime-test-secret';
-const mf=new Miniflare({modules:true,scriptPath:'dist/server/index.js',compatibilityDate:'2026-11-30',bindings:{ADMIN_REPORT_SECRET:secret},kvNamespaces:['LIVE_CACHE'],durableObjects:{SYNC_COORDINATOR:{className:'SyncCoordinator',useSQLite:true}},durableObjectsPersist:false,kvPersist:false});
+const mf=new Miniflare({workers:[{name:'touchline-test',modules:true,scriptPath:'dist/server/index.js',compatibilityDate:'2026-11-30',bindings:{ADMIN_REPORT_SECRET:secret},kvNamespaces:['LIVE_CACHE'],durableObjects:{SYNC_COORDINATOR:{className:'SyncCoordinator',useSQLite:true}}}]});
 try{
  const url='https://touchline.test/prediction-optimization-health';
  assert.equal((await mf.dispatchFetch(url)).status,401);
