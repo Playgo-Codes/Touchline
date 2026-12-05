@@ -25,6 +25,7 @@ import {adminHistoryProgressScript} from './admin-history-progress.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot,publicSnapshot} from './schedule-cache.mjs';
 import {runOptimizationCycle} from './optimization-scheduler.mjs';
+import {measuredOptimizationReport} from './optimization-measured.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
@@ -183,6 +184,7 @@ export class SyncCoordinator {
   }
   if(path==='/history-import-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('openfootball-import-health')||{state:'waiting',jobs:{}});
   if(path==='/optimization-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('optimization-health')||{state:'waiting',automaticPromotion:false});
+  if(path==='/optimization-frontier'&&request.method==='GET')return Response.json(measuredOptimizationReport(),{headers:{'Cache-Control':'no-store'}});
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
   if(path==='/failure-audit'&&request.method==='GET'){
@@ -497,6 +499,7 @@ export default {
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-optimization-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/optimization-health');const data=await r.json();return Response.json({runtimeSourceFingerprint,modelCompatibilityFingerprint,checkedAt:data.checkedAt??null,state:data.execution?.state??data.state??'waiting',attempts:data.execution?.attempts??null,scope:'Research diagnostics only',automaticPromotion:false},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/optimization-frontier'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/optimization-frontier');}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-failure-audit'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/failure-audit');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/admin')return new Response(adminPage.replace('</body>',adminHistoryProgressScript+'</body>'),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});

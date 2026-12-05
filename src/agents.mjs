@@ -1,4 +1,4 @@
-export const taskIds=['fixtures','market','archive','live','learning','ledger','research','players','lineup','calibration','audit','rank','news','breaking','rumors','team-intelligence','competition-intelligence','prediction','risk','validation','recovery','supervisor'];
+export const taskIds=['fixtures','market','archive','live','learning','ledger','research','players','lineup','calibration','audit','rank','news','breaking','rumors','team-intelligence','competition-intelligence','prediction','risk','validation','recovery','supervisor','coverage'];
 export function agentFreshness(record,now=Date.now()){
  if(!record)return {state:'waiting',logs:[]};
  const stamp=Date.parse(record.finishedAt||record.startedAt);

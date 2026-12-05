@@ -9,9 +9,16 @@
 //
 // This module implements a two-tier recommendation system:
 //   Tier 1 — "verified recommended pick": the existing strict 9-gate system.
-//     Preserved unchanged. Target: ≥80% accuracy, low coverage.
+//     Preserved unchanged. Drives the 0.99 verified-prediction-coverage target.
 //   Tier 2 — "broad coverage pick": relaxed gates with draw-risk filtering.
-//     New. Target: ≥75% coverage, ≥75% accuracy.
+//     Drives the 0.90 recommendation-coverage target.
+//
+// Joint acceptance targets (supersede all prior targets — see optimization-policy.mjs):
+//   recommended win rate >= 0.85, recommendation coverage >= 0.90,
+//   verified prediction coverage >= 0.99 — all on the same eligible population.
+// Measured frontier (walk-forward 2021-2025, 3,828 test holdout): Tier 1 76.7%
+// @ 10.87% coverage [72.3, 80.6]; Tier 2 65.7% @ 31.06% [62.9, 68.3]. The
+// 85/90/99 bar is not yet attained; thresholds are NOT lowered to fake coverage.
 //
 // Tier 2 relaxes:
 //   - Calibrated probability threshold: 0.55 (was 0.68)
@@ -52,7 +59,8 @@ export const BROAD_COVERAGE_THRESHOLDS=Object.freeze({
 
 /**
  * Broad-coverage recommendation decision.
- * Uses relaxed gates + draw-risk filtering to achieve ≥75% coverage.
+ * Uses relaxed gates + draw-risk filtering to expand recommendation coverage
+ * toward the 0.90 target (measured 31.06% on the test holdout — see frontier).
  * Returns a recommendation object with tier='broad-coverage' so the ledger
  * can track it separately from tier-1 verified recommended picks.
  */
