@@ -123,7 +123,7 @@ export async function liveFeed(env,force=false,storage=null){
    freshnessSuccess:success.length>0,
    historyRecovery:{league:historyLeague,date:historyDate,ok:historical.ok,count:historical.games.filter(g=>g.status==='finished').length,error:historical.error||null},
    games,
-   providers:results.map(r=>({league:r.league,online:r.ok,unsupported:isUnsupportedProvider(r),consecutiveFailures:r.ok?0:(prior(r.league)?.consecutiveFailures||0)+Number(!r.skipped),retryAt:r.ok?null:r.skipped?prior(r.league)?.retryAt||null:[403,429].includes(r.status)?new Date(Date.parse(now)+Math.max(Number(r.retryAfterMs)||0,Math.min(1800000,120000*2**Math.min(prior(r.league)?.consecutiveFailures||0,4)))).toISOString():null,lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
+   providers:results.map(r=>({league:r.league,online:r.ok,unsupported:isUnsupportedProvider(r),consecutiveFailures:r.ok?0:(prior(r.league)?.consecutiveFailures||0)+Number(!r.skipped),retryAt:r.ok?null:r.skipped?prior(r.league)?.retryAt||null:providerRetryAt(r,prior(r.league),Date.parse(now)),lastError:r.error||null,matchCount:games.filter(g=>g.league===r.league).length,lastSuccess:r.ok?now:saved?.providers?.find(p=>p.league===r.league)?.lastSuccess||null}))
   };
   liveMemory=next;
   try{if(storage){await storage.put('scoreboard-v1',next);next.persisted=true}else if(env?.LIVE_CACHE){await env.LIVE_CACHE.put('scoreboard',JSON.stringify(next),{expirationTtl:86400});next.persisted=true}}catch(error){console.error('Live feed KV write failed',error?.message||'Unknown error')}
@@ -151,4 +151,15 @@ export function mergeLive(matches,feed){
   }
  }
  return out.map(m=>m.status==='live'?m:{...m,minute:null,matchClock:null,half:null}).sort((a,b)=>a.kickoff.localeCompare(b.kickoff));
+}
+
+export function providerRetryAt(result,previous,now){
+ if(result.ok)return null;
+ const failures=Math.max(0,Number(previous?.consecutiveFailures)||0);
+ const status=result.status;
+ const transient=status>=500||status===undefined;
+ if(![401,403,429].includes(status)&&!(transient&&failures>=1))return null;
+ const base=[401,403].includes(status)?300000:120000;
+ const delay=Math.max(Number(result.retryAfterMs)||0,Math.min(1800000,base*2**Math.min(failures,4)));
+ return new Date(now+delay).toISOString();
 }
