@@ -1,3 +1,4 @@
+import {liveEvidenceForecast} from './live-evidence-forecast.mjs';
 import {summarizeRankRun} from './rank-run.mjs';
 import {taskIds} from './agents.mjs';
 import {summarizeHistory} from './history-summary.mjs';
@@ -96,7 +97,7 @@ async function schedule(request,env){
    return match;
   }
   if(!['finished','live'].includes(match.status))return match;
-  if(match.status==='live')return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||r.retroactive?'conflict':r.state,predictedTeam:same&&!r.retroactive?r.team:null,originalProbability:same&&!r.retroactive?r.winProbability:null};
+  if(match.status==='live')return {...match,liveForecast:liveEvidenceForecast(match,now),predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||r.retroactive?'conflict':r.state,predictedTeam:same&&!r.retroactive?r.team:null,originalProbability:same&&!r.retroactive?r.winProbability:null};
   return {...match,predictionReview:!reviews?'unavailable':!r?'not-recorded':!same||(r.score&&JSON.stringify(r.score)!==JSON.stringify(match.score))?'conflict':r.state,retroactive:same&&r.retroactive===true,predictedTeam:same?r.team:null,marketResults:same&&r.state!=='conflict'&&JSON.stringify(r.score)===JSON.stringify(match.score)?r.markets:null};
  });
  // Settled ledger history is independent of the rolling fixture window.
