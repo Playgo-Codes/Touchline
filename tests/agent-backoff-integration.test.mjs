@@ -13,7 +13,7 @@ test('hard failures back off, persist across restart, and recover automatically'
  let called=0;
  const success=async()=>{called++;return {state:'completed',processedCount:1}};
  assert.equal((await registry.run('news',success)).state,'skipped');
- assert.equal(called,0);now+=120000;
+ assert.equal(called,0);assert.equal(map.get('agent:news').healthState,'degraded');now+=120000;
  await registry.run('news',success);
  assert.equal(called,1);assert.equal(map.get('agent:news').hardFailures,0);
  assert.equal(map.get('agent:news').retryAt,null);
@@ -26,3 +26,5 @@ test('degraded work does not escalate hard failure backoff',async()=>{
  assert.equal(map.get('agent:news').hardFailures,1);
  assert.equal(map.get('agent:news').consecutiveFailures,5);
 });
+
+test('agent supplied schedule cannot bypass backoff deadline',async()=>{const now=Date.UTC(2026,11,5),map=new Map();const registry=new AgentRegistry({get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)},()=>now);const fail=async()=>({state:'failed',nextScheduledAt:new Date(now+1000).toISOString()});await registry.run('news',fail);await registry.run('news',fail);assert.equal(Date.parse(map.get('agent:news').nextScheduledAt),now+120000);});
