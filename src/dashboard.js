@@ -231,7 +231,8 @@ function inPerformancePeriod(m){
  if(period==='season'){const d=new Date(),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);return Date.parse(m.kickoff)>=Date.UTC(year,6,1);}
  return true;
 }
-function visible(){const d=chosenDate();return data.matches.filter(m=>matchesBoardScope(m)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&matchesPrediction(m)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
+function kickoffOrder(a,b){return Date.parse(a.kickoff)-Date.parse(b.kickoff)||String(a.league??'').localeCompare(String(b.league??''))||String(a.home??'').localeCompare(String(b.home??''))}
+function visible(){const d=chosenDate();return data.matches.filter(m=>matchesBoardScope(m)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&matchesPrediction(m)).sort((a,b)=>status==='finished'?kickoffOrder(b,a):kickoffOrder(a,b))}
 function fillTeams(){
  const select=$('#team'),names=teams();
  select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');
@@ -245,7 +246,7 @@ function fixtureList(page){
  const ranked=candidates.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,boardWinBand,$('#performancePeriod')?.value]);
  if(signature!==historySignature){historySignature=signature;historyPage=1;}
- const all=page==='overview'&&status==='upcoming'?(ranked.length?ranked.slice(0,15):(candidates.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000).slice(0,15))):candidates;
+ const all=page==='overview'&&status==='upcoming'?candidates.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000).slice(0,15):candidates;
  // Verified picks headline the board; baseline/shadow forecasts (probs + pick, not pending) count as predictions too,
  // so the "no ranking" banner only appears when upcoming fixtures have NO usable prediction at all.
  const hasPrediction=candidates.some(m=>m.status==='upcoming'&&!m.analysisPending&&!m.predictionReason&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.recommendation?.team);
@@ -887,9 +888,9 @@ function details(m){if((m.cafShadow||m.mode==='shadow')&&matchStatus(m)==='upcom
   +''+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
   +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'
   +headToHeadHTML(m)
-  +'<details><summary>Prediction evidence</summary><p class="meta">Prospective calibration not established. Evidence quality: '+escapeHTML(m.confidenceGrade?.grade?.replaceAll('-',' ')||'Not assessed')+' · '+escapeHTML(String(m.evidenceScore?.score??'Unavailable'))+' / 100. Not a guarantee of correctness.</p></details>'
-+'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+escapeHTML(key)+'">Re-analyse</button></div>'
-  +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p></div>';
+  +'<section class="forecast-review"><details class="forecast-disclosure"><summary>Prediction evidence</summary><p class="meta">Prospective calibration not established. Evidence quality: '+escapeHTML(m.confidenceGrade?.grade?.replaceAll('-',' ')||'Not assessed')+' · '+escapeHTML(String(m.evidenceScore?.score??'Unavailable'))+' / 100. Not a guarantee of correctness.</p></details>'
++'<div class="forecast-refresh"><div class="forecast-refresh-heading"><h3>Forecast updates</h3><button type="button" class="forecast-refresh-button" data-analyse="'+escapeHTML(key)+'">↻ Re-analyse</button></div><p class="meta">Last analysis: '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'</div>'
+  +'<details class="forecast-disclosure"><summary>AI Agent analysis</summary><p>'+escapeHTML(aiText(m))+'</p></details><div class="forecast-sources"><span>Data sources</span><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source · '+day(data.fixtureDate)+'</a><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs · '+day(data.statsDate)+'</a></div></section></div>';
 }
 async function loadIntelligence(m,host){
  if(host.dataset.busy==='true')return;
