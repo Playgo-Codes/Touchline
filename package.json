@@ -1,11 +1,14 @@
 {
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "playwright": "^1.65.2",
     "wrangler": "^4.169.1"
   },
   "scripts": {
     "build": "node src/build.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:performance": "node tests/performance-bench.mjs",
+    "test:browser": "node tests/browser-ui-acceptance.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "deploy:check": "wrangler deploy --dry-run --outdir dist/check"

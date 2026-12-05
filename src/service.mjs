@@ -1,6 +1,5 @@
 import {summarizeRankRun} from './rank-run.mjs';
-import {taskIds} from './agents.mjs';
-import {summarizeHistory} from './history-summary.mjs';
+import {forwardPublicHealth,publicHealthReport} from './public-health.mjs';
 import {readGlobalTeams} from './global-team-rank.mjs';
 import {topWinPicks,dailyPickMinimum} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
@@ -27,7 +26,6 @@ import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
 import {ledgerCSV,ledgerPage} from './ledger-page.mjs';
-import {page,verifiedFixtures} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {fetchIntelligence,collectScheduledMatchIntelligence} from './match-intelligence.mjs';
@@ -39,6 +37,7 @@ import {failureAudit} from './failure-audit.mjs';
 import {forecastPolicy,forecastStatus} from './forecast-policy.mjs';
 import {calibrationReview} from './calibration.mjs';
 import {AgentRegistry} from './agents.mjs';
+import {page,verifiedFixtures} from './generated.mjs';
 import {liveFeed,feedLeagues} from './live.mjs';
 import {healthSummary} from './health.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
@@ -116,6 +115,9 @@ export class SyncCoordinator {
  constructor(ctx,env){this.env=env;this.pushSQL=ctx.storage.sql;this.newsSocial=new NewsSocial(ctx.storage.sql);this.pending=null;this.agents=new AgentRegistry(ctx.storage);this.ledger=new PredictionLedger(ctx.storage.sql);this.ledgerBusy=false;this.intelligencePending=new Map();this.intelligenceCache=new Map();this.intelligenceWindow=0;this.intelligenceCount=0;}
  async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/public-health'&&request.method==='GET'){
+   return publicHealthReport(this.agents.storage,this.env);
+  }
   if(path==='/published-forecast'&&request.method==='GET'){
    const snapshot=this.publishedForecast??await this.env.LIVE_CACHE.get(scheduleCacheKey,'json');
    return Response.json(snapshot,{status:snapshot?200:503});
@@ -504,11 +506,7 @@ export default {
    if(path==='/news-engagement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement?id='+encodeURIComponent(new URL(request.url).searchParams.get('id')||''));}
    if(path==='/rank-movement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-movement'+new URL(request.url).search);}
    if(path==='/public-health'&&request.method==='GET'){
-    const records=await Promise.all(taskIds.map(id=>this.agents.storage.get('agent:'+id)));
-    const states={};for(const r of records){const s=r?.state||'waiting';states[s]=(states[s]||0)+1;}
-    const rank=await Promise.all(['rank-monitor','player-rank-monitor','competition-strength-monitor'].map(k=>this.agents.storage.get(k)));
-    const history=summarizeHistory(await expandedHistoryHealth(this.env));
-    return Response.json({generatedAt:new Date().toISOString(),agents:{total:taskIds.length,states},rank:{team:rank[0]?.state??'waiting',player:rank[1]?.state??'waiting',competition:rank[2]?.state??'waiting'},history},{headers:{'Cache-Control':'no-store'}});
+    return forwardPublicHealth(env);
    }
   if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}

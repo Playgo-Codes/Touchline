@@ -1,7 +1,7 @@
 import {feedLeagues,parseLive} from './live.mjs';
 export async function recoverResults(ledger,now=Date.now(),fetcher=fetch){
  const pending=ledger.recoveryCandidates(now);
- let checked=0,settled=0,errors=0,postponed=0,cancelled=0,unsupported=0,deferred=0;
+ let checked=0,settled=0,errors=0,postponed=0,cancelled=0,unsupported=0,deferred=0,conflicts=0;
  const requests=new Map();
  for(const p of pending){
   const leagueId=feedLeagues.find(([name])=>name===p.league)?.[1];
@@ -20,14 +20,17 @@ export async function recoverResults(ledger,now=Date.now(),fetcher=fetch){
    return await r.json();
    })());
    const games=parseLive(await requests.get(key),p.league).filter(m=>m.providerId===p.providerId);
-   const count=ledger.reconcile(games,now);
+   const results=new Map(games.map(m=>[JSON.stringify([m.home,m.away,m.kickoff,m.status,m.score??null,m.regulationFinal]),m]));
+   if(results.size>1){conflicts++;ledger.noteRecovery(p.id,now,'conflicting provider results');continue;}
+   const match=[...results.values()];
+   const count=ledger.reconcile(match,now);
    settled+=count;
-   const byId=games.find(m=>m.providerId===p.providerId);
+   const byId=match[0];
    const note=!byId?(p.recoveryState||'not found'):(byId.home!==p.home||byId.away!==p.away)?'identity mismatch':byId.kickoff!==p.kickoff?'rescheduled':byId.status==='finished'?(count?'settled':byId.regulationFinal?'settlement rejected':'non-regulation final'):byId.status;
    if(byId?.status==='postponed')postponed++;
    if(byId?.status==='cancelled')cancelled++;
    ledger.noteRecovery(p.id,now,note);
   }catch(error){errors++;const reason='provider error: '+String(error?.message||error).slice(0,120);ledger.noteRecovery(p.id,now,reason);console.warn('Result recovery failed for',p.id,reason);}
  }
- return {checked,settled,errors,postponed,cancelled,unsupported,deferred,providerRequests:requests.size};
+ return {checked,settled,errors,postponed,cancelled,unsupported,deferred,conflicts,providerRequests:requests.size};
 }
