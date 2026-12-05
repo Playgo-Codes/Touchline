@@ -50,7 +50,8 @@ export function confirmationStatus({reliability=DEFAULT_RELIABILITY,title='',sum
  const hasOfficial=OFFICIAL_CONFIRM.test(text);
  // 'confirmed' requires explicit official attribution from a high-reliability
  // source, with NO speculative and NO negation signal present.
- if(hasOfficial&&!hasSpeculative&&!hasNegation&&reliability>=0.9)return 'confirmed';
+ // Headline wording is not verified primary evidence; never promote it to confirmed.
+ // Official confirmation requires a separate verified evidence pipeline.
  if(reliability>=0.8)return 'reported';
  return 'rumor';
 }
@@ -79,7 +80,8 @@ export function areDuplicates(a,b,{windowHours=DEDUPE_WINDOW_HOURS}={}){
  const sa=a.sourceName||a.sourceUrl, sb=b.sourceName||b.sourceUrl;
  if(sa&&sb&&sa===sb)return false;
  const ta=Date.parse(a.publishedAt), tb=Date.parse(b.publishedAt);
- if(Number.isFinite(ta)&&Number.isFinite(tb)){
+ if(!Number.isFinite(ta)||!Number.isFinite(tb))return false;
+ {
   const diffH=Math.abs(ta-tb)/3600000;
   if(diffH>windowHours)return false;
  }
@@ -115,7 +117,7 @@ export function dedupeArticles(articles,{windowHours=DEDUPE_WINDOW_HOURS}={}){
   // (verbatim wire copy); 'corroborated' = independent wording from multiple
   // sources; 'single' = only one source.
   const summaries=new Set(g.members.map(m=>normalizeTitle(m.summary||'')).filter(Boolean));
-  const corroboration=sourceCount<=1?'single':(summaries.size<=1?'syndicated':'corroborated');
+  const corroboration=sourceCount<=1?'single':(summaries.size<=1?'syndicated':'multi-source');
   const provenance=g.members.map(m=>({sourceName:m.sourceName||null,sourceUrl:m.sourceUrl||null,publishedAt:m.publishedAt||null,confirmationStatus:m.confirmationStatus||null}));
   return {...g.canonical,sourceCount,alsoReportedBy:sources.filter(s=>s!==(g.canonical.sourceName||g.canonical.sourceUrl)).slice(0,6),storyGroupId:idx,corroboration,provenance};
  });
