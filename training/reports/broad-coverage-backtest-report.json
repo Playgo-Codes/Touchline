@@ -1,0 +1,209 @@
+{
+  "model": "ensemble-v2 + two-tier recommendation",
+  "method": "Walk-forward chronological; strictly prior evidence only; temperature fitted on tuning window (65-80%); evaluated on untouched test holdout (80-100%)",
+  "dataSources": [
+    "football-data.co.uk"
+  ],
+  "seasons": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "leagues": [
+    "Premier League",
+    "La Liga",
+    "Bundesliga",
+    "Serie A",
+    "Ligue 1",
+    "Eredivisie",
+    "Primeira Liga",
+    "Turkish Super Lig",
+    "EFL Championship",
+    "Scottish Premiership",
+    "Belgian Pro League",
+    "Greek Super League"
+  ],
+  "totalMatches": 20354,
+  "predictions": 19139,
+  "split": {
+    "tuning": {
+      "start": 12440,
+      "count": 2871
+    },
+    "test": {
+      "start": 15311,
+      "count": 3828
+    }
+  },
+  "tier1_verified": {
+    "scope": "Existing strict 9-gate system (threshold 0.68, draw margin 0.10, agreement, risk, venue sample 6, freshness 24h)",
+    "settled": 416,
+    "won": 319,
+    "lost": 97,
+    "accuracy": 0.7668,
+    "coverage": 0.1087,
+    "confidence95": [
+      0.7231,
+      0.8056
+    ],
+    "drawLosses": 63,
+    "opponentWinLosses": 34,
+    "meets500": false
+  },
+  "tier2_broad_coverage": {
+    "scope": "Relaxed gates (threshold 0.55, draw margin 0.06, partial agreement OK, moderate risk OK, venue sample 4, freshness 48h) + draw-risk filter (max draw 0.28) + opponent floor (0.35)",
+    "settled": 1189,
+    "won": 781,
+    "lost": 408,
+    "accuracy": 0.6569,
+    "coverage": 0.3106,
+    "confidence95": [
+      0.6293,
+      0.6834
+    ],
+    "drawLosses": 248,
+    "opponentWinLosses": 160,
+    "meets500": true
+  },
+  "combined": {
+    "scope": "Tier 1 OR Tier 2 — any pick from either tier counts",
+    "settled": 1189,
+    "won": 781,
+    "lost": 408,
+    "accuracy": 0.6569,
+    "coverage": 0.3106,
+    "confidence95": [
+      0.6293,
+      0.6834
+    ],
+    "verifiedPicks": 416,
+    "broadCoveragePicks": 773,
+    "drawLosses": 248,
+    "opponentWinLosses": 160
+  },
+  "accuracyCoverageFrontier": [
+    {
+      "threshold": 0.5,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.55,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.6,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.65,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.68,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.7,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.75,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    },
+    {
+      "threshold": 0.8,
+      "settled": 1189,
+      "won": 781,
+      "lost": 408,
+      "accuracy": 0.6569,
+      "coverage": 0.3106,
+      "confidence95": [
+        0.6293,
+        0.6834
+      ],
+      "drawLosses": 248,
+      "opponentWinLosses": 160,
+      "meets500": true
+    }
+  ],
+  "generatedAt": "2026-12-05T08:05:34.495Z"
+}
