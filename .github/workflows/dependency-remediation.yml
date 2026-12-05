@@ -1,0 +1,29 @@
+name: Dependency remediation candidate
+on:
+  push:
+    branches: [fix/integration-fixture-recovery]
+    paths: [.github/workflows/dependency-remediation.yml]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm audit fix --package-lock-only --ignore-scripts
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - run: npm run deploy:check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patched-dependency-lock
+          path: |
+            package.json
+            package-lock.json
