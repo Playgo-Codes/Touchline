@@ -1,3 +1,4 @@
+import {recommendPick} from './recommendation-engine.mjs';
 import {validShadow} from './model-comparison.mjs';
 const valid=p=>Array.isArray(p)&&p.length===3&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=1)&&Math.abs(p.reduce((a,b)=>a+b,0)-1)<1e-6;
 export async function freezeCandidate(storage,league,fitted,now=Date.now()){
@@ -10,5 +11,8 @@ export async function freezeCandidate(storage,league,fitted,now=Date.now()){
 export function prospectiveShadow(candidate,forecast,now=Date.now()){
  const frozen=Date.parse(candidate?.frozenAt),recorded=Date.parse(forecast?.recordedAt),kickoff=Date.parse(forecast?.kickoff),w=candidate?.championWeight;
  if(!candidate?.id||candidate.league!==forecast?.league||candidate.championModel!==forecast?.model||candidate.challengerModel!==forecast?.challenger?.model||!Number.isFinite(w)||w<.5||w>=1||!Number.isFinite(frozen)||!Number.isFinite(recorded)||!Number.isFinite(kickoff)||!Number.isFinite(now)||frozen>recorded||recorded>now||now>=kickoff||!valid(forecast.probs)||!validShadow(forecast.challenger))return null;
- return {candidateId:candidate.id,recordedAt:new Date(now).toISOString(),probs:forecast.probs.map((p,i)=>w*p+(1-w)*forecast.challenger.probs[i]),mode:'prospective-shadow',automaticPromotion:false};
+ const probs=forecast.probs.map((p,i)=>w*p+(1-w)*forecast.challenger.probs[i]);
+ const inputs=forecast.recommendationInputs;
+ const recommendation=inputs?.policy==='recommendation-v2'&&inputs.home===forecast.home&&inputs.away===forecast.away&&inputs.league===forecast.league?recommendPick({...inputs,probs}):null;
+ return {candidateId:candidate.id,recordedAt:new Date(now).toISOString(),probs,recommendation,mode:'prospective-shadow',automaticPromotion:false};
 }
