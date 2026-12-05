@@ -34,17 +34,24 @@ for(const [name,type] of Object.entries({Chromium:chromium,Firefox:firefox,WebKi
    const cards=page.locator('#cards [data-match]');
    await cards.first().waitFor();
    assert.ok(await cards.count()>=2,`${name} ${width}px should render synthetic fixtures`);
-   const filterToggle=page.locator('.filters-wrap > summary');
-   if(await filterToggle.isVisible() && !(await page.locator('#search').isVisible()))await filterToggle.click();
+   async function openFilters(){
+    const toggle=page.locator('.filters-wrap > summary');
+    if(await toggle.isVisible() && !(await page.locator('#search').isVisible()))await toggle.click();
+    await page.locator('#search').waitFor({state:'visible'});
+   }
+   await openFilters();
    await page.locator('#search').fill('Arsenal');
    assert.equal(await cards.count(),1,`${name} ${width}px team search`);
    await page.locator('#clearFilters').click();
+   await openFilters();
    await page.locator('[data-status="live"]').click();
    assert.equal(await cards.count(),1,`${name} ${width}px live status filter`);
    assert.match(await cards.first().innerText(),/Liverpool/);
    assert.match(await cards.first().innerText(),/1/);
    assert.match(await cards.first().innerText(),/0/);
+   await openFilters();
    await page.locator('[data-status="all"]').click();
+   await openFilters();
    await page.locator('#search').fill('Arsenal');
    await cards.first().locator('.comp').click();
    await page.locator('#matchDetail[open]').waitFor();
