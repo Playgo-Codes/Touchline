@@ -23,6 +23,8 @@ import {adminPage} from './admin-page.mjs';
 import {adminHistoryProgressScript} from './admin-history-progress.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot,publicSnapshot} from './schedule-cache.mjs';
+import {reconcileResearchQueue,executeResearchTask} from './optimization-queue.mjs';
+import {learningReview} from './learning-review.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
@@ -180,6 +182,7 @@ export class SyncCoordinator {
    finally{this.intelligencePending.delete(key);}
   }
   if(path==='/history-import-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('openfootball-import-health')||{state:'waiting',jobs:{}});
+  if(path==='/optimization-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('optimization-health')||{state:'waiting',automaticPromotion:false});
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
   if(path==='/failure-audit'&&request.method==='GET'){
@@ -327,6 +330,17 @@ export class SyncCoordinator {
      const secondary=await this.ledger.corroborate(this.env);
      ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,retroactive,recovery,secondary};
     try{ledger.dailyReport=await captureDailyReport(this.agents.storage,this.ledger);}catch(error){ledger.dailyReport={state:'failed',error:String(error?.message||error).slice(0,200)};}
+    try{
+     const storage=this.agents.storage,now=Date.now(),previous=await storage.get('optimization-health');
+     if(!previous||now-Date.parse(previous.checkedAt)>=900000){
+      const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 2000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)})).filter(r=>Date.parse(r.forecast?.recordedAt)<Date.parse(r.forecast?.kickoff)&&Date.parse(r.result?.settledAt)>=Date.parse(r.forecast?.kickoff));
+      const review=learningReview(rows);
+      await reconcileResearchQueue(storage,review.optimization.queue,now);
+      const diagnostic=async t=>{const report=review.recommendations.find(r=>r.league===t.league);if(!report)throw Error('Missing competition review');await storage.put('optimization-result:'+t.id,{task:t.task,report,checkedAt:new Date().toISOString(),scope:'Diagnostic only; no retraining',automaticPromotion:false});};
+      const execution=await executeResearchTask(storage,Object.fromEntries(['collect-evidence','calibration-review','paired-candidate-review','monitor'].map(k=>[k,diagnostic])),now);
+      await storage.put('optimization-health',{checkedAt:new Date().toISOString(),execution,scope:'Diagnostic only',automaticPromotion:false});
+     }
+    }catch(error){await this.agents.storage.put('optimization-health',{checkedAt:new Date().toISOString(),state:'failed',error:String(error?.message||error).slice(0,160),automaticPromotion:false});}
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
     return ledger;
