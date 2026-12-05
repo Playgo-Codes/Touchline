@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {fingerprints} from '../src/build-fingerprints.mjs';
+const dir=new URL('../src/',import.meta.url);
+const expected=fingerprints(f=>readFileSync(new URL(f,dir),'utf8'),()=>readdirSync(dir));
+const {default:worker}=await import('../dist/server/index.js');
+const env={SYNC_COORDINATOR:{idFromName:name=>name,get:()=>({fetch:async()=>Response.json({execution:{state:'completed',attempts:1}})})}};
+const response=await worker.fetch(new Request('https://touchline.test/prediction-optimization-health'),env);
+assert.equal(response.status,200);
+assert.equal(response.headers.get('cache-control'),'no-store');
+const data=await response.json();
+assert.equal(data.runtimeSourceFingerprint,expected.runtimeSourceFingerprint);
+assert.equal(data.modelCompatibilityFingerprint,expected.modelCompatibilityFingerprint);
+assert.equal(data.automaticPromotion,false);
+assert.equal(data.state,'completed');
+console.log('Bundled Worker health fingerprint smoke test passed');
