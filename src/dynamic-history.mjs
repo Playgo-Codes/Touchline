@@ -17,7 +17,11 @@ export async function collectDynamicHistory({env,storage,now=Date.now(),fetcher=
  const position=((prior?.position??0)+1)%entries.length;
  const date=old?.nextDate||new Date(now-DAY).toISOString().slice(0,10);
  const stamp=Date.parse(date);
- if(!Number.isFinite(stamp)||stamp<now-730*DAY)return {state:'skipped',skipReason:'backfill window exhausted'};
+ if(!Number.isFinite(stamp)||stamp<now-730*DAY){
+ const receipt={slot,position,state:'skipped',competitionId:entry.id,skipReason:'backfill window exhausted'};
+ await storage.put('dynamic-history-monitor',receipt);return receipt;
+ }
+ if(old&&(old.competitionId!==entry.id||old.population!==entry.gender+'-'+entry.age))throw Error('Stored history identity mismatch');
  const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+entry.providerSlug+'/scoreboard?dates='+date.replace(/-/g,'')+'&limit=500';
  try{
  const response=await fetcher(url,{signal:AbortSignal.timeout(6500)});
@@ -34,7 +38,7 @@ export async function collectDynamicHistory({env,storage,now=Date.now(),fetcher=
  }
  const matches=[...rows.values()].slice(-3000);
  await env.LIVE_CACHE.put(key,JSON.stringify({competitionId:entry.id,population:entry.gender+'-'+entry.age,matches,nextDate:new Date(stamp-DAY).toISOString().slice(0,10),checkedAt:new Date(now).toISOString(),modelEnabled:false}));
- const receipt={slot,position,state:'completed',competitionId:entry.id,processedCount:matches.length,requestCount:1};
+ const receipt={slot,position,state:'completed',competitionId:entry.id,processedCount:Math.max(0,matches.length-(old?.matches?.length||0)),requestCount:1};
  await storage.put('dynamic-history-monitor',receipt);return receipt;
  }catch(error){const receipt={slot,position,state:'degraded',competitionId:entry.id,failureReason:String(error.message).slice(0,160),requestCount:1};await storage.put('dynamic-history-monitor',receipt);return receipt;}
 }
