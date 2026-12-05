@@ -43,7 +43,10 @@ function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.
 function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))baseline.set(keyOf(m),snap(m))}
 function valid(next){
  if(!next||!Array.isArray(next.matches))return false;
- next.matches=next.matches.filter(m=>m&&typeof m.home==='string'&&typeof m.away==='string'&&Number.isFinite(Date.parse(m.kickoff))).map(m=>{
+ const validRows=next.matches.filter(m=>m&&typeof m.home==='string'&&m.home.trim()&&typeof m.away==='string'&&m.away.trim()&&Number.isFinite(Date.parse(m.kickoff)));
+ if(validRows.length!==next.matches.length)return false;
+ if(!validRows.length&&data.matches.length&&(!next.feed?.online||next.feed.state==='stale'||next.feed.state==='waiting'))return false;
+ next.matches=validRows.map(m=>{
  return validWinProbabilities(m.probs)?m:{...m,analysisPending:true,verification:{passed:false}};
  });
  return true;
