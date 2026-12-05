@@ -10,6 +10,7 @@
 // Provider budget: at most three ESPN requests per step, one step every ten
 // minutes. Evidence sync reads KV only. Nothing here writes predictions.
 
+import {feedLeagues} from './live.mjs';
 import {REGISTRY_INDEX_KEY,REGISTRY_LIMIT,REGISTRY_STORAGE_PREFIX,applyRegistryTransition,applyEvidence,createRegistryEntry,registrySummary,registryFilter,populationOf} from './competition-registry.mjs';
 
 const CONFEDERATION_BY_COUNTRY=Object.freeze(new Map(Object.entries({
@@ -229,7 +230,7 @@ function shardKey(n){return REGISTRY_STORAGE_PREFIX+'shard:'+n;}
 
 export async function readCompetitionRegistry(storage){
  const index=await storage.get(REGISTRY_INDEX_KEY);
- if(!index||!Number.isInteger(index.shards)||index.shards<1)return [];
+ if(!index||!Number.isInteger(index.shards)||index.shards<1||index.shards>Math.ceil(discoveryPolicy.registryLimit/SHARD))return [];
  const shards=await Promise.all(Array.from({length:index.shards},(_,i)=>storage.get(shardKey(i))));
  return shards.flatMap(shard=>Array.isArray(shard)?shard.filter(Boolean):[]);
 }
@@ -355,9 +356,10 @@ export async function runDiscoveryStep({env,storage,now=Date.now(),fetcher=fetch
   for(const entry of registry){
    if(!['researching','collecting','validating','shadow'].includes(entry.state))continue;
    if(synced>=10)break;
+   if(!feedLeagues.some(([name,slug])=>name===entry.name&&slug===entry.providerSlug)||entry.gender==='unknown'||entry.age==='unknown')continue;
    let status=null;
    try{status=await env.LIVE_CACHE.get('expanded-history-status:'+entry.name,'json');}catch{}
-   if(status){
+   if(status?.league===entry.name&&status.source==='ESPN'&&Number.isFinite(Date.parse(status.lastSuccessfulProcessing))&&Date.parse(status.lastSuccessfulProcessing)<=now&&now-Date.parse(status.lastSuccessfulProcessing)<7*86400000){
     synced++;
     const matches=Number.isFinite(status.matches)?status.matches:0;
     const teams=Number.isInteger(entry.evidence?.teamCount)?entry.evidence.teamCount:0;
