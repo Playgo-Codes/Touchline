@@ -1,3 +1,4 @@
+import {runDiscoveryStep} from './competition-discovery.mjs';
 import {forwardPublicHealth,publicHealthReport} from './public-health.mjs';
 import {collectSecondaryRecoveryEvidence} from './secondary-recovery-agent.mjs';
 import {liveEvidenceForecast} from './live-evidence-forecast.mjs';
@@ -346,6 +347,10 @@ export class SyncCoordinator {
    }
    let push={state:'busy'};
    if(!this.pushBusy){this.pushBusy=true;try{push=await dispatchEvents(this.pushSQL,this.agents.storage,env,await liveFeed(env,false,this.agents.storage));}catch{push={state:'failed'};}finally{this.pushBusy=false;}await this.agents.storage.put('push-status',{...push,checkedAt:new Date().toISOString()});}
+   await this.agents.run('discovery',async()=>{
+    const receipt=await runDiscoveryStep({env,storage:this.agents.storage});
+    return {...receipt,processedCount:receipt.processed??0,requestCount:receipt.requests??0,source:'ESPN'};
+   }).catch(error=>console.warn('Discovery agent unavailable',error?.message));
    await this.agents.run('rank',async()=>{
     const now=Date.now(),results=[];
     for(const [name,monitor] of [['Teams',monitorTeamRank],['Players',monitorPlayerRank],['Competitions',monitorCompetitionStrength]]){
