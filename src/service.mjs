@@ -16,6 +16,7 @@ import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
+import {runDiscoveryStep,readCompetitionRegistry,registryCollectableLeagues,discoveryReadModel} from './competition-discovery.mjs';
 import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
 import {manifest,icon,worker,pngIcon} from './pwa.mjs';
@@ -154,6 +155,17 @@ export class SyncCoordinator {
  }
   if(path==='/global-team-rank'&&request.method==='GET')return readGlobalTeams(this.agents.storage);
   if(path==='/competition-rank'&&request.method==='GET')return readCompetitionRanks(this.agents.storage);
+  if(path==='/competitions'&&request.method==='GET'){
+   const q=new URL(request.url).searchParams;
+   const filters={confederation:q.get('confederation')||undefined,country:q.get('country')||undefined,state:q.get('state')||undefined,gender:q.get('gender')||undefined,type:q.get('type')||undefined,population:q.get('population')||undefined,q:q.get('q')||undefined,limit:Math.min(100,Math.max(1,Number(q.get('limit'))||50)),offset:Math.max(0,Number(q.get('offset'))||0)};
+   const entries=await readCompetitionRegistry(this.agents.storage);
+   if(!entries.length)return Response.json({error:'Registry not initialised'},{status:503});
+   return Response.json(discoveryReadModel(entries,filters),{headers:{'Cache-Control':'no-store'}});
+  }
+  if(path==='/discovery-health'&&request.method==='GET'){
+   const receipt=await this.agents.storage.get('discovery-monitor');
+   return Response.json({state:!receipt?'waiting':Date.now()-Date.parse(receipt.checkedAt)>3600000?'stale':receipt.state,checkedAt:receipt?.checkedAt||null,competitions:receipt?.competitions??null,countries:receipt?.countries??null,dataAvailable:receipt?.dataAvailable??null,insufficient:receipt?.insufficient??null,processed:receipt?.processed??null,requests:receipt?.requests??null,nextScheduledAt:receipt?.nextScheduledAt??null},{headers:{'Cache-Control':'no-store'}});
+  }
   if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
@@ -217,7 +229,9 @@ export class SyncCoordinator {
    const env=this.env;
    let expanded={state:'waiting'};
    const collectHistory=async()=>{
-    const [archive,expandedResult]=await Promise.allSettled([syncArchive(env),syncExpandedHistory(env)]);
+    const registry=await readCompetitionRegistry(this.agents.storage).catch(()=>[]);
+   const collectable=registryCollectableLeagues(registry);
+   const [archive,expandedResult]=await Promise.allSettled([syncArchive(env),syncExpandedHistory(env,Date.now(),fetch,collectable)]);
     expanded=expandedResult.status==='fulfilled'?expandedResult.value:{state:'failed',failureReason:String(expandedResult.reason?.message||expandedResult.reason).slice(0,160)};
     const results=[archive,expandedResult],failures=[];
     for(let i=0;i<results.length;i++){
@@ -343,6 +357,9 @@ export class SyncCoordinator {
     }
     return summarizeRankRun(results,now);
    }).catch(error=>console.warn('Ranking Agent unavailable',error?.message));
+   await this.agents.run('discovery',async()=>{
+    return await runDiscoveryStep({env,storage:this.agents.storage,now:Date.now()});
+   }).catch(error=>console.warn('Discovery Agent unavailable',error?.message));
    let news={state:'skipped'};
    try{
     if(env.NEWS_DISABLED!=='true'){
@@ -508,6 +525,8 @@ export default {
     return Response.json({generatedAt:new Date().toISOString(),agents:{total:taskIds.length,states},rank:{team:rank[0]?.state??'waiting',player:rank[1]?.state??'waiting',competition:rank[2]?.state??'waiting'},history},{headers:{'Cache-Control':'no-store'}});
    }
   if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
+  if(path==='/discovery-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/discovery-health');}
+  if(path==='/competitions'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competitions'+new URL(request.url).search);}
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}
    if(path==='/competition-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competition-rank');}
    if(path==='/news-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-health');}
