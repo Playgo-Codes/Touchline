@@ -1030,6 +1030,13 @@ function renderPerformance(){
  const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid?(c.overdue||0):'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>{const filter=({'Settled predictions':'settled','Won predictions':'won','Lost predictions':'lost'})[label];return filter?'<button type="button" class="performance-metric '+kind+'" data-history-filter="'+filter+'"><small>'+label+'</small><strong>'+value+'</strong></button>':'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>';}).join('');
 
+ let recovery=document.getElementById('settlementRecovery');
+ if(!recovery){recovery=document.createElement('details');recovery.id='settlementRecovery';recovery.className='forecast-disclosure';$('#performanceMetrics').after(recovery);}
+ const report=performanceData?.settlementRecovery,b=report?.backlog,last=report?.lastCycle;
+ const fields=[['Awaiting kickoff','awaitingKickoff'],['Awaiting result','awaitingResult'],['Overdue','overdue'],['Postponed','postponed'],['Rescheduled','rescheduled'],['Suspended','suspended'],['Cancelled','cancelled'],['Unsupported provider','unsupported']];
+ const count=v=>Number.isSafeInteger(v)&&v>=0?String(v):'—';
+ const validBacklog=b&&fields.every(([,k])=>count(b[k])!=='—')&&fields.reduce((n,[,k])=>n+b[k],0)===b.total;
+ recovery.innerHTML='<summary>Settlement recovery · '+(validBacklog?count(b.total):'—')+' unresolved ledger records</summary><p class="meta">All-time ledger, including non-recommended forecasts; independent of selected performance period.</p>'+ (validBacklog?'<div class="performance-metrics">'+fields.map(([label,k])=>'<div class="performance-metric"><small>'+label+'</small><strong>'+count(b[k])+'</strong></div>').join('')+'</div>':'<p class="meta">Recovery breakdown unavailable.</p>')+'<p class="meta">Last recovery cycle: '+(Number.isFinite(Date.parse(last?.checkedAt))?escapeHTML(time(last.checkedAt)):'Not reported')+' · Checked '+count(last?.checked)+' · Recovered '+count(last?.settled)+' · Live settled '+count(last?.liveSettled)+' · Provider errors '+count(last?.errors)+' · Deferred '+count(last?.deferred)+'</p>';
 }
 function updatePerformanceStatus(){
  let up=document.getElementById('performanceUpdated');
