@@ -1,3 +1,4 @@
+import {researchQueue} from './optimization-policy.mjs';
 import {futureHoldout} from './future-holdout.mjs';
 import {modelPolicy,promotionReview} from './model-policy.mjs';
 import {compareModels} from './model-comparison.mjs';
@@ -10,6 +11,6 @@ export function learningReview(rows){
  }));
  const failures=clean.filter(r=>r.forecast.recommendation?.team&&r.result.correct===false);
  const recommendations=Object.entries(leagues).map(([league,review])=>{const picks=clean.filter(r=>r.forecast.league===league&&r.forecast.recommendation?.team&&Number.isFinite(r.forecast.recommendation.winProbability));const n=picks.length,observed=n?picks.filter(r=>r.result.correct===true).length/n:null,expected=n?picks.reduce((s,r)=>s+r.forecast.recommendation.winProbability,0)/n:null;const gap=n?observed-expected:null;const candidates=review.candidates.filter(c=>c.state==='review-candidate').map(c=>c.field);return {league,sample:n,observed,expected,gap,candidates,action:n<100?'Collect more settled team predictions':gap<-.1?'Investigate overconfidence using a separate validation sample':candidates.length?'Review paired candidate and chronological evidence manually':'Retain champion and continue monitoring',automaticPromotion:false}});
- const optimization={state:clean.length<500?'collecting':'review',settled:clean.length,priorities:recommendations.map(r=>({league:r.league,action:r.action,sample:r.sample,gap:r.gap})),playerImpact:{state:'awaiting independent historical evidence',usedInProbability:false},automaticPromotion:false};
+ const optimization={queue:researchQueue(recommendations),state:clean.length<500?'collecting':'review',settled:clean.length,priorities:recommendations.map(r=>({league:r.league,action:r.action,sample:r.sample,gap:r.gap})),playerImpact:{state:'awaiting independent historical evidence',usedInProbability:false},automaticPromotion:false};
  return {optimization,recommendations,policy:modelPolicy,leagues,failures:{draw:failures.filter(r=>r.result.actual===1).length,opponent:failures.filter(r=>r.result.actual!==1).length,highConfidence:failures.filter(r=>r.forecast.recommendation.winProbability>=.7).length},actions:clean.length<100?['Collect more settled forecasts']:['Review league calibration and high-confidence misses','Validate candidates on a separate future sample before promotion'],automaticPromotion:false,scope:'Observed outcomes, not causal explanations'};
 }
