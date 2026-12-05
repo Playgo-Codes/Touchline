@@ -213,7 +213,7 @@ function pendingLabel(m){
 function card(m,_i){
  const state=matchStatus(m),verdict=predictionVerdict(m),finished=state==='finished';
  const labels={won:'WON',lost:'LOST',pending:'Pending','not-recorded':'Not recorded',conflict:'Under review',unavailable:'Unavailable'};
- const result=finished?(labels[verdict]||'Unavailable'):state==='upcoming'?pendingLabel(m):state==='live'?(m.predictedTeam?('Pre-match · '+m.predictedTeam+(Number.isFinite(m.originalProbability)&&m.originalProbability>=0&&m.originalProbability<=1?' · '+pickPct(m.originalProbability)+' win chance':'')):'Prediction pending'):'View details';
+ const result=finished?(labels[verdict]||'Unavailable'):state==='upcoming'?pendingLabel(m):state==='live'?(m.predictedTeam?('Pre-match · '+m.predictedTeam+(Number.isFinite(m.originalProbability)&&m.originalProbability>=0&&m.originalProbability<=1?' · '+pickPct(m.originalProbability)+' win chance':'')):m.liveForecast?.experimental&&Number.isFinite(m.liveForecast.probability)?('Live estimate · '+m.liveForecast.team+' · '+pickPct(m.liveForecast.probability)):'Prediction unavailable'):'View details';
  const fullReason=state==='upcoming'&&(m.analysisPending||m.predictionReason)?String(m.predictionReason||'Awaiting background analysis'):'';
  const cd=state==='upcoming'?countdown(m.kickoff):null;
  const cdPill=cd?(Date.parse(m.kickoff)-Date.now()<3600000?'<span class="countdown-pill urgent">'+escapeHTML(cd)+'</span>':'<span class="countdown-pill">'+escapeHTML(cd)+'</span>'):'';
