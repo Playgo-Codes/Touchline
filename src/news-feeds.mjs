@@ -1,8 +1,17 @@
+import {enrichArticle,classifyInjury} from './news-intelligence.mjs';
 // Free, no-key football news feeds. Each item is normalised to the article
 // shape used by news.mjs. Only a short excerpt is kept; readers follow the
 // source link for the full story.
+//
+// Verified 2026-12-05: every URL below returns a live RSS/Atom document
+// (HTTP 200 + <rss>/<feed>). Confederation sites (FIFA/UEFA/CAF/AFC/CONCACAF/
+// CONMEBOL/OFC) were tested and do NOT expose public RSS (404/403/blocked);
+// operators can wire licensed/authorized JSON sources via the NEWS_FEED_URL
+// env opt-in (see external-news.mjs) instead of fabricating dead feed URLs.
 export const NEWS_FEEDS=[
  {id:'bbc',name:'BBC Sport',url:'https://feeds.bbci.co.uk/sport/football/rss.xml'},
+ {id:'bbc-women',name:'BBC Sport Women\'s Football',url:'https://feeds.bbci.co.uk/sport/football/womens/rss.xml'},
+ {id:'bbc-ucl',name:'BBC Sport Champions League',url:'https://feeds.bbci.co.uk/sport/football/champions-league/rss.xml'},
  {id:'sky',name:'Sky Sports',url:'https://www.skysports.com/rss/12040'},
  {id:'espn',name:'ESPN',url:'https://www.espn.com/espn/rss/soccer/news'},
  {id:'guardian',name:'The Guardian',url:'https://www.theguardian.com/football/rss'},
@@ -16,7 +25,7 @@ export const BREAKING_FEEDS=['bbc','sky','espn'];
 // Gossip/transfer-leaning feeds polled by the rumors agent.
 export const RUMOR_FEEDS=['caughtoffside','transfermarkt','guardian','sportsmole'];
 const MAX_BYTES=524288,MAX_AGE=259200000,PER_FEED=25;
-const LEAGUES=[['Premier League',/premier league|\bEPL\b/i],['La Liga',/la liga|laliga/i],['Serie A',/serie a\b/i],['Bundesliga',/bundesliga/i],['Ligue 1',/ligue 1/i],['Champions League',/champions league/i],['Europa League',/europa league/i],['World Cup',/world cup/i],['AFCON',/afcon|africa cup of nations/i]];
+const LEAGUES=[['Premier League',/premier league|\bEPL\b/i],['La Liga',/la liga|laliga/i],['Serie A',/serie a\b/i],['Bundesliga',/bundesliga/i],['Ligue 1',/ligue 1/i],['Champions League',/champions league/i],['Europa League',/europa league/i],['World Cup',/world cup/i],['AFCON',/afcon|africa cup of nations/i],['Women\'s Football',/women'?s (?:football|soccer)|\bWSL\b|\bNWSL\b|frauen/i],['CAF Champions League',/caf champions league/i],['Nations League',/nations league/i]];
 
 const ENTITIES={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',rsquo:'’',lsquo:'‘',rdquo:'”',ldquo:'“',ndash:'–',mdash:'—',hellip:'…'};
 export function decodeEntities(s){
@@ -65,13 +74,16 @@ export function extractMedia(block,link){
  return {image,video};
 }
 export function leagueOf(text){for(const [name,re] of LEAGUES)if(re.test(text))return name;return '';}
-export function classify(title,{video,link=''}={}){
+export function classify(title,{video,link='',summary=''}={}){
  const t=title;
  const rumor=/\b(rumou?rs?|gossip|reportedly|linked with|eyeing|monitoring|keen on|target(?:s|ed)?)\b/i.test(t);
  const transfer=rumor||/\b(transfer|sign(?:s|ed|ing)?|loan|bid|deal|agree[sd]?|fee|release clause|contract|joins?|completes?|swap|offer)\b/i.test(t);
  const report=/\b(match report|player ratings|full[- ]time|as it happened|post-match|reaction)\b/i.test(t)||/\b[A-Z][\w.' -]{2,}\s\d{1,2}\s?[-–]\s?\d{1,2}\s[A-Z]/.test(t);
  const isVideo=Boolean(video)||/\/video\/|\bwatch\b|\bhighlights\b|\bvideo\b/i.test(t+' '+link);
- return {rumor,tag:isVideo?'video':transfer?'transfers':report?'report':'general'};
+ // Injury / suspension / availability gets its own tag so the News Room can
+ // surface an Injury filter and the Injury & Availability agent can monitor it.
+ const injury=classifyInjury(t,summary);
+ return {rumor,tag:isVideo?'video':transfer?'transfers':report?'report':injury?'injury':'general'};
 }
 export function parseFeed(xml,feed,now=Date.now()){
  const text=String(xml);
@@ -90,8 +102,8 @@ export function parseFeed(xml,feed,now=Date.now()){
   const summary=(summaryText&&summaryText.toLowerCase()!==title.toLowerCase()?summaryText:title).slice(0,360);
   const author=stripHTML(tag(block,'dc:creator')||tag(block,'author')).slice(0,80);
   const keyPoints=(()=>{const parts=summaryText.split(/(?<=[.!?])\s+/).map(p=>p.trim()).filter(p=>p.length>45&&p.length<240&&p.toLowerCase()!==title.toLowerCase());return [...new Set(parts)].slice(0,3);})();
-  const {rumor,tag:kind}=classify(title,{video,link:url.href});
-  out.push({url:url.href,title,summary,publishedAt:new Date(Math.min(date,now)).toISOString(),image,video,tag:kind,league:leagueOf(title+' '+summaryText),category:rumor?'rumor':'news',sourceName:feed.name,...(author?{author}:{}),...(keyPoints.length?{keyPoints}:{})});
+  const {rumor,tag:kind}=classify(title,{video,link:url.href,summary:summaryText});
+  out.push({feedId:feed.id,url:url.href,title,summary,publishedAt:new Date(Math.min(date,now)).toISOString(),image,video,tag:kind,league:leagueOf(title+' '+summaryText),category:rumor?'rumor':'news',sourceName:feed.name,...(author?{author}:{}),...(keyPoints.length?{keyPoints}:{})});
  }
  return out;
 }
@@ -103,7 +115,7 @@ async function readLimited(response){
 }
 async function sha(url){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('');}
 // Fetches every feed independently; one failing feed never blocks the rest.
-export async function collectFeedNews(env={},now=Date.now(),feeds=NEWS_FEEDS,fetcher=fetch){
+export async function collectFeedNews(env={},now=Date.now(),feeds=NEWS_FEEDS,fetcher=fetch,knownTeams=[]){
  const results=await Promise.allSettled(feeds.map(async feed=>{
   const response=await fetcher(feed.url,{redirect:'follow',signal:AbortSignal.timeout(6000),headers:{Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml','User-Agent':'Touchline/1.0 (+news aggregator; links to sources)'}});
   if(!response.ok)throw Error('Feed unavailable');
@@ -116,7 +128,9 @@ export async function collectFeedNews(env={},now=Date.now(),feeds=NEWS_FEEDS,fet
   if(r.status==='fulfilled'){feedStatus[feed.id]=r.value.length;for(const a of r.value){const {url,...rest}=a;articles.push({id:'',sourceUrl:url,...rest});}}
   else feedStatus[feed.id]='failed';
  }
- for(const a of articles)a.id=await sha(a.sourceUrl);
+ // Enrich each article with source reliability, three-tier confirmation status
+ // and linked team entities, then assign the SHA-256 id from the canonical URL.
+ for(let i=0;i<articles.length;i++){const a=articles[i];const e=enrichArticle(a,{feedId:a.feedId,knownTeams});e.id=await sha(a.sourceUrl);articles[i]=e;}
  const failed=Object.values(feedStatus).filter(v=>v==='failed').length;
  return {state:failed===feeds.length?'failed':failed?'degraded':'completed',feedStatus,articles};
 }

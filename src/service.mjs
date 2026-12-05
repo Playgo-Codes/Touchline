@@ -11,6 +11,7 @@ import {collectExternalNews} from './external-news.mjs';
 import {collectFeedNews,NEWS_FEEDS,BREAKING_FEEDS,RUMOR_FEEDS} from './news-feeds.mjs';
 import {matchNews} from './match-news.mjs';
 import {publishNews,readNews} from './news.mjs';
+import {dedupeArticles,classifyInjury} from './news-intelligence.mjs';
 import {playerMatchLog,teamProfile,leagueProfile,profileHistory} from './team-profile.mjs';
 import {recordCAF,reconcileCAF,cafLedgerHealth} from './caf-ledger.mjs';
 import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.mjs';
@@ -155,6 +156,8 @@ export class SyncCoordinator {
   if(path==='/global-team-rank'&&request.method==='GET')return readGlobalTeams(this.agents.storage);
   if(path==='/competition-rank'&&request.method==='GET')return readCompetitionRanks(this.agents.storage);
   if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
+  if(path==='/news-verification'&&request.method==='GET'){const v=await this.agents.storage.get('news-verification');return Response.json(v||{state:'waiting',stories:0,tiers:{confirmed:0,reported:0,rumor:0},singleSource:0,corroborated:0,checkedAt:null},{headers:{'Cache-Control':'no-store'}});}
+  if(path==='/injury-status'&&request.method==='GET'){const v=await this.agents.storage.get('injury-status');return Response.json(v||{state:'waiting',count:0,recent:[],checkedAt:null},{headers:{'Cache-Control':'no-store'}});}
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
   if(path==='/intelligence'&&request.method==='GET'){
    const q=new URL(request.url).searchParams,league=q.get('league'),id=q.get('event');
@@ -361,12 +364,15 @@ export class SyncCoordinator {
      // Three dedicated news agents collect RSS at distinct cadences and source
      // sets so the News Room publishes frequently and stays busy. Each is a
      // real registry agent (visible in /agent-status) with its own slot guard.
+     // Known team display names from the current scoreboard snapshot, used to
+     // link news articles to team entities (relatedTeams) at parse time.
+     const knownTeams=[...new Set((feed?.games||[]).flatMap(g=>[g.home,g.away].filter(Boolean)))].slice(0,400);
      const feedSubset=ids=>NEWS_FEEDS.filter(f=>ids.includes(f.id));
      const newsAgent=(id,storageKey,ms,feeds,label)=>this.agents.run(id,async()=>{
       if(env.NEWS_RSS_DISABLED==='true')return {state:'skipped',skipReason:'RSS collection disabled'};
       const slot=Math.floor(Date.now()/ms),prev=await this.agents.storage.get(storageKey);
       if(prev?.slot===slot)return {state:'skipped',skipReason:'Next '+label+' sweep not due',nextScheduledAt:new Date((slot+1)*ms).toISOString()};
-      try{const result=await collectFeedNews(env,Date.now(),feeds);await this.agents.storage.put(storageKey,{slot,state:result.state});return {state:result.state==='completed'?'completed':'degraded',processedCount:result.articles.length,source:'rss',failureReason:result.state==='failed'?'One or more feeds unavailable':null,articles:result.articles,feedStatus:result.feedStatus};}
+      try{const result=await collectFeedNews(env,Date.now(),feeds,fetch,knownTeams);await this.agents.storage.put(storageKey,{slot,state:result.state});return {state:result.state==='completed'?'completed':'degraded',processedCount:result.articles.length,source:'rss',failureReason:result.state==='failed'?'One or more feeds unavailable':null,articles:result.articles,feedStatus:result.feedStatus};}
       catch(error){return {state:'failed',failureReason:String(error?.message||error).slice(0,160),articles:[],feedStatus:{}};}
      });
      const [breakingRes,newsRes,rumorsRes]=env.NEWS_RSS_DISABLED==='true'?[{state:'skipped'},{state:'skipped'},{state:'skipped'}]:await Promise.all([
@@ -375,11 +381,40 @@ export class SyncCoordinator {
       newsAgent('rumors','rumors-news-slot',900000,feedSubset(RUMOR_FEEDS),'rumors'),
      ]);
      for(const r of [breakingRes,newsRes,rumorsRes])if(Array.isArray(r?.articles))candidates.push(...r.articles);
+     // Cross-source duplicate detection: collapse the same story reported by
+     // several publishers into one canonical article carrying a source count and
+     // a list of other outlets that also reported it.
+     const deduped=env.NEWS_RSS_DISABLED==='true'?candidates:dedupeArticles(candidates);
+     // Injury & Availability agent: monitors injury/suspension/availability
+     // stories across the collected candidates and writes a summary the News
+     // Room can surface. Processes in-cycle data (no redundant feed fetch).
+     const injuryRes=await this.agents.run('injury',async()=>{
+      const items=deduped.filter(a=>a.tag==='injury'||classifyInjury(a.title,a.summary));
+      const recent=items.slice(0,20).map(a=>({title:a.title,source:a.sourceName,teams:(a.relatedTeams||[]).map(t=>t.name),publishedAt:a.publishedAt,url:a.sourceUrl}));
+      await this.agents.storage.put('injury-status',{state:items.length?'completed':'skipped',count:items.length,recent,checkedAt:new Date().toISOString()});
+      return {state:items.length?'completed':'skipped',processedCount:items.length,source:'rss',skipReason:items.length?null:'No injury or availability stories in the current sweep'};
+     });
+     // News Verification agent: aggregates the three-tier confirmation status
+     // and source diversity across collected stories so the News Room can flag
+     // single-source or unverified reports. Writes a verification summary.
+     const verifyRes=await this.agents.run('verify',async()=>{
+      const tiers={confirmed:0,reported:0,rumor:0};
+      let singleSource=0;
+      for(const a of deduped){const c=a.confirmationStatus||'rumor';tiers[c]=(tiers[c]||0)+1;if(!a.sourceCount||a.sourceCount<=1)singleSource++;}
+      const summary={state:'completed',stories:deduped.length,tiers,singleSource,corroborated:Math.max(0,deduped.length-singleSource),checkedAt:new Date().toISOString()};
+      await this.agents.storage.put('news-verification',summary);
+      return {state:'completed',processedCount:deduped.length,source:'rss'};
+     });
      const agentFailed=breakingRes?.state==='failed'||newsRes?.state==='failed'||rumorsRes?.state==='failed';
      const agentDegraded=breakingRes?.state==='degraded'||newsRes?.state==='degraded'||rumorsRes?.state==='degraded';
      const agentCompleted=breakingRes?.state==='completed'||newsRes?.state==='completed'||rumorsRes?.state==='completed';
      const feedState=agentFailed?'failed':agentDegraded?'degraded':agentCompleted?'completed':'skipped';
-     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,breaking:breakingRes?.state,rumors:rumorsRes?.state,...await publishNews(env,candidates)};
+     const published=await publishNews(env,deduped);
+     // Snapshot engagement counts for the freshly collected articles so the
+     // /news?trending=1 route can rank by (likes+comments) decayed by age
+     // without a per-request database hit. Skipped when nothing was collected.
+     try{if(deduped.length){const ids=deduped.slice(0,60).map(a=>a.id).filter(Boolean);const counts={};for(const id of ids)counts[id]=this.newsSocial.counts(id);await env.LIVE_CACHE.put('news-engagement-counts',JSON.stringify(counts),{expirationTtl:900});}}catch{}
+     news={state:externalState==='failed'||feedState==='failed'||feedState==='degraded'?'degraded':'completed',externalState,feedState,breaking:breakingRes?.state,rumors:rumorsRes?.state,injury:injuryRes?.state,verification:verifyRes?.state,...published};
     }
    }catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
    try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}
@@ -511,6 +546,8 @@ export default {
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}
    if(path==='/competition-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competition-rank');}
    if(path==='/news-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-health');}
+   if(path==='/news-verification'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-verification');}
+   if(path==='/injury-status'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/injury-status');}
    if(path==='/agent-status'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');if(!r.ok)return new Response('Unavailable',{status:503});const d=await r.json();return Response.json({tasks:Object.fromEntries(Object.entries(d.tasks||{}).map(([k,v])=>[k,{state:v.state,finishedAt:v.finishedAt,lastChecked:v.lastChecked,lastSuccess:v.lastSuccess,lastSuccessfulCheck:v.lastSuccessfulCheck,lastSuccessfulProcessing:v.lastSuccessfulProcessing,lastActivity:v.lastActivity,dataSource:v.dataSource??v.lastActivity?.source??null,healthState:v.healthState??(['failed','stale','degraded'].includes(v.state)?'degraded':v.state==='completed'?'healthy':'waiting'),logs:(v.logs||[]).slice(0,10).map(log=>({state:log.state,finishedAt:log.finishedAt,error:log.error||null,failureReason:log.failureReason||null,processedRecords:log.processedRecords??null,activity:log.activity||null})),processedRecords:v.processedRecords,skipReason:v.skipReason,failureReason:v.failureReason,nextScheduledAt:v.nextScheduledAt,recoveryState:v.recoveryState,consecutiveFailures:v.consecutiveFailures,durationMs:v.durationMs,startedAt:v.startedAt}]))},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/agent-health'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/agents');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/performance-data')return Response.json(await performanceHealth(env),{headers:{'Cache-Control':'no-store'}});
