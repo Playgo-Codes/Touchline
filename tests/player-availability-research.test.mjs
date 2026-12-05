@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {availabilityEvidence} from '../src/player-availability-research.mjs';
+const fixture={id:'f1',homeId:'h',awayId:'a',kickoff:'2026-12-05T15:00:00Z'};
+const record={fixtureId:'f1',teamId:'h',playerId:'p',status:'injured',confirmed:true,observedAt:'2026-12-05T10:00:00Z',provenance:{provider:'test',recordId:'r',url:'https://example.com',retrievedAt:'2026-12-05T11:00:00Z'}};
+test('confirmed pre-match evidence is research only',()=>{const r=availabilityEvidence(fixture,[record]);assert.equal(r.records.length,1);assert.equal(r.usedInProbability,false);});
+test('rejects retrieval at or after kickoff',()=>{for(const retrievedAt of [fixture.kickoff,'2026-12-06T00:00:00Z'])assert.equal(availabilityEvidence(fixture,[{...record,provenance:{...record.provenance,retrievedAt}}]).records.length,0);});
+test('rejects stale, unconfirmed, wrong fixture and wrong team records',()=>{for(const patch of [{observedAt:'2026-12-01T00:00:00Z'},{confirmed:false},{fixtureId:'other'},{teamId:'other'}])assert.equal(availabilityEvidence(fixture,[{...record,...patch}]).records.length,0);});
+test('deduplicates and excludes conflicting simultaneous reports',()=>{assert.equal(availabilityEvidence(fixture,[record,record]).records.length,1);const r=availabilityEvidence(fixture,[record,{...record,status:'available'}]);assert.equal(r.records.length,0);assert.equal(r.conflicts,1);});
+test('newer confirmed report supersedes older report',()=>{const r=availabilityEvidence(fixture,[record,{...record,status:'available',observedAt:'2026-12-05T10:30:00Z'}]);assert.equal(r.records[0].status,'available');});
+test('missing evidence remains unknown',()=>assert.equal(availabilityEvidence(fixture,[]).state,'unknown'));
