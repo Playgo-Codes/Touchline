@@ -19,7 +19,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,8 +27,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
+      - run: npm run test:performance
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser
       - run: npm run deploy:check
       - name: Deploy existing Worker
         env:
