@@ -16,8 +16,8 @@ test('reliabilityOf returns official scores and a sane default',()=>{
  assert.ok(reliabilityOf('uefa')>reliabilityOf('transfermarkt'));
 });
 
-test('confirmationStatus: official + confirm verb => confirmed',()=>{
- assert.equal(confirmationStatus({reliability:0.95,title:'Madrid announce Bellingham contract extension',summary:''}),'confirmed');
+test('confirmationStatus: headline confirmation verb remains reported',()=>{
+ assert.equal(confirmationStatus({reliability:0.95,title:'Madrid announce Bellingham contract extension',summary:''}),'reported');
 });
 test('confirmationStatus: credible publisher, factual => reported',()=>{
  assert.equal(confirmationStatus({reliability:0.9,title:'Arsenal beat Chelsea 2-0 in Premier League',summary:''}),'reported');
