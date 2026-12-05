@@ -187,7 +187,8 @@ export class SyncCoordinator {
    return Response.json(failureAudit(rows));
   }
   if(path==='/performance-summary'&&request.method==='GET'){
-   return Response.json(this.ledger.performanceSummary(Date.now()));
+   const now=Date.now();
+   return Response.json({...this.ledger.performanceSummary(now),settlementRecovery:{scope:'All unresolved ledger records, including non-recommended forecasts',backlog:this.ledger.recoveryBacklog(now),lastCycle:await this.agents.storage.get('settlement-recovery-status')||null}});
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
    const rows=this.ledger.sql.exec("SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))",new Date(Date.now()-7*86400000).toISOString(),new Date(Date.now()+14*86400000).toISOString()).toArray();
