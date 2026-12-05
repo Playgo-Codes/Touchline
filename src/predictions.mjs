@@ -132,7 +132,7 @@ export function attachForecast(match,history,now=Date.now(),archive=null,lineupS
  return {...forecast,markets,outcomes:qualifiedOutcomes,restEvidence:{home:restEvidence(h2hRows,match.home,now,match.kickoff),away:restEvidence(h2hRows,match.away,now,match.kickoff)},ensembleShadow:ensemble(forecast,shadow,h2hShadow),h2hShadow,confidenceGrade,consensus:agreement,verification,evidenceScore:evidenceScore({verification,games:forecast.games,historyDate:history.retrievedAt,consensus:agreement,h2hCount:meetings.length},now),headToHead:meetings,evidenceAvailability:{headToHead:{count:meetings.length,usedInProbability:f?true:false},playerAvailability:{state:lineupState||'unavailable',usedInProbability:false,scope:'ESPN provider lineups near kickoff; risk signal only, never a probability input'},calibration:{state:recommendation.temperature?'temperature-v2':'observation-only',usedInProbability:recommendation.temperature!=null}},challenger:shadow,championComponent:{model:'venue-poisson-v1',homeGoals:estimate.homeGoals,awayGoals:estimate.awayGoals,shadow:championModel?null:'component'}};
 }
 
-export async function enrichForecasts(matches,env,now=Date.now()){
+export async function enrichForecasts(matches,env,now=Date.now(),provenance=null){
  if(!env?.LIVE_CACHE)return matches;
  const d=new Date(now),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);
  const leagues=[...new Set(matches.filter(m=>m.status==='upcoming'&&Object.hasOwn(historicalLeagues,m.league)).map(m=>m.league))];
@@ -214,7 +214,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
    return {...baselineForecast(m,now),predictionReason:reason+' — baseline prior applied',identityDiagnostics:attached?.identityDiagnostics||null,evidenceTier:'tier-3-baseline'};
   }
   return {...attached,evidenceTier:attached.model==='ensemble-v2'?'tier-1-full':'tier-1-venue'};
- }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...baselineForecast(m,now),predictionReason:'Forecast calculation failed — baseline prior applied: '+String(error?.message||error).slice(0,80)}}});
+ }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...baselineForecast(m,now),predictionReason:'Forecast calculation failed — baseline prior applied: '+String(error?.message||error).slice(0,80)}}}).map(m=>m.status==='upcoming'?{...m,runtimeSourceFingerprint:provenance?.runtimeSourceFingerprint??null,modelCompatibilityFingerprint:provenance?.modelCompatibilityFingerprint??null}:m);
 }
 
 export async function historyHealth(env,now=new Date()){
