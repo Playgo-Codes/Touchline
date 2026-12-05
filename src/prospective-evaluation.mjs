@@ -4,7 +4,7 @@ const valid=p=>Array.isArray(p)&&p.length===3&&p.every(x=>Number.isFinite(x)&&x>
 export function evaluateProspective(rows,candidate){
  const seen=new Set(),frozen=Date.parse(candidate?.frozenAt);
  const paired=rows.filter(r=>{const f=r.forecast,s=f?.prospectiveShadow,k=Date.parse(f?.kickoff),t=Date.parse(s?.recordedAt),recorded=Date.parse(f?.recordedAt);
- if(!candidate?.id||!f?.id||seen.has(f.id)||f.retroactive||f.forecastStatus==='experimental'||f.league!==candidate.league||f.model!==candidate.championModel||s?.candidateId!==candidate.id||s.mode!=='prospective-shadow'||!(frozen<=recorded&&recorded<=t&&t<k&&k<=Date.parse(r.result?.settledAt))||r.result?.secondary?.state!=='corroborated'||![0,1,2].includes(r.result.actual)||!valid(f.probs)||!valid(s.probs))return false;
+ if(!/^[a-f0-9]{64}$/.test(candidate?.runtimeSourceFingerprint??'')||f?.runtimeSourceFingerprint!==candidate.runtimeSourceFingerprint||s?.runtimeSourceFingerprint!==candidate.runtimeSourceFingerprint||!candidate?.id||!f?.id||seen.has(f.id)||f.retroactive||f.forecastStatus==='experimental'||f.league!==candidate.league||f.model!==candidate.championModel||s?.candidateId!==candidate.id||s.mode!=='prospective-shadow'||!(frozen<=recorded&&recorded<=t&&t<k&&k<=Date.parse(r.result?.settledAt))||r.result?.secondary?.state!=='corroborated'||![0,1,2].includes(r.result.actual)||!valid(f.probs)||!valid(s.probs))return false;
  seen.add(f.id);return true;});
  const n=paired.length;
  const loss=(p,a)=>-Math.log(Math.max(1e-15,p[a]));
