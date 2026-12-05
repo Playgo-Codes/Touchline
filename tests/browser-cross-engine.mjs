@@ -45,6 +45,7 @@ for(const [name,type] of Object.entries({Chromium:chromium,Firefox:firefox,WebKi
    await page.locator('#clearFilters').click();
    await openFilters();
    await page.locator('[data-status="live"]').click();
+   assert.ok(await page.locator('#search').isVisible(),`${name} ${width}px status filter must preserve filter panel visibility`);
    assert.equal(await cards.count(),1,`${name} ${width}px live status filter`);
    assert.match(await cards.first().innerText(),/Liverpool/);
    assert.match(await cards.first().innerText(),/1/);
