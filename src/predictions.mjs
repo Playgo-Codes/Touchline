@@ -14,9 +14,9 @@ import {probabilityForecast} from './probability.mjs';
 import {marketForecast} from './ledger.mjs';
 import {recordHistoryRevision} from './history-revision.mjs';
 import {crossLeagueForecast} from './cross-league-model.mjs';
-import {ensembleForecast} from './ensemble-engine.mjs';
+import {ensembleForecast} from './ensemble-champion.mjs';
 import {recommendPick} from './recommendation-engine.mjs';
-import {StrengthBook} from './strength-engine.mjs';
+import {StrengthBook} from './strength-champion.mjs';
 import {forecastStatus,recommendationsEligible,POOL_COMPETITIONS} from './forecast-policy.mjs';
 const historyFreshness=(stamp,now,expectedIntervalSeconds)=>{
  const age=now.getTime()-Date.parse(stamp||'');
