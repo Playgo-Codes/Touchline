@@ -93,6 +93,9 @@ export function recommendBroadCoverage({probs,home,away,league,agreement,games,h
  // Draw-risk filter: reject if draw probability is too high
  const drawProb=calibrated[1];
  if(Number.isFinite(drawProb)&&drawProb>thresholds.maxDrawProbability)reasons.push('Draw probability above '+Math.round(thresholds.maxDrawProbability*100)+'% threshold');
+ // Draw-specialist: reject if composite draw-risk is high
+ const drawRisk=classifyDrawRisk({probs:calibrated,games,agreement,elo:games});
+ if(drawRisk.level==='high')reasons.push('Draw-specialist: '+drawRisk.reason);
  // Opponent-adjusted: reject if the opponent's probability is too high
  const opponentProb=top===0?calibrated[2]:calibrated[0];
  if(Number.isFinite(opponentProb)&&opponentProb>thresholds.minOpponentProbabilityFloor)reasons.push('Opponent probability above floor');
@@ -121,3 +124,4 @@ export function recommendBroadCoverage({probs,home,away,league,agreement,games,h
 
 // Re-export needed internals from recommendation-engine.mjs
 import {CALIBRATION,RECOMMENDATION_THRESHOLDS,applyTemperature,bandFor,assessRisk,MODEL_RELIABILITY} from './recommendation-engine.mjs';
+import {classifyDrawRisk} from './draw-specialist.mjs';
