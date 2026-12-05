@@ -1,0 +1,62 @@
+name: Ensemble comparison
+on:
+  push:
+    branches: [feature/ensemble-v3-accuracy]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+      - uses: actions/checkout@v5
+        with:
+          ref: e25ec78c1a2f0700ea890f46057e303dca6fa251
+          path: baseline
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Baseline backtest
+        working-directory: baseline
+        run: node training/backtest-ensemble.mjs > baseline-output.json
+      - name: Candidate backtest
+        working-directory: candidate
+        run: |
+          cp -r ../baseline/training/data-cache training/data-cache
+          node training/backtest-ensemble.mjs > candidate-output.json
+      - name: Verify preserved champion against pinned baseline
+        run: |
+          cp -r baseline champion-check
+          cp candidate/src/strength-champion.mjs champion-check/src/strength-engine.mjs
+          sed "s|./strength-champion.mjs|./strength-engine.mjs|g" candidate/src/ensemble-champion.mjs > champion-check/src/ensemble-engine.mjs
+          cd champion-check
+          node training/backtest-ensemble.mjs > champion-output.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+          const a=read('../baseline/training/reports/ensemble-backtest-report.json'),b=read('training/reports/ensemble-backtest-report.json');
+          for(const key of ['totalMatches','predictions','split','test','recommendedPicks']) assert.deepEqual(b[key],a[key],key);
+          console.log('Pinned champion backtest metrics identical');
+          JS
+      - name: Compare reports
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const read=p=>JSON.parse(fs.readFileSync(p+'/training/reports/ensemble-backtest-report.json','utf8'));
+          const a=read('baseline'),b=read('candidate');
+          const summary=r=>({totalMatches:r.totalMatches,predictions:r.predictions,split:r.split,overall:r.test.ensembleDefaultWeights,recommended:r.recommendedPicks});
+          console.log(JSON.stringify({baseline:summary(a),candidate:summary(b)},null,2));
+          if(a.totalMatches!==b.totalMatches||a.split.test.count!==b.split.test.count||a.totalMatches<19000) throw Error('Historical sample incomplete or unequal; comparison invalid');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ensemble-comparison
+          path: |
+            baseline/training/reports/ensemble-backtest-report.json
+            candidate/training/reports/ensemble-backtest-report.json

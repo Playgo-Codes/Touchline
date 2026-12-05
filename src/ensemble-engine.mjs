@@ -94,7 +94,7 @@ function strengthGoals(state,homeKey,awayKey,minimumGames){
  if(venueGames<minimumGames*0.5)return null;
  const homeGoals=clamp(home.homeAttack*away.awayDefence/state.leagueHomeGoals,0.15,4);
  const awayGoals=clamp(away.awayAttack*home.homeDefence/state.leagueAwayGoals,0.15,4);
- return {homeGoals,awayGoals,venueGames:[Math.max(0,Math.round(home.weightedHomeGames)),Math.max(0,Math.round(away.weightedHomeGames))]};
+ return {homeGoals,awayGoals,venueGames:[Math.max(0,Math.round(home.weightedHomeGames)),Math.max(0,Math.round(away.weightedAwayGames))]};
 }
 
 /** Bounded multiplicative form nudge from recent weighted results. */
@@ -212,7 +212,7 @@ export function ensembleForecast(input){
  };
  const componentList=Object.values(components).filter(Boolean);
  const tops=componentList.map(c=>c.probs.indexOf(Math.max(...c.probs)));
- const top=forecast.probs.indexOf(Math.max(...forecast.probs));
+ const top=probs.indexOf(Math.max(...probs));
  const agreeing=componentList.filter(c=>c.probs.indexOf(Math.max(...c.probs))===top).length;
  const agreement=componentList.length?{state:agreeing>=Math.ceil(componentList.length*0.75)?'agreement':agreeing>=Math.ceil(componentList.length/2)?'partial':'disagreement',agreeing,components:componentList.length,scope:'Component models sharing historical evidence; not independent votes'}:{state:'unavailable',agreeing:0,components:0,scope:'No component diagnostics'};
  const games=mode==='league'

@@ -66,7 +66,9 @@ test('experimental pool competitions keep pool forecasts with blocked verificati
  assert.equal(el.model,'ensemble-v2');
  assert.equal(el.ensembleMode,'pool');
  assert.equal(el.forecastStatus,'experimental');
- assert.equal(el.verification.passed,false,'experimental competitions never pass verification');
+ assert.equal(el.verification.passed,true,'experimental competitions pass structural verification when evidence is sufficient');
+ assert.equal(el.eligibleForRanking,false,'experimental competitions are never eligible for ranking');
+ assert.equal(el.forecastStatus,'experimental');
 });
 
 test('pool competitions without evidence use baseline prior instead of empty pending',async()=>{

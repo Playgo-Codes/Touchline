@@ -355,7 +355,79 @@ for(let b=620;b<=660;b+=2){
  const n=accepted.length;
  fineThresholdExperiments.push({threshold,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:tune.length?n/tune.length:null,confidence95:wilson(won,n),meetsTargets:n>0&&won/n>=0.75&&n/tune.length>=0.20});
 }
+// Draw-risk experiments: select only on tuning data; holdout is diagnostic.
+const drawRiskGrid=[];
+for(const threshold of [0.55,0.60,0.62,0.65,0.68,0.70])for(const maxDraw of [0.18,0.22,0.26,0.30,1]){
+ const table={...finalThresholdTable,global:threshold};
+ const accepted=tune.flatMap(r=>{
+  const rec=recommendFor(r,table);
+  const p=applyTemperature(blend(r,productionWeights,drawInflation)?.probs??r.probs,temperatureFor(r.league));
+  return rec?.recommendedPick&&p&&p[1]<=maxDraw?[{r,rec}]:[];
+ });
+ const won=accepted.filter(({r,rec})=>r.actual!==1&&rec.team===(r.actual===0?r.home:r.away)).length;
+ const n=accepted.length;
+ drawRiskGrid.push({threshold,maxDraw,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:n/tune.length,confidence95:wilson(won,n)});
+}
+const drawRiskSelected=drawRiskGrid.filter(x=>x.accuracy>=0.75&&x.settled>=100).sort((a,b)=>b.won-a.won||b.settled-a.settled)[0]??null;
+const drawRiskHoldout=drawRiskSelected?(()=>{
+ const table={...finalThresholdTable,global:drawRiskSelected.threshold};
+ const accepted=test.flatMap(r=>{
+  const rec=recommendFor(r,table);
+  const p=applyTemperature(blend(r,productionWeights,drawInflation)?.probs??r.probs,temperatureFor(r.league));
+  return rec?.recommendedPick&&p&&p[1]<=drawRiskSelected.maxDraw?[{r,rec}]:[];
+ });
+ const won=accepted.filter(({r,rec})=>r.actual!==1&&rec.team===(r.actual===0?r.home:r.away)).length;
+ const n=accepted.length;
+ return {settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:n/test.length,confidence95:wilson(won,n),drawLosses:accepted.filter(({r})=>r.actual===1).length};
+})():null;
+// Component ablation: identical fixture rows, fixed weights, no holdout selection.
+const ablationConfigs={full:productionWeights,noElo:{...productionWeights,elo:0},noChampion:{...productionWeights,champion:0},noStrength:{...productionWeights,strength:0}};
+const commonAblationRows=test.filter(r=>r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
+const componentAblation=Object.fromEntries(Object.entries(ablationConfigs).map(([name,weights])=>{
+ const scored=commonAblationRows.map(r=>({actual:r.actual,key:blend(r,weights,1)?.probs}));
+ return [name,metrics(scored,'key')];
+}));
+const noNudgesRows=commonAblationRows.map(r=>({actual:r.actual,key:blend({...r,nudgeH:1,nudgeA:1},productionWeights,1)?.probs}));
+componentAblation.noCombinedNudges=metrics(noNudgesRows,'key');
+// Research-only competition weighting, selected on tuning data with shrinkage.
+const adaptiveWeights={};
+for(const league of Object.keys(historicalLeagues)){
+ const sample=tune.filter(r=>r.league===league&&r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
+ if(sample.length<200){adaptiveWeights[league]=productionWeights;continue;}
+ const loss=weights=>sample.reduce((s,r)=>s-Math.log(Math.max(1e-15,blend(r,weights,1)?.probs[r.actual]??1e-15)),0)/sample.length;
+ const baseLoss=loss(productionWeights);
+ let best=productionWeights,bestScore=baseLoss;
+ for(const w of weightGrid){
+  const candidate=Object.fromEntries(Object.keys(productionWeights).map(k=>[k,(w[k]+productionWeights[k])/2]));
+  const score=loss(candidate)+0.01*Object.keys(candidate).reduce((s,k)=>s+(candidate[k]-productionWeights[k])**2,0);
+  if(score<bestScore-0.001){best=candidate;bestScore=score;}
+ }
+ adaptiveWeights[league]=best;
+}
+const adaptiveCommon=test.filter(r=>r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
+const adaptiveMetrics=weightsFor=>metrics(adaptiveCommon.map(r=>({actual:r.actual,key:blend(r,weightsFor(r.league),1)?.probs})),'key');
+const adaptiveExperiment={scope:'Research only; weights fitted on tuning data, reused holdout',weights:adaptiveWeights,baseline:adaptiveMetrics(()=>productionWeights),candidate:adaptiveMetrics(league=>adaptiveWeights[league]??productionWeights)};
+// Competition-specific home/away goal-rate adjustment, research only.
+const venueFactors={};
+const venueForecast=(r,factor)=>{const f=blend(r,productionWeights,1);if(!f)return null;return blend({...r,nudgeH:r.nudgeH*factor,nudgeA:r.nudgeA/factor},productionWeights,1)?.probs;};
+for(const league of Object.keys(historicalLeagues)){
+ const sample=tune.filter(r=>r.league===league&&r.strengthH!=null);
+ if(sample.length<200){venueFactors[league]=1;continue;}
+ let best=1,bestLoss=Infinity;
+ for(const factor of [0.90,0.95,1,1.05,1.10]){
+  const loss=sample.reduce((s,r)=>s-Math.log(Math.max(1e-15,venueForecast(r,factor)?.[r.actual]??1e-15)),0)/sample.length+0.1*(factor-1)**2;
+  if(loss<bestLoss){best=factor;bestLoss=loss;}
+ }
+ venueFactors[league]=best;
+}
+const venueRows=test.filter(r=>r.strengthH!=null);
+const venueMetrics=choose=>metrics(venueRows.map(r=>({actual:r.actual,key:venueForecast(r,choose(r.league))})),'key');
+const venueExperiment={scope:'Research only; tuning-fitted venue adjustment, reused holdout',factors:venueFactors,baseline:venueMetrics(()=>1),candidate:venueMetrics(l=>venueFactors[l]??1)};
 const report={
+ venueExperiment,
+ adaptiveExperiment,
+ componentAblation:{scope:'Exploratory reused holdout; common complete-component fixtures',results:componentAblation},
+ drawRiskExperiment:{scope:'Research only; reused holdout, independent validation required',grid:drawRiskGrid,selected:drawRiskSelected,holdout:drawRiskHoldout},
  fineThresholdExperiments,
  coverageExperiments:{scope:'Exploratory tuning window only; fresh holdout required before promotion',rows:coverageExperiments},
  rejectionDiagnostics,
@@ -401,6 +473,10 @@ const report={
 mkdirSync('training/reports',{recursive:true});
 writeFileSync('training/reports/ensemble-backtest-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify({
+ venueExperiment:report.venueExperiment,
+ adaptiveExperiment:report.adaptiveExperiment,
+ componentAblation:report.componentAblation,
+ drawRiskExperiment:report.drawRiskExperiment,
  predictions:rows.length,
  test:evaluateModels,
  tunedWeights,

@@ -1,6 +1,8 @@
 import {readFileSync,readdirSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {feedLeagues} from './live.mjs';
 import {build} from 'esbuild';
+import {fingerprints} from './build-fingerprints.mjs';
+const {runtimeSourceFingerprint,modelCompatibilityFingerprint}=fingerprints(file=>readFileSync(new URL(file,import.meta.url),'utf8'),()=>readdirSync(new URL('./',import.meta.url)));
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const crestDir=new URL('crests/',import.meta.url);
@@ -18,6 +20,8 @@ const page=read('page.html')
   .replace('/*APP*/',()=>'const rankingLeagues='+JSON.stringify(feedLeagues.map(([name])=>name))+';\nconst crestImages='+JSON.stringify(crests)+';\n'+reasons+'\n'+read('dashboard.js'));
 
 writeFileSync(new URL('generated.mjs',import.meta.url),[
+  'export const modelCompatibilityFingerprint='+JSON.stringify(modelCompatibilityFingerprint)+';',
+  'export const runtimeSourceFingerprint='+JSON.stringify(runtimeSourceFingerprint)+';',
   'export const page='+JSON.stringify(page)+';',
   'export const verifiedFixtures='+JSON.stringify(JSON.parse(read('fixtures.json')))+';',
   'export const aiModel='+JSON.stringify(JSON.parse(read('ai-model.json')))+';',

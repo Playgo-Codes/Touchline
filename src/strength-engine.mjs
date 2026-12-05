@@ -86,6 +86,7 @@ export class StrengthBook{
   this.totals={hg:0,ag:0,w:0};
   this.low={w00:0,w01:0,w10:0,w11:0,w:0};
   this.count=0;
+  this.seen=new Set();
  }
  ageTo(t){
   if(t<=this.last||this.last===0)return;
@@ -101,9 +102,12 @@ export class StrengthBook{
  add(match){
   const t=Date.parse(match.date);
   if(!Number.isFinite(t))return;
-  this.ageTo(t);
   const homeKey=teamKey(match.home),awayKey=teamKey(match.away);
-  if(!homeKey||!awayKey||homeKey===awayKey)return;
+  if(!homeKey||!awayKey||homeKey===awayKey||t<this.last||!validGoals(match.homeGoals)||!validGoals(match.awayGoals))return;
+  const key=JSON.stringify([dayOf(t),match.league??null,homeKey,awayKey]);
+  if(this.seen.has(key))return;
+  this.seen.add(key);
+  this.ageTo(t);
   const h=this.teams.get(homeKey)??newTeam();
   const a=this.teams.get(awayKey)??newTeam();
   // Venue-split goal evidence (weight 1 at match date, decays going forward).
@@ -146,14 +150,14 @@ export class StrengthBook{
   if(!Number.isFinite(t))return null;
   // Cannot reconstruct a state earlier than the last processed match: refuse
   // rather than extrapolate backwards (leakage and integrity guard).
-  if(this.last>0&&t<this.last)return null;
+  if(this.last>0&&t<=this.last)return null;
   const factor=this.last&&t>this.last?Math.exp(-this.rate*(t-this.last)/DAY):1;
   const totals={hg:this.totals.hg*factor,ag:this.totals.ag*factor,w:this.totals.w*factor};
   if(totals.w<=0)return null;
   const low={w00:this.low.w00*factor,w01:this.low.w01*factor,w10:this.low.w10*factor,w11:this.low.w11*factor,w:this.low.w*factor};
   const leagueHomeGoals=clamp(totals.hg/totals.w,this.cfg.leagueGoalsMin,this.cfg.leagueGoalsMax);
   const leagueAwayGoals=clamp(totals.ag/totals.w,this.cfg.leagueGoalsMin,this.cfg.leagueGoalsMax);
-  const mean=(leagueHomeGoals+leagueAwayGoals)/2;
+  
   // Decay-weighted Dixon-Coles rho grid search on low-score cells.
   let rho=0,best=-Infinity;
   for(let step=-15;step<=15;step++){
@@ -194,7 +198,7 @@ export class StrengthBook{
     scored+=w*row.gf;conceded+=w*row.ga;points+=w*(row.gf>row.ga?3:row.gf===row.ga?1:0);weight+=w;});
    return weight>0?{games:Math.min(s.form.length,this.cfg.formWindow),scored:scored/weight,conceded:conceded/weight,points:points/weight}:null;
   };
-  return {matches:this.count,leagueHomeGoals,leagueAwayGoals,leagueTotalGoals:mean,rho,team,meetings,form,cutoff:t};
+  return {matches:this.count,leagueHomeGoals,leagueAwayGoals,leagueTotalGoals:leagueHomeGoals+leagueAwayGoals,rho,team,meetings,form,cutoff:t};
  }
 }
 

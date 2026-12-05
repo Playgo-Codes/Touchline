@@ -19,4 +19,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node tests/worker-build-smoke.mjs
+      - run: node tests/worker-runtime-smoke.mjs
+      - run: node tests/worker-runtime-smoke.mjs --scheduler
       - run: npm run deploy:check

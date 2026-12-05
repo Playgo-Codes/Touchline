@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {fingerprints} from '../src/build-fingerprints.mjs';
+const dir=new URL('../src/',import.meta.url);
+const files=readdirSync(dir);
+const read=f=>readFileSync(new URL(f,dir),'utf8');
+const baseline=fingerprints(read,()=>files);
+test('fingerprints deterministic across directory ordering',()=>assert.deepEqual(fingerprints(read,()=>[...files].reverse()),baseline));
+test('unrelated admin page source does not reset model identity',()=>{const changed=fingerprints(f=>read(f)+(f==='admin-page.mjs'?'\n// change':''),()=>files);assert.notEqual(changed.runtimeSourceFingerprint,baseline.runtimeSourceFingerprint);assert.equal(changed.modelCompatibilityFingerprint,baseline.modelCompatibilityFingerprint);});
+test('champion source change invalidates model identity',()=>{const changed=fingerprints(f=>read(f)+(f==='ensemble-champion.mjs'?'\n// change':''),()=>files);assert.notEqual(changed.modelCompatibilityFingerprint,baseline.modelCompatibilityFingerprint);});
+test('shared dependency change invalidates model identity',()=>{const changed=fingerprints(f=>read(f)+(f==='team-identity.mjs'?'\n// change':''),()=>files);assert.notEqual(changed.modelCompatibilityFingerprint,baseline.modelCompatibilityFingerprint);});

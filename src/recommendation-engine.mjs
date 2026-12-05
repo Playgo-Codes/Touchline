@@ -18,7 +18,7 @@
 // Calibration: temperature scaling fitted per competition on chronological
 // validation data with a global fallback (training/backtest-ensemble.mjs).
 
-import {ENSEMBLE_VERSION} from './ensemble-engine.mjs';
+import {ENSEMBLE_VERSION} from './ensemble-champion.mjs';
 
 export const CONFIDENCE_BANDS=Object.freeze([
  {id:'very-high',label:'Very high confidence',minimum:0.75},
@@ -133,8 +133,8 @@ export function assessRisk({probs,games,agreement,historyAgeHours,identityStatus
 // out-of-sample walk-forward data (training/reports/*.json). Competitions
 // below that bar still receive full forecasts, labelled as not recommended.
 export const MODEL_RELIABILITY=Object.freeze({
- domestic:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship']),
- validated:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship','Saudi Pro League','UEFA Champions League','FA Cup']),
+ domestic:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship','Greek Super League']),
+ validated:Object.freeze(['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Eredivisie','Primeira Liga','Turkish Super Lig','Belgian Pro League','Scottish Premiership','EFL Championship','Greek Super League','Saudi Pro League','UEFA Champions League','FA Cup']),
  scope:'Ensemble-v2 beats the majority baseline out of sample for validated competitions (UEFA Champions League 55.0% vs 49.5% n=582 and FA Cup 64.3% vs 48.6% n=70 after the cup identity bridge; Saudi 55.9% vs 43.7%); recommended picks across the newly eligible competitions: 84.5% [71.7, 93.0] on 58 settled. Europa League, Conference League and CAF forecasts remain experimental and never produce recommended picks until prospectively validated'
 });
 

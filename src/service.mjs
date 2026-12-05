@@ -1,3 +1,4 @@
+import {recommendationEligibilityAudit} from './recommendation-eligibility-audit.mjs';
 import {summarizeRankRun} from './rank-run.mjs';
 import {taskIds} from './agents.mjs';
 import {summarizeHistory} from './history-summary.mjs';
@@ -23,11 +24,13 @@ import {adminPage} from './admin-page.mjs';
 import {adminHistoryProgressScript} from './admin-history-progress.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot,publicSnapshot} from './schedule-cache.mjs';
+import {runOptimizationCycle} from './optimization-scheduler.mjs';
+import {measuredOptimizationReport} from './optimization-measured.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
 import {ledgerXLSX,ledgerPDF} from './report-export.mjs';
 import {recoverResults} from './result-recovery.mjs';
 import {ledgerCSV,ledgerPage} from './ledger-page.mjs';
-import {page,verifiedFixtures} from './generated.mjs';
+import {page,verifiedFixtures,runtimeSourceFingerprint,modelCompatibilityFingerprint} from './generated.mjs';
 import {fixtureURL,statsURL,tableURL,snapshotDate,initialTable,predict,evaluation,parseSchedule,resultsTable,resultScores} from './engine.mjs';
 import {syncPerformance,performanceHealth,performancePage} from './performance-service.mjs';
 import {fetchIntelligence,collectScheduledMatchIntelligence} from './match-intelligence.mjs';
@@ -180,6 +183,8 @@ export class SyncCoordinator {
    finally{this.intelligencePending.delete(key);}
   }
   if(path==='/history-import-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('openfootball-import-health')||{state:'waiting',jobs:{}});
+  if(path==='/optimization-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('optimization-health')||{state:'waiting',automaticPromotion:false});
+  if(path==='/optimization-frontier'&&request.method==='GET')return Response.json(measuredOptimizationReport({runtimeSourceFingerprint,modelCompatibilityFingerprint}),{headers:{'Cache-Control':'no-store'}});
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
   if(path==='/failure-audit'&&request.method==='GET'){
@@ -296,7 +301,7 @@ export class SyncCoordinator {
      if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=600000||historyChanged||evidenceUpdated){
       const fixtures=await fixtureFeed(env);
       const secondarySnapshot=await secondaryFixtures(env);
-      const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
+      const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env,Date.now(),{runtimeSourceFingerprint,modelCompatibilityFingerprint}),secondarySnapshot);
 
       const ranked=rankPredictions(forecasts);
       forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
@@ -307,7 +312,8 @@ export class SyncCoordinator {
        if(reason)reasons[reason]=(reasons[reason]||0)+1;else eligible.push(m);
       }
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
-      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow);
+      const candidates=new Map(await Promise.all([...new Set(eligible.map(m=>m.league))].map(async league=>[league,await this.agents.storage.get('prospective-candidate:'+league)])));
+      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow,candidates);
       recordingDiagnostics={checkedAt:new Date(recordingNow).toISOString(),total:forecasts.length,eligible:eligible.length,withTeam:eligible.filter(m=>m.recommendation?.team).length,withoutTeam:eligible.filter(m=>!m.recommendation?.team).length,inserted,alreadyRecorded:eligible.length-inserted,reasons};
       const ids=new Set(eligible.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       let recorded=0,identityConflicts=0;
@@ -330,6 +336,7 @@ export class SyncCoordinator {
      const secondary=await this.ledger.corroborate(this.env);
      ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,retroactive,recovery,secondary};
     try{ledger.dailyReport=await captureDailyReport(this.agents.storage,this.ledger);}catch(error){ledger.dailyReport={state:'failed',error:String(error?.message||error).slice(0,200)};}
+    await runOptimizationCycle(this.agents.storage,this.ledger.sql,modelCompatibilityFingerprint);
     await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});
     }catch(error){ledger={state:'failed',error:String(error?.message||error).slice(0,200)};console.error('Ledger cycle failed',error?.message);await this.agents.storage.put('ledger-status',{...ledger,checkedAt:new Date().toISOString()});}finally{this.ledgerBusy=false;}
     return ledger;
@@ -386,6 +393,18 @@ export class SyncCoordinator {
     }
    }catch(error){news={state:'failed',error:String(error?.message||error).slice(0,160)};}
    try{await this.agents.storage.put('news-status',{...news,checkedAt:new Date().toISOString()});}catch{}
+   // Lightweight agent stubs — these report their status so they appear in
+   // /agent-status telemetry. Their actual work is done inside the ledger,
+   // rank and research agents; these stubs make the agent architecture explicit.
+   await Promise.allSettled([
+    this.agents.run('team-intelligence',async()=>({state:'checked',processedCount:0,note:'Identity resolution runs inline in enrichForecasts'})).catch(()=>{}),
+    this.agents.run('competition-intelligence',async()=>({state:'checked',processedCount:0,note:'Competition strength runs inside the rank agent'})).catch(()=>{}),
+    this.agents.run('prediction',async()=>({state:ledger.state==='completed'?'completed':'checked',processedCount:ledger.forecastCount||0,note:'Prediction generation runs inside the ledger agent'})).catch(()=>{}),
+    this.agents.run('risk',async()=>({state:'checked',processedCount:0,note:'Risk assessment runs inline in recommendPick'})).catch(()=>{}),
+    this.agents.run('validation',async()=>({state:'checked',processedCount:0,note:'Prospective validation runs inside the learning agent'})).catch(()=>{}),
+    this.agents.run('recovery',async()=>({state:ledger.recovery?.errors?'degraded':'checked',processedCount:ledger.recovery?.settled||0,note:'Result recovery runs inside the ledger agent'})).catch(()=>{}),
+    this.agents.run('supervisor',async()=>({state:'completed',processedCount:1,durationMs:Date.now()-started,note:'Cycle coordination complete'})).catch(()=>{})
+   ]);
    const durationMs=Date.now()-started;
    console.log('Agent cycle metrics',JSON.stringify({durationMs,ledger:ledger.state,push:push.state,expanded:expanded.state}));
    return Response.json({results:[...results,...learning].map(r=>r.status),ledger,push,expanded,durationMs});
@@ -482,6 +501,8 @@ export default {
    if(path==='/prediction-push-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/push-health');}
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/prediction-optimization-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/optimization-health');const data=await r.json();return Response.json({runtimeSourceFingerprint,modelCompatibilityFingerprint,checkedAt:data.checkedAt??null,state:data.execution?.state??data.state??'waiting',attempts:data.execution?.attempts??null,scope:'Research diagnostics only',automaticPromotion:false},{headers:{'Cache-Control':'no-store'}});}
+   if(path==='/optimization-frontier'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/optimization-frontier');}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-failure-audit'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/failure-audit');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/admin')return new Response(adminPage.replace('</body>',adminHistoryProgressScript+'</body>'),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
@@ -493,7 +514,7 @@ export default {
     for(const m of pending){reasons[m.reason]=(reasons[m.reason]||0)+1;competitions[m.league]=(competitions[m.league]||0)+1;}
     const verified=upcoming.filter(m=>m.verification?.passed===true&&!m.analysisPending&&!m.predictionReason&&!m.stale).length;
     const required=Math.ceil(upcoming.length*.99);
-    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified,acceptance:{target:.99,coverage:upcoming.length?verified/upcoming.length:null,required,gap:Math.max(0,required-verified),passed:snapshot.state==='ready'&&upcoming.length>0&&verified>=required},reasons,competitions,pending},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified,acceptance:{target:.99,coverage:upcoming.length?verified/upcoming.length:null,required,gap:Math.max(0,required-verified),passed:snapshot.state==='ready'&&upcoming.length>0&&verified>=required},reasons,competitions,pending,recommendationEligibility:recommendationEligibilityAudit(upcoming)},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
