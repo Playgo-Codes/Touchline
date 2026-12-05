@@ -43,7 +43,20 @@ export class PredictionLedger{
  constructor(sql){this.sql=sql;sql.exec('CREATE TABLE IF NOT EXISTS recovery (id TEXT PRIMARY KEY, checked INTEGER NOT NULL, state TEXT NOT NULL)');sql.exec('CREATE TABLE IF NOT EXISTS predictions (id TEXT PRIMARY KEY, kickoff TEXT NOT NULL, forecast TEXT NOT NULL, result TEXT)');sql.exec('CREATE INDEX IF NOT EXISTS predictions_pending_kickoff ON predictions(kickoff) WHERE result IS NULL');sql.exec('CREATE INDEX IF NOT EXISTS predictions_kickoff ON predictions(kickoff)');}
  record(matches,now=Date.now()){let inserted=0;for(const m of matches){const p=snapshot(m,now);if(!p)continue;const r=this.sql.exec('INSERT OR IGNORE INTO predictions (id,kickoff,forecast) VALUES (?,?,?)',p.id,p.kickoff,JSON.stringify(p));inserted+=r.rowsWritten;}return inserted;}
  reconcile(matches,now=Date.now()){let settled=0;for(const m of matches){if(m.stale||!m.providerId)continue;const id=JSON.stringify([m.league,String(m.providerId)]);const row=this.sql.exec('SELECT forecast FROM predictions WHERE id=? AND result IS NULL',id).toArray()[0];if(!row)continue;const p=JSON.parse(row.forecast);if(p.home!==m.home||p.away!==m.away)continue;if(['cancelled','postponed','suspended'].includes(m.status)||m.kickoff!==p.kickoff){const state=['cancelled','postponed','suspended'].includes(m.status)?m.status:m.kickoff!==p.kickoff?'rescheduled':m.status;this.noteRecovery(id,now,state);continue;}const r=settle(p,m,now);if(r)settled+=this.sql.exec('UPDATE predictions SET result=? WHERE id=? AND result IS NULL',JSON.stringify(r),id).rowsWritten;}return settled;}
- recoveryCandidates(now){return this.sql.exec(`SELECT p.forecast FROM predictions p LEFT JOIN recovery r ON p.id=r.id WHERE p.result IS NULL AND p.kickoff<=? AND (r.state IS NULL OR r.state NOT IN ('cancelled','rescheduled')) AND (r.checked IS NULL OR r.checked<=?) ORDER BY COALESCE(r.checked,0),p.kickoff LIMIT 12`,new Date(now-10800000).toISOString(),now-900000).toArray().map(r=>JSON.parse(r.forecast));}
+ recoveryCandidates(now){return this.sql.exec(`SELECT p.forecast FROM predictions p LEFT JOIN recovery r ON p.id=r.id WHERE p.result IS NULL AND p.kickoff<=? AND (r.state IS NULL OR r.state!='cancelled') AND (r.checked IS NULL OR r.checked<=?) ORDER BY COALESCE(r.checked,0),p.kickoff LIMIT 12`,new Date(now-10800000).toISOString(),now-900000).toArray().map(r=>JSON.parse(r.forecast));}
+ recoveryBacklog(now=Date.now()){
+ const rows=this.sql.exec("SELECT p.kickoff,r.state AS lifecycle FROM predictions p LEFT JOIN recovery r ON p.id=r.id WHERE p.result IS NULL").toArray();
+ const counts={total:rows.length,awaitingKickoff:0,awaitingResult:0,overdue:0,cancelled:0,rescheduled:0,postponed:0,suspended:0,unsupported:0};
+ for(const row of rows){
+  const state=row.lifecycle;
+  if(['cancelled','rescheduled','postponed','suspended'].includes(state))counts[state]++;
+  else if(state==='unsupported provider')counts.unsupported++;
+  else if(Date.parse(row.kickoff)>now)counts.awaitingKickoff++;
+  else if(Date.parse(row.kickoff)+10800000>now)counts.awaitingResult++;
+  else counts.overdue++;
+ }
+ return counts;
+ }
  noteRecovery(id,now,state){this.sql.exec('INSERT INTO recovery(id,checked,state) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,state=excluded.state',id,now,state);}
  recordRetroactive(matches,pool,now=Date.now()){
   let recorded=0;
