@@ -86,6 +86,7 @@ export class StrengthBook{
   this.totals={hg:0,ag:0,w:0};
   this.low={w00:0,w01:0,w10:0,w11:0,w:0};
   this.count=0;
+  this.seen=new Set();
  }
  ageTo(t){
   if(t<=this.last||this.last===0)return;
@@ -101,9 +102,12 @@ export class StrengthBook{
  add(match){
   const t=Date.parse(match.date);
   if(!Number.isFinite(t))return;
-  this.ageTo(t);
   const homeKey=teamKey(match.home),awayKey=teamKey(match.away);
-  if(!homeKey||!awayKey||homeKey===awayKey)return;
+  if(!homeKey||!awayKey||homeKey===awayKey||t<this.last||!validGoals(match.homeGoals)||!validGoals(match.awayGoals))return;
+  const key=JSON.stringify([dayOf(t),match.league??null,homeKey,awayKey]);
+  if(this.seen.has(key))return;
+  this.seen.add(key);
+  this.ageTo(t);
   const h=this.teams.get(homeKey)??newTeam();
   const a=this.teams.get(awayKey)??newTeam();
   // Venue-split goal evidence (weight 1 at match date, decays going forward).
@@ -146,7 +150,7 @@ export class StrengthBook{
   if(!Number.isFinite(t))return null;
   // Cannot reconstruct a state earlier than the last processed match: refuse
   // rather than extrapolate backwards (leakage and integrity guard).
-  if(this.last>0&&t<this.last)return null;
+  if(this.last>0&&t<=this.last)return null;
   const factor=this.last&&t>this.last?Math.exp(-this.rate*(t-this.last)/DAY):1;
   const totals={hg:this.totals.hg*factor,ag:this.totals.ag*factor,w:this.totals.w*factor};
   if(totals.w<=0)return null;
