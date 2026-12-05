@@ -437,6 +437,7 @@ const report={
 mkdirSync('training/reports',{recursive:true});
 writeFileSync('training/reports/ensemble-backtest-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify({
+ componentAblation:report.componentAblation,
  drawRiskExperiment:report.drawRiskExperiment,
  predictions:rows.length,
  test:evaluateModels,
