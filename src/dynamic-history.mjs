@@ -1,6 +1,6 @@
 import {parseLive,feedLeagues} from './live.mjs';
-import {validRegistryEntry} from './competition-registry.mjs';
-import {readCompetitionRegistry} from './competition-discovery.mjs';
+import {validRegistryEntry,applyEvidence,applyRegistryTransition} from './competition-registry.mjs';
+import {readCompetitionRegistry,writeCompetitionRegistry} from './competition-discovery.mjs';
 const DAY=86400000,SLOT=30*60000;
 export const dynamicHistoryKey=entry=>'discovered-history:v1:'+entry.id;
 export function dynamicCandidates(entries){
@@ -38,7 +38,19 @@ export async function collectDynamicHistory({env,storage,now=Date.now(),fetcher=
  }
  const matches=[...rows.values()].slice(-3000);
  await env.LIVE_CACHE.put(key,JSON.stringify({competitionId:entry.id,population:entry.gender+'-'+entry.age,matches,nextDate:new Date(stamp-DAY).toISOString().slice(0,10),checkedAt:new Date(now).toISOString(),modelEnabled:false}));
+ const registry=await readCompetitionRegistry(storage);
+ const updated=registry.map(e=>e.id===entry.id?updateDynamicEvidence(e,matches,now):e);
+ await writeCompetitionRegistry(storage,updated);
  const receipt={slot,position,state:'completed',competitionId:entry.id,processedCount:Math.max(0,matches.length-(old?.matches?.length||0)),requestCount:1};
  await storage.put('dynamic-history-monitor',receipt);return receipt;
  }catch(error){const receipt={slot,position,state:'degraded',competitionId:entry.id,failureReason:String(error.message).slice(0,160),requestCount:1};await storage.put('dynamic-history-monitor',receipt);return receipt;}
+}
+
+export function updateDynamicEvidence(entry,matches,now){
+ if(!matches.length)return entry;
+ const teams=new Set(matches.flatMap(m=>[m.home,m.away]));
+ let next=applyEvidence(entry,{historicalMatchCount:matches.length,teamCount:teams.size},now);
+ if(next.state==='researching')next=applyRegistryTransition(next,'collecting','Isolated history collected',now);
+ if(next.state==='collecting'&&matches.length>=100&&teams.size>=12)next=applyRegistryTransition(next,'validating','Historical evidence floor met',now);
+ return next;
 }
