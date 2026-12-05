@@ -32,7 +32,7 @@ test('BTTS and total-goal eligibility use their own evidence and confidence gate
 });
 test('legacy records do not acquire retrospective market picks',()=>{
  const p=snapshot(fixture,now);delete p.markets;
- const r=settle(p,{...fixture,status:'finished',score:[2,1]},now+7200000);
+ const r=settle(p,{...fixture,status:'finished',provider:'ESPN',regulationFinal:true,score:[2,1]},now+7200000);
  assert.equal(Object.hasOwn(r,'markets'),false);
 });
 test('stale and non-regulation scores cannot settle',()=>{

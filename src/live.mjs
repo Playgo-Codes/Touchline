@@ -60,13 +60,13 @@ export function parseLive(payload,league){
   else if(t.state==='post'||t.completed)status='unknown';
   else if(t.state==='in')status='live';
   else if(t.state==='pre'&&t.name==='STATUS_SCHEDULED')status='upcoming';
-  const scores=[h.score,a.score];
-  const score=scores.every(x=>/^\d+$/.test(String(x)))&&['live','finished'].includes(status)?[Number(h.score),Number(a.score)]:undefined;
+  const scores=[h.score,a.score],numericScores=scores.map(Number);
+  const score=scores.every(x=>/^\d+$/.test(String(x)))&&numericScores.every(Number.isSafeInteger)&&['live','finished'].includes(status)?numericScores:undefined;
   const rawClock=String(c.status?.displayClock||t.shortDetail||'').trim();const clock=rawClock.match(/^(\d{1,3})(?:\+(\d{1,2}))?(?:['’]|:\d{2})?$/);const minute=status==='live'&&clock?Number(clock[1]):null;
   const period=Number(c.status?.period);const half=status==='live'?(/half.?time/i.test([t.name,t.description,t.shortDetail].join(' '))?'HT':period===1?'H1':period===2?'H2':period===3?'ET1':period===4?'ET2':null):null;
   const matchClock=minute===null?null:String(minute)+(clock[2]?'+'+clock[2]:'');
   const neutralSite=c?.neutralSite===true||c?.venue?.neutral===true?true:c?.neutralSite===false||c?.venue?.neutral===false?false:null;
-  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,matchClock,half,providerId:String(e.id||''),homeProviderTeamId:/^\d+$/.test(String(h?.team?.id||''))?String(h.team.id):null,awayProviderTeamId:/^\d+$/.test(String(a?.team?.id||''))?String(a.team.id):null,neutralSite,stage,season:Number.isInteger(e.season?.year)?e.season.year:null,provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
+  return [{league,home,away,kickoff:new Date(e.date).toISOString(),status,score,minute:minute??null,matchClock,half,providerId:String(e.id||''),homeProviderTeamId:/^\d+$/.test(String(h?.team?.id||''))?String(h.team.id):null,awayProviderTeamId:/^\d+$/.test(String(a?.team?.id||''))?String(a.team.id):null,neutralSite,stage,season:Number.isInteger(e.season?.year)?e.season.year:null,provider:'ESPN',providerStatus:t.name,regulationFinal:status==='finished'&&!(Number.isFinite(period)&&period>2)&&!/extra time|penalt|shootout|aet/i.test([t.detail,t.description,t.shortDetail].join(' '))}];
  });
 }
 async function fetchLeague(league,id,date=null){

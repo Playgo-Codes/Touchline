@@ -12,7 +12,8 @@ async function writeEvidence(storage,match,evidence,now){
  if(owner&&owner!==key){
   const other=await storage.get(owner);
   if(other)await storage.put(owner,{...other,state:'conflict',conflictReason:'secondary-id-reused'});
-  const record={...(old||evidence),state:'conflict',primaryId:String(match.providerId),conflictReason:'secondary-id-reused',lastSeenAt:new Date(now).toISOString()};
+  const ownerIdentity=JSON.parse(owner.slice('secondary-result:'.length));
+  const record={...(old||evidence),state:'conflict',primaryId:String(match.providerId),conflictingPrimaryId:String(other?.primaryId||ownerIdentity[1]),conflictingLeague:other?.league||ownerIdentity[0],conflictReason:'secondary-id-reused',lastSeenAt:new Date(now).toISOString()};
   await storage.put(key,record);return record;
  }
  if(!owner)await storage.put(reverseKey,key);
