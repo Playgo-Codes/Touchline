@@ -950,3 +950,15 @@ button,select,input,[role=button]{min-height:44px}
 @media (max-width:640px){
  header nav a{min-width:0;flex:1 1 0;font-size:11px;padding:6px 2px;letter-spacing:-.1px}
 }
+
+/* ===== iPhone polish: bottom tab labels, wrapping hero names and pick label ===== */
+.nav-short{display:none}
+@media (max-width:640px){
+ .nav-full{display:none}
+ .nav-short{display:inline}
+ header nav{justify-content:space-evenly}
+ header nav a{font-size:12px;font-weight:600;letter-spacing:0;min-width:0;padding:6px 4px}
+ .hero-teams .team-name,.hero-teams>*{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.15;font-size:clamp(15px,4.4vw,19px)}
+ .hero-pick{flex-wrap:wrap;justify-content:center;gap:8px}
+ .pick-badge{white-space:normal!important;line-height:1.25;text-align:center;max-width:100%;padding:8px 14px;height:auto!important}
+}
