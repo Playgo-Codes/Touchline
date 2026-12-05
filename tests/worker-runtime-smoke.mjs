@@ -4,16 +4,27 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {build} from 'esbuild';
+const scheduler=process.argv.includes('--scheduler');
 const secret='isolated-runtime-test-secret';
 const dir=await mkdtemp(join(tmpdir(),'touchline-runtime-'));
 const config=join(dir,'wrangler.json');
-await writeFile(config,JSON.stringify({name:'touchline-runtime-test',main:resolve('dist/server/index.js'),compatibility_date:'2026-11-30',vars:{ADMIN_REPORT_SECRET:secret},kv_namespaces:[{binding:'LIVE_CACHE',id:'00000000000000000000000000000001'}],durable_objects:{bindings:[{name:'SYNC_COORDINATOR',class_name:'SyncCoordinator'}]},migrations:[{tag:'v1',new_sqlite_classes:['SyncCoordinator']}]}));
+if(scheduler)await build({entryPoints:['tests/fixtures/scheduler-runtime.mjs'],outfile:join(dir,'scheduler.mjs'),bundle:true,format:'esm',platform:'neutral',target:'es2022'});
+await writeFile(config,JSON.stringify(scheduler?{name:'touchline-scheduler-test',main:join(dir,'scheduler.mjs'),compatibility_date:'2026-11-30',durable_objects:{bindings:[{name:'TEST',class_name:'SchedulerTest'}]},migrations:[{tag:'v1',new_sqlite_classes:['SchedulerTest']}]}:{name:'touchline-runtime-test',main:resolve('dist/server/index.js'),compatibility_date:'2026-11-30',vars:{ADMIN_REPORT_SECRET:secret},kv_namespaces:[{binding:'LIVE_CACHE',id:'00000000000000000000000000000001'}],durable_objects:{bindings:[{name:'SYNC_COORDINATOR',class_name:'SyncCoordinator'}]},migrations:[{tag:'v1',new_sqlite_classes:['SyncCoordinator']}]}));
 const child=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--no-bundle','--config',config,'--ip','127.0.0.1','--port','18765','--persist-to',join(dir,'state')],{stdio:['pipe','inherit','inherit'],env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
 try{
- const url='http://127.0.0.1:18765/prediction-optimization-health';
+ const base='http://127.0.0.1:18765';
+ const url=base+(scheduler?'/health':'/prediction-optimization-health');
  let unauthorized;
  for(let i=0;i<60;i++){if(child.exitCode!==null)throw Error('Wrangler exited '+child.exitCode);try{unauthorized=await fetch(url,{signal:AbortSignal.timeout(1000)});break;}catch{await delay(500);}}
  assert.ok(unauthorized,'Local Worker did not start');
+ if(scheduler){
+ const read=async path=>{const r=await fetch(base+path,{signal:AbortSignal.timeout(10000)});assert.equal(r.status,200,await r.clone().text());return r.json();};
+ const h=await read('/seed');assert.equal(h.execution?.state,'completed',JSON.stringify(h));assert.equal(h.automaticPromotion,false);
+ const persisted=await read('/health');assert.deepEqual(persisted.health,h);assert.equal(persisted.result.evidence.settled,1);assert.equal(persisted.result.automaticPromotion,false);
+ assert.deepEqual(await read('/repeat'),{state:'not-due'});
+ console.log('Real SQLite scheduler integration passed');
+ }else{
  assert.equal(unauthorized.status,401);
  const r=await fetch(url,{headers:{Authorization:'Bearer '+secret},signal:AbortSignal.timeout(10000)});
  assert.equal(r.status,200,await r.clone().text());
@@ -23,6 +34,7 @@ try{
  assert.match(data.modelCompatibilityFingerprint,/^[a-f0-9]{64}$/);
  assert.match(data.runtimeSourceFingerprint,/^[a-f0-9]{64}$/);
  console.log('Isolated Wrangler SQLite Durable Object health probe passed');
+ }
 }finally{
  if(child.exitCode===null){child.stdin.write('x');await Promise.race([new Promise(r=>child.once('exit',r)),delay(5000)]);if(child.exitCode===null){child.kill('SIGTERM');await Promise.race([new Promise(r=>child.once('exit',r)),delay(3000)]);if(child.exitCode===null)child.kill('SIGKILL');}}
  await rm(dir,{recursive:true,force:true});
