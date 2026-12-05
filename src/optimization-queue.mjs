@@ -6,7 +6,7 @@ export async function reconcileResearchQueue(storage,tasks,now=Date.now()){
  if(typeof t?.league!=='string'||!['collect-evidence','calibration-review','paired-candidate-review','monitor'].includes(t.task))continue;
  const id=JSON.stringify([t.league,t.task]),prior=previous.get(id);
  const p=prior&&['completed','failed'].includes(prior.state)&&now-prior.updatedAt>=86400000?undefined:prior;
- next.set(id,{...p,id,league:t.league,task:t.task,sample:t.sample,state:p?.state??'pending',attempts:p?.attempts??0,createdAt:p?.createdAt??now,updatedAt:now,nextAttemptAt:p?.nextAttemptAt??now});
+ next.set(id,{...p,id,league:t.league,task:t.task,sample:t.sample,state:p?.state??'pending',attempts:p?.attempts??0,createdAt:p?.createdAt??now,updatedAt:p?.updatedAt??now,nextAttemptAt:p?.nextAttemptAt??now});
  }
  const result={tasks:[...next.values()],updatedAt:now,automaticPromotion:false};
  await storage.put(KEY,result);return result;
