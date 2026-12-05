@@ -28,6 +28,21 @@ jobs:
         run: |
           cp -r ../baseline/training/data-cache training/data-cache
           node training/backtest-ensemble.mjs > candidate-output.json
+      - name: Verify preserved champion against pinned baseline
+        run: |
+          cp -r baseline champion-check
+          cp candidate/src/strength-champion.mjs champion-check/src/strength-engine.mjs
+          sed "s|./strength-champion.mjs|./strength-engine.mjs|g" candidate/src/ensemble-champion.mjs > champion-check/src/ensemble-engine.mjs
+          cd champion-check
+          node training/backtest-ensemble.mjs > champion-output.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+          const a=read('../baseline/training/reports/ensemble-backtest-report.json'),b=read('training/reports/ensemble-backtest-report.json');
+          for(const key of ['totalMatches','predictions','split','test','recommendedPicks']) assert.deepEqual(b[key],a[key],key);
+          console.log('Pinned champion backtest metrics identical');
+          JS
       - name: Compare reports
         run: |
           node --input-type=module <<'JS'
