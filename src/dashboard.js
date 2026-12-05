@@ -1070,3 +1070,18 @@ document.addEventListener('click',e=>{
  const sub=e.target.closest('[data-subnav]');
  if(sub)document.getElementById(sub.dataset.subnav)?.scrollIntoView({behavior:'smooth',block:'start'});
 });
+
+// Fixture board: on phones the filters open from a single "Filters" button; on desktop they stay open.
+(function(){
+ const filters=document.querySelector('#fixturesPanel .filters');
+ if(!filters||filters.closest('details'))return;
+ const wrap=document.createElement('details');
+ wrap.className='filters-wrap';
+ wrap.open=!matchMedia('(max-width:640px)').matches;
+ const summary=document.createElement('summary');
+ summary.textContent='Filters';
+ wrap.append(summary);
+ filters.before(wrap);
+ wrap.append(filters);
+ matchMedia('(max-width:640px)').addEventListener('change',e=>{wrap.open=!e.matches;});
+})();
