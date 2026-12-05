@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createRegistryEntry} from '../src/competition-registry.mjs';import {dynamicCandidates,dynamicHistoryKey,updateDynamicEvidence} from '../src/dynamic-history.mjs';
+const now=Date.UTC(2026,11,5);
+const entry=(slug='test.1',gender='men')=>({...createRegistryEntry({name:'Test league',providerSlug:slug,gender,age:'senior'},now),state:'researching'});
+test('isolated keys use provider identity rather than display name',()=>{assert.notEqual(dynamicHistoryKey(entry()),dynamicHistoryKey(entry('test.2')));assert.equal(dynamicCandidates([entry('eng.1'),entry('test.1','unknown'),entry('test.2')]).length,1);});
+test('empty history never advances lifecycle',()=>{const e=entry();assert.equal(updateDynamicEvidence(e,[],now),e);});
+test('historical teams are counted distinctly and evidence cannot activate forecasts',()=>{const e=entry();const rows=Array.from({length:100},(_,i)=>({home:String(i%12),away:String((i+1)%12)}));const next=updateDynamicEvidence(e,rows,now);assert.equal(next.state,'validating');assert.equal(next.evidence.teamCount,12);assert.equal(next.predictionEligibility,false);assert.equal(updateDynamicEvidence(e,rows.slice(0,1),now).state,'collecting');});
