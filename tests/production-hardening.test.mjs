@@ -66,7 +66,7 @@ test('performanceSummary reports overdue and conflicting states plus yesterday a
  const settledKick=new Date(now-2*86400000).toISOString();
  const base={league:'La Liga',home:'A',away:'B',status:'upcoming',verification:{passed:true},probs:[.6,.2,.2],model:'test'};
  ledger.record([{...base,providerId:'2',kickoff:settledKick,recommendation:{team:'A'}}],now-3*86400000);
- ledger.reconcile([{...base,providerId:'2',kickoff:settledKick,status:'finished',score:[1,0]}],now);
+ ledger.reconcile([{...base,providerId:'2',kickoff:settledKick,status:'finished',provider:'ESPN',regulationFinal:true,score:[1,0]}],now);
  const id2=JSON.stringify(['La Liga','2']);
  const row=q('SELECT result FROM predictions WHERE id=?',id2).toArray()[0];
  const r=JSON.parse(row.result);r.secondary={state:'conflict',checkedAt:now};
@@ -80,16 +80,16 @@ test('performanceSummary reports overdue and conflicting states plus yesterday a
 });
 
 // --- Bug 1-B #4: reportPage overdue excludes terminal lifecycle states ---
-test('reportPage overdue excludes cancelled and postponed matches',()=>{
+test('reportPage overdue excludes cancelled and quarantined matches',()=>{
  const {ledger,db}=memLedger();try{
  const now=Date.parse('2026-12-02T10:00:00Z');
  const pastKick=new Date(now-5*3600000).toISOString();
- const base={league:'La Liga',home:'A',away:'B',status:'upcoming',verification:{passed:true},probs:[.6,.2,.2],model:'test'};
- ledger.record([{...base,providerId:'1',kickoff:pastKick,recommendation:{team:'A'}}],now);
- // Mark it cancelled in the recovery table.
+ const base={league:'La Liga',home:'A',away:'B',kickoff:pastKick,probs:[.6,.2,.2],model:'test',recommendation:{team:'A'}};
+ for(const id of ['1','2'])ledger.sql.exec('INSERT INTO predictions(id,kickoff,forecast) VALUES(?,?,?)',JSON.stringify(['La Liga',id]),pastKick,JSON.stringify({...base,providerId:id}));
  ledger.noteRecovery(JSON.stringify(['La Liga','1']),now,'cancelled');
+ ledger.noteRecovery(JSON.stringify(['La Liga','2']),now,'quarantined:identity-conflict');
  const page=ledger.reportPage(new URLSearchParams(),now);
- assert.equal(page.overdue,0,'cancelled match should not be counted as overdue');
+ assert.equal(page.overdue,0,'cancelled or quarantined match should not be counted as overdue');
  }finally{db.close()}
 });
 

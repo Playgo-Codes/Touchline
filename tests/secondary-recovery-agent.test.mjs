@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {collectSecondaryRecoveryEvidence as collect} from '../src/secondary-recovery-agent.mjs';
+test('persistent cooldown prevents repeated secondary requests',async()=>{const map=new Map();const storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v),transaction:async fn=>fn(storage)};const now=Date.parse('2026-12-05');const ledger={recoveryCandidates:()=>[{league:'Premier League',home:'A',away:'B',kickoff:'2026-12-01T12:00:00Z',providerId:'1'}]};let calls=0;const fetcher=async()=>{calls++;return {ok:false,status:429};};const env={FOOTBALL_DATA_TOKEN:'test'};await collect(ledger,storage,env,now,fetcher);assert.equal((await collect(ledger,storage,env,now+600000,fetcher)).state,'cooldown');assert.equal(calls,1);await collect(ledger,storage,env,now+1800001,fetcher);assert.equal(calls,2);});

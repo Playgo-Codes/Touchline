@@ -16,7 +16,7 @@ test('recovery coalesces requests and bounds distinct provider calls',async()=>{
  assert.equal(result.deferred,1);
  assert.equal(result.unsupported,1);
  assert.equal(result.errors,0);
- assert.equal(notes.length,5);
+ assert.equal(notes.length,6);
  assert.ok(notes.some(n=>n[0]==='unsupported'&&n[2]==='unsupported provider'));
 });
 test('failed shared provider response is retried per record without duplicate requests',async()=>{

@@ -1,3 +1,4 @@
+import {collectSecondaryRecoveryEvidence} from './secondary-recovery-agent.mjs';
 import {liveEvidenceForecast} from './live-evidence-forecast.mjs';
 import {summarizeRankRun} from './rank-run.mjs';
 import {taskIds} from './agents.mjs';
@@ -189,7 +190,7 @@ export class SyncCoordinator {
   }
   if(path==='/performance-summary'&&request.method==='GET'){
    const now=Date.now();
-   return Response.json({...this.ledger.performanceSummary(now),settlementRecovery:{scope:'All unresolved ledger records, including non-recommended forecasts',backlog:this.ledger.recoveryBacklog(now),lastCycle:await this.agents.storage.get('settlement-recovery-status')||null}});
+   return Response.json({...this.ledger.performanceSummary(now),settlementRecovery:{scope:'All unresolved ledger records, including non-recommended forecasts',backlog:this.ledger.recoveryBacklog(now),actions:this.ledger.recoveryActionSummary(now),evidence:this.ledger.evidenceSummary(),lastCycle:await this.agents.storage.get('settlement-recovery-status')||null}});
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
    const rows=this.ledger.sql.exec("SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))",new Date(Date.now()-7*86400000).toISOString(),new Date(Date.now()+14*86400000).toISOString()).toArray();
@@ -239,6 +240,8 @@ export class SyncCoordinator {
    const jobs=[['live',()=>this.fetch(new Request('https://internal/sync',{method:'POST'})).then(async r=>{if(r.status===409)return {busy:true};if(!r.ok)throw Error('Live sync HTTP '+r.status);const feed=await r.json(),state=feed.state==='offline'?'failed':feed.state==='degraded'?'degraded':feed.state==='online'?'completed':feed.state==='waiting'?'waiting':'checked',failedProviders=Array.isArray(feed.providers)?feed.providers.filter(provider=>provider.online!==true&&provider.unsupported!==true):[];return {...feed,state,...(['completed','degraded'].includes(state)?{processedCount:Array.isArray(feed.games)?feed.games.length:0}:{}),failureReason:failedProviders.length?('Offline leagues: '+failedProviders.map(provider=>provider.league).join(', ')).slice(0,160):(feed.historyRecovery?.error||null)}})],['fixtures',()=>syncFixtures(env)],['market',()=>syncHistory(env)],['archive',collectHistory],['research',()=>syncOpenFootballImports(env,this.agents.storage)],['players',()=>intelligenceResult('players')],['lineup',()=>intelligenceResult('lineup')]];
    const results=await Promise.allSettled(jobs.map(([id,work])=>this.agents.run(id,work)));
    const learning=await Promise.allSettled([this.agents.run('learning',async()=>{
+    const sharedEvidence=this.ledger.evidenceSummary();
+    await this.agents.storage.put('learning-settlement-evidence-v1',{...sharedEvidence,checkedAt:new Date().toISOString()});
     const [performance,backtest]=await Promise.allSettled([syncPerformance(env),syncCAFBacktest(env)]);
     const values=[performance,backtest],failures=values.filter(result=>result.status==='rejected').map(result=>String(result.reason?.message||result.reason).slice(0,160));
     const processedCount=values.reduce((sum,result)=>sum+(result.status==='fulfilled'&&Number.isSafeInteger(result.value?.processedCount)?result.value.processedCount:0),0);
@@ -249,8 +252,9 @@ export class SyncCoordinator {
     // Recompute the settled-forecast calibration review and cache it.
     const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 1000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));
     const report=calibrationReview(rows.filter(r=>r.forecast?.probs&&r.result?.actual!=null));
-    await this.agents.storage.put('calibration-review-v2',{...report,checkedAt:new Date().toISOString(),processedCount:rows.length});
-    return {state:'completed',processedCount:rows.length};
+     const settlementEvidence=this.ledger.evidenceSummary();
+     await this.agents.storage.put('calibration-review-v2',{...report,settlementEvidence,checkedAt:new Date().toISOString(),processedCount:rows.length});
+     return {state:'completed',processedCount:rows.length,sourceMatches:settlementEvidence.records};
    }),this.agents.run('audit',async()=>{
     // Continuous failure audit over settled predictions.
     const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 2000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}));
@@ -264,11 +268,12 @@ export class SyncCoordinator {
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
-     const recovery=await recoverResults(this.ledger);
+     const secondaryEvidence=await collectSecondaryRecoveryEvidence(this.ledger,this.agents.storage,this.env);
+     const recovery={...await recoverResults(this.ledger),secondary:secondaryEvidence,evidence:this.ledger.evidenceSummary()};
      await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:null,checkedAt:new Date().toISOString()});
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
-     await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:settled,checkedAt:new Date().toISOString()});
+     await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:settled,evidence:this.ledger.evidenceSummary(),checkedAt:new Date().toISOString()});
      reconcileCAF(this.pushSQL,live.games||[]);
      let retroactive=0;
      if(!this._retroactiveBusy&&(!this._retroactiveAt||Date.now()-this._retroactiveAt>600000)){
