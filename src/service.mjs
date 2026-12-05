@@ -263,9 +263,10 @@ export class SyncCoordinator {
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
+     const recovery=await recoverResults(this.ledger);
+     await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:null,checkedAt:new Date().toISOString()});
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
-     const recovery=await recoverResults(this.ledger);
      await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:settled,checkedAt:new Date().toISOString()});
      reconcileCAF(this.pushSQL,live.games||[]);
      let retroactive=0;
