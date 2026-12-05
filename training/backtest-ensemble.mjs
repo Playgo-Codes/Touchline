@@ -355,7 +355,33 @@ for(let b=620;b<=660;b+=2){
  const n=accepted.length;
  fineThresholdExperiments.push({threshold,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:tune.length?n/tune.length:null,confidence95:wilson(won,n),meetsTargets:n>0&&won/n>=0.75&&n/tune.length>=0.20});
 }
+// Draw-risk experiments: select only on tuning data; holdout is diagnostic.
+const drawRiskGrid=[];
+for(const threshold of [0.55,0.60,0.62,0.65,0.68,0.70])for(const maxDraw of [0.18,0.22,0.26,0.30,1]){
+ const table={...finalThresholdTable,global:threshold};
+ const accepted=tune.flatMap(r=>{
+  const rec=recommendFor(r,table);
+  const p=applyTemperature(blend(r,productionWeights,drawInflation)?.probs??r.probs,temperatureFor(r.league));
+  return rec?.recommendedPick&&p&&p[1]<=maxDraw?[{r,rec}]:[];
+ });
+ const won=accepted.filter(({r,rec})=>r.actual!==1&&rec.team===(r.actual===0?r.home:r.away)).length;
+ const n=accepted.length;
+ drawRiskGrid.push({threshold,maxDraw,settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:n/tune.length,confidence95:wilson(won,n)});
+}
+const drawRiskSelected=drawRiskGrid.filter(x=>x.accuracy>=0.75&&x.settled>=100).sort((a,b)=>b.won-a.won||b.settled-a.settled)[0]??null;
+const drawRiskHoldout=drawRiskSelected?(()=>{
+ const table={...finalThresholdTable,global:drawRiskSelected.threshold};
+ const accepted=test.flatMap(r=>{
+  const rec=recommendFor(r,table);
+  const p=applyTemperature(blend(r,productionWeights,drawInflation)?.probs??r.probs,temperatureFor(r.league));
+  return rec?.recommendedPick&&p&&p[1]<=drawRiskSelected.maxDraw?[{r,rec}]:[];
+ });
+ const won=accepted.filter(({r,rec})=>r.actual!==1&&rec.team===(r.actual===0?r.home:r.away)).length;
+ const n=accepted.length;
+ return {settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:n/test.length,confidence95:wilson(won,n),drawLosses:accepted.filter(({r})=>r.actual===1).length};
+})():null;
 const report={
+ drawRiskExperiment:{scope:'Research only; reused holdout, independent validation required',grid:drawRiskGrid,selected:drawRiskSelected,holdout:drawRiskHoldout},
  fineThresholdExperiments,
  coverageExperiments:{scope:'Exploratory tuning window only; fresh holdout required before promotion',rows:coverageExperiments},
  rejectionDiagnostics,
@@ -401,6 +427,7 @@ const report={
 mkdirSync('training/reports',{recursive:true});
 writeFileSync('training/reports/ensemble-backtest-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify({
+ drawRiskExperiment:report.drawRiskExperiment,
  predictions:rows.length,
  test:evaluateModels,
  tunedWeights,
