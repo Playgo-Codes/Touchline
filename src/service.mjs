@@ -1,3 +1,4 @@
+import {collectDynamicHistory} from './dynamic-history.mjs';
 import {runDiscoveryStep} from './competition-discovery.mjs';
 import {forwardPublicHealth,publicHealthReport} from './public-health.mjs';
 import {collectSecondaryRecoveryEvidence} from './secondary-recovery-agent.mjs';
@@ -351,6 +352,7 @@ export class SyncCoordinator {
     const receipt=await runDiscoveryStep({env,storage:this.agents.storage});
     return {...receipt,processedCount:receipt.processed??0,requestCount:receipt.requests??0,source:'ESPN'};
    }).catch(error=>console.warn('Discovery agent unavailable',error?.message));
+   await this.agents.run('dynamic-history',()=>collectDynamicHistory({env,storage:this.agents.storage})).catch(error=>console.warn('Dynamic history agent unavailable',error?.message));
    await this.agents.run('rank',async()=>{
     const now=Date.now(),results=[];
     for(const [name,monitor] of [['Teams',monitorTeamRank],['Players',monitorPlayerRank],['Competitions',monitorCompetitionStrength]]){
