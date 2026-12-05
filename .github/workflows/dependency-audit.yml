@@ -1,0 +1,20 @@
+name: Dependency security audit
+on:
+  push:
+    branches: [fix/integration-fixture-recovery]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=high
