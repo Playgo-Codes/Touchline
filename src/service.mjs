@@ -23,6 +23,7 @@ import {adminPage} from './admin-page.mjs';
 import {adminHistoryProgressScript} from './admin-history-progress.mjs';
 import {secondaryFixtures,annotateFixtures} from './secondary-fixtures.mjs';
 import {scheduleCacheKey,readSnapshot,publishSnapshot,publicSnapshot} from './schedule-cache.mjs';
+import {researchHandlers} from './optimization-handlers.mjs';
 import {reconcileResearchQueue,executeResearchTask} from './optimization-queue.mjs';
 import {learningReview} from './learning-review.mjs';
 import {captureDailyReport} from './daily-learning.mjs';
@@ -336,8 +337,7 @@ export class SyncCoordinator {
       const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 2000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)})).filter(r=>Date.parse(r.forecast?.recordedAt)<Date.parse(r.forecast?.kickoff)&&Date.parse(r.result?.settledAt)>=Date.parse(r.forecast?.kickoff));
       const review=learningReview(rows);
       await reconcileResearchQueue(storage,review.optimization.queue,now);
-      const diagnostic=async t=>{const report=review.recommendations.find(r=>r.league===t.league);if(!report)throw Error('Missing competition review');await storage.put('optimization-result:'+t.id,{task:t.task,report,checkedAt:new Date().toISOString(),scope:'Diagnostic only; no retraining',automaticPromotion:false});};
-      const execution=await executeResearchTask(storage,Object.fromEntries(['collect-evidence','calibration-review','paired-candidate-review','monitor'].map(k=>[k,diagnostic])),now);
+      const execution=await executeResearchTask(storage,researchHandlers(storage,rows,review),now);
       await storage.put('optimization-health',{checkedAt:new Date().toISOString(),execution,scope:'Diagnostic only',automaticPromotion:false});
      }
     }catch(error){await this.agents.storage.put('optimization-health',{checkedAt:new Date().toISOString(),state:'failed',error:String(error?.message||error).slice(0,160),automaticPromotion:false});}
@@ -493,6 +493,7 @@ export default {
    if(path==='/prediction-push-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/push-health');}
    if(path==='/prediction-model-policy')return Response.json({...modelPolicy,runtimeSwitching:false,rollback:'Redeploy a previously validated Worker version; no runtime model switch'},{headers:{'Cache-Control':'no-store'}});
    if(path==='/prediction-daily-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/daily-learning');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+   if(path==='/prediction-optimization-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/optimization-health');const data=await r.json();return Response.json({checkedAt:data.checkedAt??null,state:data.execution?.state??data.state??'waiting',attempts:data.execution?.attempts??null,scope:'Research diagnostics only',automaticPromotion:false},{headers:{'Cache-Control':'no-store'}});}
    if(path==='/prediction-learning-report'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/learning-report');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/prediction-failure-audit'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));const r=await stub.fetch('https://internal/failure-audit');return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
    if(path==='/admin')return new Response(adminPage.replace('</body>',adminHistoryProgressScript+'</body>'),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
