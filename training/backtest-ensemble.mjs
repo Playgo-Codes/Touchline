@@ -380,7 +380,17 @@ const drawRiskHoldout=drawRiskSelected?(()=>{
  const n=accepted.length;
  return {settled:n,won,lost:n-won,accuracy:n?won/n:null,coverage:n/test.length,confidence95:wilson(won,n),drawLosses:accepted.filter(({r})=>r.actual===1).length};
 })():null;
+// Component ablation: identical fixture rows, fixed weights, no holdout selection.
+const ablationConfigs={full:productionWeights,noElo:{...productionWeights,elo:0},noChampion:{...productionWeights,champion:0},noStrength:{...productionWeights,strength:0}};
+const commonAblationRows=test.filter(r=>r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
+const componentAblation=Object.fromEntries(Object.entries(ablationConfigs).map(([name,weights])=>{
+ const scored=commonAblationRows.map(r=>({actual:r.actual,key:blend(r,weights,1)?.probs}));
+ return [name,metrics(scored,'key')];
+}));
+const noNudgesRows=commonAblationRows.map(r=>({actual:r.actual,key:blend({...r,nudgeH:1,nudgeA:1},productionWeights,1)?.probs}));
+componentAblation.noCombinedNudges=metrics(noNudgesRows,'key');
 const report={
+ componentAblation:{scope:'Exploratory reused holdout; common complete-component fixtures',results:componentAblation},
  drawRiskExperiment:{scope:'Research only; reused holdout, independent validation required',grid:drawRiskGrid,selected:drawRiskSelected,holdout:drawRiskHoldout},
  fineThresholdExperiments,
  coverageExperiments:{scope:'Exploratory tuning window only; fresh holdout required before promotion',rows:coverageExperiments},
