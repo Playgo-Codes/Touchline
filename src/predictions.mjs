@@ -104,15 +104,16 @@ export function attachForecast(match,history,now=Date.now(),archive=null,lineupS
  // Recommendation layer: calibrated probability, confidence bands, risk.
  const identityStatus=['unresolved','ambiguous'].includes(homeIdentity.status)||['unresolved','ambiguous'].includes(awayIdentity.status)?'unresolved':'resolved';
  const historyAgeHours=Number.isFinite(age)?age/3600000:null;
- const recommendation=recommendPick({probs:p.probs,home:match.home,away:match.away,league:match.league,
+ const recommendationInputs={home:match.home,away:match.away,league:match.league,
   games:Array.isArray(p.games)&&p.games.length===2?p.games:[...estimate.games],
-  agreement:f?.agreement||null,h2hSample:f?.h2hSample??0,identityStatus,historyAgeHours,lineupState})||r;
+  agreement:f?.agreement||null,h2hSample:f?.h2hSample??0,identityStatus,historyAgeHours,lineupState};
+ const recommendation=recommendPick({...recommendationInputs,probs:p.probs})||r;
  const calibratedProbability=recommendation.calibratedProbability??r.winProbability;
  const pick=recommendation.displayLabel
   ?(recommendation.team?recommendation.team+(recommendation.recommendedPick?' · recommended pick':' · strongest outcome (below threshold)'):'No unique favourite')+(recommendation.strongestIsDraw?' · draw most likely':'')
   :(r.team?r.team+(r.qualifies?' win':' · strongest team (below threshold)'):'No unique favorite')+(r.drawMostLikely?' · draw most likely':'');
  const outcomes=[['Winner',recommendation.recommendedPick?recommendation.team:'No recommended winner'],['Strongest team',recommendation.team||r.team||'No unique favourite'],['Draw',pct(p.probs[1])],['Both teams to score',pct(p.btts)],['BTTS No',pctComp(p.btts)],['Total expected goals',(p.homeGoals+p.awayGoals).toFixed(2)],['Over 1.5 goals',pct(p.over15)],['Under 1.5 goals',pctComp(p.over15)],['Over 2.5 goals',pct(p.over25)],['Under 2.5 goals',pctComp(p.over25)],['Over 3.5 goals',pct(p.over35)],['Under 3.5 goals',pctComp(p.over35)],['Most probable exact score',p.exactScore]];
- const forecast={...match,...p,analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(calibratedProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:Array.isArray(p.games)&&p.games.length===2?p.games:[...estimate.games],teamStrength:estimate.strength,model:f?'ensemble-v2':'venue-poisson-v1',ensembleMode:f?.mode||'league',outcomes,historySource:history.source,historyDate:history.retrievedAt,
+ const forecast={...match,...p,recommendationInputs:{...recommendationInputs,policy:'recommendation-v2'},analysisPending:false,predictionReason:null,ai:false,pick,confidence:pct(calibratedProbability),goals:[p.homeGoals.toFixed(2),p.awayGoals.toFixed(2)],games:Array.isArray(p.games)&&p.games.length===2?p.games:[...estimate.games],teamStrength:estimate.strength,model:f?'ensemble-v2':'venue-poisson-v1',ensembleMode:f?.mode||'league',outcomes,historySource:history.source,historyDate:history.retrievedAt,
   recommendation:{team:recommendation.team??r.team,winProbability:calibratedProbability,qualifies:recommendation.recommendedPick===true,drawMostLikely:recommendation.strongestIsDraw||r.drawMostLikely,
    recommendedPick:recommendation.recommendedPick===true,confidenceBand:recommendation.confidenceBand||null,confidenceLabel:recommendation.confidenceLabel||null,calibratedProbs:recommendation.calibratedProbs||null,threshold:recommendation.threshold||null,eligibilityReasons:recommendation.eligibilityReasons||[],riskLevel:recommendation?.risk?.level||null,riskReasons:recommendation?.risk?.reasons||[],temperature:recommendation.temperature||null,
    displayLabel:recommendation.displayLabel||null},
