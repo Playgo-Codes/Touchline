@@ -338,7 +338,7 @@ export class SyncCoordinator {
       const rows=this.ledger.sql.exec('SELECT forecast,result FROM predictions WHERE result IS NOT NULL ORDER BY kickoff DESC LIMIT 2000').toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)})).filter(r=>Date.parse(r.forecast?.recordedAt)<Date.parse(r.forecast?.kickoff)&&Date.parse(r.result?.settledAt)>=Date.parse(r.forecast?.kickoff));
       const review=learningReview(rows);
       await reconcileResearchQueue(storage,review.optimization.queue,now);
-      const execution=await executeResearchTask(storage,researchHandlers(storage,rows,review,async candidate=>this.ledger.sql.exec("SELECT forecast,result FROM predictions WHERE result IS NOT NULL AND kickoff>=? AND json_extract(forecast,'$.prospectiveShadow.candidateId')=? ORDER BY kickoff",candidate.frozenAt,candidate.id).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)}))),now);
+      const execution=await executeResearchTask(storage,researchHandlers(storage,rows,review,async candidate=>this.ledger.sql.exec("SELECT forecast,result FROM predictions WHERE result IS NOT NULL AND kickoff>=? AND json_extract(forecast,'$.prospectiveShadow.candidateId')=? ORDER BY kickoff",candidate.frozenAt,candidate.id).toArray().map(r=>({forecast:JSON.parse(r.forecast),result:JSON.parse(r.result)})),runtimeSourceFingerprint),now);
       await storage.put('optimization-health',{checkedAt:new Date().toISOString(),execution,scope:'Diagnostic only',automaticPromotion:false});
      }
     }catch(error){await this.agents.storage.put('optimization-health',{checkedAt:new Date().toISOString(),state:'failed',error:String(error?.message||error).slice(0,160),automaticPromotion:false});}
