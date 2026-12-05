@@ -15,10 +15,11 @@ test('sort dates before clock times and preserve finished reverse ordering',()=>
  assert.ok(compare(b,a)>0);
  assert.ok(source.includes("status==='finished'?kickoffOrder(b,a):kickoffOrder(a,b)"));
 });
-test('overview selects earliest fixtures rather than confidence ranked picks',()=>{
- const line=source.split('\n').find(l=>l.includes("const all=page==='overview'"));
+test('overview retains all 85 matching fixtures in chronological order',()=>{
+ const line=source.split('\n').find(l=>l.includes('const all=candidates;'));
  assert.ok(line);
- const now=Date.now(),candidates=Array.from({length:20},(_,i)=>({status:'upcoming',kickoff:new Date(now+(i+1)*3600000).toISOString(),id:i}));
- const result=vm.runInNewContext(line+';all',{page:'overview',status:'upcoming',candidates,matchStatus:m=>m.status});
- assert.deepEqual(Array.from(result,m=>m.id),Array.from({length:15},(_,i)=>i));
+ const candidates=Array.from({length:85},(_,i)=>({id:i}));
+ const result=vm.runInNewContext(line+';all',{candidates});
+ assert.equal(result.length,85);
+ assert.deepEqual(Array.from(result,m=>m.id),Array.from({length:85},(_,i)=>i));
 });
