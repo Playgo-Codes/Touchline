@@ -455,8 +455,8 @@ function renderNewsHealthLine(route){
   el.textContent=parts.join(' · ');
  });
 }
-const NEWS_CATEGORIES=[['all','All'],['transfers','Transfers'],['report','Match Reports'],['video','Video'],['leagues','Leagues']];
-let newsTag='all',newsCategory='news';
+const NEWS_CATEGORIES=[['all','All'],['transfers','Transfers'],['report','Match Reports'],['injury','Injuries'],['video','Video'],['leagues','Leagues']];
+let newsTag='all',newsCategory='news',newsQuery='',newsPage=1,newsHasMore=false;
 function newsFallback(a){const initial=String((a&&a.sourceName)||'T').trim().charAt(0).toUpperCase()||'T';return '<span class="news-card-fallback" aria-hidden="true">'+escapeHTML(initial)+'</span>'}
 function newsHref(a){return '#news/'+(a.category==='rumor'?'rumors/':'')+encodeURIComponent(a.id)}
 function newsMediaBlock(a){
@@ -468,18 +468,24 @@ function newsMediaBlock(a){
  if(a.image)return '<div class="news-media-16x9">'+fallback+'<img src="'+escapeHTML(a.image)+'" alt="" loading="lazy" onerror="this.remove()"></div>';
  return '<div class="news-media-16x9 no-media">'+fallback+'</div>';
 }
-function newsTagBadge(a){const tagLabel=({transfers:'Transfers',report:'Match Report',video:'Video',general:'News'})[a.tag]||a.tag;return a.tag?'<span class="news-tag news-tag-'+escapeHTML(a.tag)+'">'+escapeHTML(tagLabel)+'</span>':''}
+function newsTagBadge(a){const tagLabel=({transfers:'Transfers',report:'Match Report',video:'Video',injury:'Injury',general:'News'})[a.tag]||a.tag;return a.tag?'<span class="news-tag news-tag-'+escapeHTML(a.tag)+'">'+escapeHTML(tagLabel)+'</span>':''}
+function newsConfirmationBadge(a){const map={confirmed:['Confirmed','confirmed'],reported:['Reported','reported'],rumor:['Rumor','rumor']};const m=map[a.confirmationStatus];return m?'<span class="news-tag news-confirm-'+m[1]+'">'+escapeHTML(m[0])+'</span>':''}
+function newsReliabilityBadge(a){if(!Number.isFinite(a.sourceReliability))return '';const r=a.sourceReliability;const label=r>=0.9?'High-credibility source':r>=0.8?'Credible source':r>=0.6?'Regional source':'Gossip outlet';return '<span class="news-reliability'+(r>=0.9?' high':r<0.6?' low':'')+'" title="Editorial reliability '+Math.round(r*100)+'% — static editorial assessment of the publisher, not a measured factual score">'+escapeHTML(label)+'</span>'}
+function newsSourceCountBadge(a){return Number.isInteger(a.sourceCount)&&a.sourceCount>1?'<span class="news-source-count">'+a.sourceCount+' sources</span>':''}
+function newsRelatedTeams(a){const t=Array.isArray(a.relatedTeams)?a.relatedTeams:[];return t.length?'<span class="news-related-teams">'+t.map(x=>'<span class="news-team-chip">'+escapeHTML(shortName(x.name))+'</span>').join('')+'</span>':''}
+function newsIntelligenceBadges(a){return newsConfirmationBadge(a)+newsReliabilityBadge(a)+newsSourceCountBadge(a)+newsRelatedTeams(a)}
+function newsBreakingBanner(articles){const cutoff=Date.now()-30*60000;const b=articles.find(a=>a.sourceReliability>=0.9&&Date.parse(a.publishedAt)>=cutoff);return b?'<div class="news-breaking-banner" role="status"><span class="news-breaking-flag">Breaking</span><a href="'+newsHref(b)+'">'+escapeHTML(b.title)+'</a><span class="news-breaking-source">'+escapeHTML(b.sourceName)+'</span></div>':''}
 function newsCardHTML(a){
  const videoMark=a.video?'<span class="news-video-mark" aria-hidden="true">▶</span>':'';
  return '<article class="news-card'+(a.video?' has-video':'')+'">'
   +'<a class="news-card-media" href="'+newsHref(a)+'" aria-label="'+escapeHTML(a.title)+'">'+newsFallback(a)+(a.image?'<img src="'+escapeHTML(a.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+videoMark+'</a>'
-  +'<div class="news-card-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(day(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-card-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+newsTagBadge(a)+'</div></article>';
+  +'<div class="news-card-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(day(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-card-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+newsTagBadge(a)+newsIntelligenceBadges(a)+'</div></article>';
 }
 function newsFeaturedHTML(a){
  const videoMark=a.video?'<span class="news-video-mark large" aria-hidden="true">▶</span>':'';
  return '<article class="news-featured'+(a.video?' has-video':'')+'"><span class="news-featured-flag">Featured</span>'
   +'<a class="news-featured-media" href="'+newsHref(a)+'" aria-label="'+escapeHTML(a.title)+'">'+newsFallback(a)+(a.image?'<img src="'+escapeHTML(a.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+videoMark+'</a>'
-  +'<div class="news-featured-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(dayLong(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-featured-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+(a.summary?'<p class="news-featured-summary">'+escapeHTML(a.summary)+'</p>':'')+'<div class="news-featured-badges">'+newsTagBadge(a)+(a.league?'<span class="news-league-pill">'+escapeHTML(a.league)+'</span>':'')+'</div></div></article>';
+  +'<div class="news-featured-body"><div class="news-card-meta"><span class="news-source">'+escapeHTML(a.sourceName)+'</span><span class="news-time">'+escapeHTML(dayLong(a.publishedAt)+' · '+time(a.publishedAt))+'</span></div><a class="news-featured-title" href="'+newsHref(a)+'">'+escapeHTML(a.title)+'</a>'+(a.summary?'<p class="news-featured-summary">'+escapeHTML(a.summary)+'</p>':'')+'<div class="news-featured-badges">'+newsTagBadge(a)+(a.league?'<span class="news-league-pill">'+escapeHTML(a.league)+'</span>':'')+newsIntelligenceBadges(a)+'</div></div></article>';
 }
 function newsTickerHTML(items){
  return '<div class="news-ticker" role="region" aria-label="Latest headlines"><span class="news-ticker-label" aria-hidden="true">Latest</span><div class="news-ticker-track">'+items.map(a=>'<a class="news-ticker-item" href="'+newsHref(a)+'"><span class="news-ticker-time">'+escapeHTML(time(a.publishedAt))+'</span><span class="news-ticker-source">'+escapeHTML(a.sourceName)+'</span><span class="news-ticker-headline">'+escapeHTML(a.title)+'</span></a>').join('')+'</div></div>';
@@ -490,7 +496,7 @@ function newsSection(title,items,moreTag){
 function newsReadingView(a){
  const source='News credit: '+a.sourceName+(a.author?' · '+a.author:'')+' · '+format(a.publishedAt,{day:'numeric',month:'short',year:'numeric'})+' · '+time(a.publishedAt)+' EAT';
  const keyPoints=Array.isArray(a.keyPoints)&&a.keyPoints.length?'<h4>Key points</h4><ul class="news-keypoints">'+a.keyPoints.map(p=>'<li>'+escapeHTML(p)+'</li>').join('')+'</ul>':'';
- return '<article class="news-story news-article">'+newsMediaBlock(a)+'<h3>'+escapeHTML(a.title)+'</h3><p class="meta">'+escapeHTML(source)+'</p><div class="news-article-badges">'+newsTagBadge(a)+(a.league?'<span class="news-league-pill">'+escapeHTML(a.league)+'</span>':'')+'</div><p class="news-summary">'+escapeHTML(a.summary)+'</p>'+keyPoints+'<div class="news-actions" id="newsArticleActions"></div><p class="meta news-disclaimer">Excerpt aggregated from the publisher\'s public feed. Read the original for the full report.</p></article>';
+ return '<article class="news-story news-article">'+newsMediaBlock(a)+'<h3>'+escapeHTML(a.title)+'</h3><p class="meta">'+escapeHTML(source)+'</p><div class="news-article-badges">'+newsTagBadge(a)+(a.league?'<span class="news-league-pill">'+escapeHTML(a.league)+'</span>':'')+newsIntelligenceBadges(a)+'</div><p class="news-summary">'+escapeHTML(a.summary)+'</p>'+keyPoints+'<div class="news-actions" id="newsArticleActions"></div><p class="meta news-disclaimer">Excerpt aggregated from the publisher\'s public feed. Read the original for the full report.</p></article>';
 }
 function wireNewsActions(panel,a){
  const actions=panel.querySelector('#newsArticleActions');if(!actions)return;
@@ -511,17 +517,21 @@ function renderNews(route){
  const rumors=route==='news/rumors'||route.startsWith('news/rumors/');
  const articleId=route.split('/')[rumors?2:1];const selectedId=articleId&&articleId!=='rumors'?articleId:null;
  const category=rumors?'rumor':'news';
- if(category!==newsCategory){newsCategory=category;newsTag='all';}
- const cacheKey=category;
+ if(category!==newsCategory){newsCategory=category;newsTag='all';newsQuery='';}
+ const cacheKey=category+':'+newsQuery;
  let state=newsCache.get(cacheKey);
- if(!state||state.expires<Date.now()){state={loading:true,expires:Date.now()+30000};newsCache.set(cacheKey,state);fetch('/news?category='+category,{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('News unavailable');return r.json()}).then(p=>newsCache.set(cacheKey,{articles:Array.isArray(p.articles)?p.articles:[],expires:Date.now()+60000})).catch(()=>newsCache.set(cacheKey,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash==='#'+route)renderNews(route)});}
+ const newsParams=()=>{const p=new URLSearchParams({category,limit:'30'});if(newsQuery)p.set('q',newsQuery);return p;};
+ if(!state||state.expires<Date.now()){state={loading:true,expires:Date.now()+30000};newsCache.set(cacheKey,state);fetch('/news?'+newsParams(),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('News unavailable');return r.json()}).then(p=>newsCache.set(cacheKey,{articles:Array.isArray(p.articles)?p.articles:[],hasMore:Boolean(p.hasMore),expires:Date.now()+60000})).catch(()=>newsCache.set(cacheKey,{error:true,expires:Date.now()+30000})).finally(()=>{if(location.hash==='#'+route)renderNews(route)});}
  const catToggle='<div class="news-cat-toggle"><a href="#news" aria-current="'+(!rumors?'page':'false')+'">Latest</a><a href="#news/rumors" aria-current="'+(rumors?'page':'false')+'">Rumors</a></div>';
  const pills=NEWS_CATEGORIES.map(([key,label])=>'<button type="button" class="news-pill" data-news-tag="'+key+'" '+(newsTag===key?'aria-pressed="true"':'')+'>'+escapeHTML(label)+'</button>').join('');
+ const searchInput='<input type="search" id="newsSearchInput" class="news-search" placeholder="Search news — teams, players, stories" value="'+escapeHTML(newsQuery)+'" aria-label="Search news">';
  const header='<div class="report news-health" role="status"><h2>'+(rumors?'Transfer rumors':'Latest football news')+'</h2><p id="newsHealthLine" class="meta"></p></div>';
- panel.innerHTML=catToggle+(selectedId?'<p class="news-back"><a href="#news'+(rumors?'/rumors':'')+'">← Back to '+(rumors?'rumors':'news')+'</a></p>':'<div class="news-filters" role="group" aria-label="News categories">'+pills+'</div>')+header+'<div id="newsFeed" aria-live="polite"></div>';
+ panel.innerHTML=catToggle+(selectedId?'<p class="news-back"><a href="#news'+(rumors?'/rumors':'')+'">← Back to '+(rumors?'rumors':'news')+'</a></p>':'<div class="news-filters" role="group" aria-label="News categories">'+pills+searchInput+'</div>')+header+'<div id="newsFeed" aria-live="polite"></div>';
  renderNewsHealthLine(route);
  panel.querySelectorAll('[data-news-tag]').forEach(b=>b.onclick=()=>{newsTag=b.dataset.newsTag;renderNews(route);});
  panel.querySelectorAll('[data-news-tag-link]').forEach(b=>b.onclick=e=>{e.preventDefault();newsTag=b.dataset.newsTagLink;renderNews(route);});
+ const searchEl=$('#newsSearchInput');
+ if(searchEl){let t;searchEl.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{const v=searchEl.value.trim();if(v!==newsQuery){newsQuery=v;newsTag='all';renderNews(route);}},350);};}
  const feed=$('#newsFeed');
  if(state.loading){feed.innerHTML=selectedId?skeleton(4):newsCardSkeleton(6);return;}
  if(state.error){feed.textContent='News temporarily unavailable. Please try again shortly.';return;}
@@ -535,23 +545,32 @@ function renderNews(route){
   return;
  }
  if(selectedId){feed.innerHTML=articles.map(newsReadingView).join('');wireNewsActions(panel,articles[0]);return;}
- // Busy list view: featured hero + latest ticker + dense grid + tag sections.
- if(newsTag==='all'&&articles.length>4){
+ const hasMore=Boolean(state.hasMore);
+ // Load-more appends subsequent pages into a trailing flat grid without wiping the view.
+ const wireLoadMore=()=>{
+  const btn=$('#newsLoadMore');if(!btn)return;
+  let next=2;
+  btn.onclick=async()=>{btn.disabled=true;btn.textContent='Loading…';try{const params=newsParams();params.set('page',String(next));const r=await fetch('/news?'+params,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const p=await r.json();const more=Array.isArray(p.articles)?p.articles:[];const grid=$('#newsMoreGrid');if(grid)grid.insertAdjacentHTML('beforeend',more.map(newsCardHTML).join(''));next++;if(!p.hasMore){btn.remove();}else{btn.disabled=false;btn.textContent='Load more';}}catch{btn.disabled=false;btn.textContent='Load more';}};
+ };
+ // Busy list view only for the default browse (no query, many articles).
+ if(!newsQuery&&newsTag==='all'&&articles.length>4){
   const featured=articles.find(a=>a.image||a.video)||articles[0];
   const rest=articles.filter(a=>a!==featured);
   const ticker=rest.slice(0,8);const tickerIds=new Set(ticker.map(a=>a.id));
   const gridItems=rest.filter(a=>!tickerIds.has(a.id));
   const sectionFor=(tag,label)=>{const items=gridItems.filter(a=>a.tag===tag);return items.length?{items,label}:null};
-  const transfers=sectionFor('transfers','Transfers'),reports=sectionFor('report','Match Reports'),video=sectionFor('video','Video & Highlights');
-  const usedIds=new Set([...(transfers?.items||[]),...(reports?.items||[]),...(video?.items||[])].map(a=>a.id));
+  const transfers=sectionFor('transfers','Transfers'),reports=sectionFor('report','Match Reports'),injuries=sectionFor('injury','Injuries'),video=sectionFor('video','Video & Highlights');
+  const usedIds=new Set([...(transfers?.items||[]),...(reports?.items||[]),...(injuries?.items||[]),...(video?.items||[])].map(a=>a.id));
   const general=gridItems.filter(a=>!usedIds.has(a.id)).slice(0,12);
   const sectionHTML=s=>s?newsSection(s.label+' ('+s.items.length+')',s.items.slice(0,6),s.items[0].tag):'';
-  feed.innerHTML='<div class="news-top">'+newsFeaturedHTML(featured)+'</div>'+newsTickerHTML(ticker)
+  feed.innerHTML=newsBreakingBanner(articles)+'<div class="news-top">'+newsFeaturedHTML(featured)+'</div>'+newsTickerHTML(ticker)
    +(general.length?'<div class="news-section"><div class="news-section-head"><h3>Latest stories ('+general.length+')</h3></div><div class="news-grid">'+general.map(newsCardHTML).join('')+'</div></div>':'')
-   +sectionHTML(transfers)+sectionHTML(reports)+sectionHTML(video);
-  return;
+   +sectionHTML(transfers)+sectionHTML(reports)+sectionHTML(injuries)+sectionHTML(video)
+   +'<div id="newsMoreGrid" class="news-grid"></div>'+(hasMore?'<div class="news-loadmore"><button type="button" id="newsLoadMore">Load more</button></div>':'');
+ }else{
+  feed.innerHTML=newsBreakingBanner(articles)+'<div class="news-grid">'+articles.map(newsCardHTML).join('')+'</div><div id="newsMoreGrid" class="news-grid"></div>'+(hasMore?'<div class="news-loadmore"><button type="button" id="newsLoadMore">Load more</button></div>':'');
  }
- feed.innerHTML='<div class="news-grid">'+articles.map(newsCardHTML).join('')+'</div>';
+ wireLoadMore();
 }
 let rankLeague='Premier League',playerRankLeague='All competitions';
 let rankRequest=0,playerRankMode='appearance',playerRankPosition='All';
@@ -1070,3 +1089,65 @@ document.addEventListener('click',e=>{
  const sub=e.target.closest('[data-subnav]');
  if(sub)document.getElementById(sub.dataset.subnav)?.scrollIntoView({behavior:'smooth',block:'start'});
 });
+// ── Dark/light theme toggle (mission §9) + Global Football Explorer UI (§1, §2) ──
+function initTheme(){
+ const stored=localStorage.getItem('touchline-theme');
+ const prefersDark=matchMedia('(prefers-color-scheme: dark)').matches;
+ const theme=stored||(prefersDark?'dark':'light');
+ document.documentElement.setAttribute('data-theme',theme);
+ const btn=document.createElement('button');
+ btn.type='button';btn.className='theme-toggle';btn.id='themeToggle';
+ btn.setAttribute('aria-label','Toggle dark and light theme');
+ btn.title='Toggle theme';
+ btn.textContent=theme==='dark'?'☀':'☾';
+ btn.onclick=()=>{const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);localStorage.setItem('touchline-theme',next);btn.textContent=next==='dark'?'☀':'☾';};
+ const trig=$('#openSettings');
+ if(trig&&trig.parentElement)trig.parentElement.insertBefore(btn,trig);
+}
+const explorerState={loaded:false};
+function explorerHTML(cov,tree){
+ const cards=[['Competitions',cov.competitionsRegistered],['Countries',cov.countriesCoveredCount],['Confederations',Object.keys(cov.byConfederation).length],['Leagues',cov.byType.league||0],['Cups',cov.byType.cup||0],['International',((cov.byType['club-international']||0)+(cov.byType.international||0))]].map(([k,v])=>'<div class="coverage-card"><b>'+escapeHTML(String(v))+'</b><span>'+escapeHTML(k)+'</span></div>').join('');
+ const notCov=(cov.notCovered||[]).map(n=>'<li><b>'+escapeHTML(n.population)+'</b> — '+escapeHTML(n.reason)+'</li>').join('');
+ const comps=[];
+ for(const con of Object.keys(tree).sort())for(const conf of Object.keys(tree[con]))for(const country of Object.keys(tree[con][conf]))for(const c of tree[con][conf][country])comps.push({name:c.name,where:country==='Continental'?con+' · '+conf:country+' · '+conf,type:c.type});
+ const list=comps.map(c=>'<div class="explorer-comp"><b>'+escapeHTML(c.name)+'</b><span>'+escapeHTML(c.where)+' · '+escapeHTML(c.type)+'</span></div>').join('');
+ return '<div class="sectionhead"><h2>Global Football Explorer</h2><span class="meta">'+escapeHTML(String(cov.competitionsRegistered))+' discovered competitions · '+escapeHTML(String(cov.countriesCoveredCount))+' countries</span></div>'
+  +'<div class="coverage-grid">'+cards+'</div>'
+  +'<div class="coverage-not-covered"><h3>Not yet covered</h3><ul>'+notCov+'</ul></div>'
+  +'<div class="explorer-filters" id="explorerFilters"><label>Confederation<select id="xfConf"></select></label><label>Type<select id="xfType"></select></label><label>Gender<select id="xfGender"></select></label><label>Age group<select id="xfAge"></select></label></div>'
+  +'<div class="explorer-list" id="explorerList">'+list+'</div>'
+  +'<p class="meta">Discovered competitions (taxonomy) are separated from operational/verified coverage, which comes from live fixture feeds and prediction outputs. Unsupported filters return empty rather than invented entries.</p>';
+}
+async function renderExplorer(){
+ const panel=$('#explorerPanel');if(!panel)return;
+ panel.innerHTML='<p class="match-note">Loading global football explorer…</p>';
+ try{
+  const [covRes,treeRes]=await Promise.all([fetch('/explorer/coverage',{signal:AbortSignal.timeout(10000)}),fetch('/explorer/tree',{signal:AbortSignal.timeout(10000)})]);
+  if(!covRes.ok||!treeRes.ok)throw Error('Explorer unavailable');
+  const [cov,treeJson]=await Promise.all([covRes.json(),treeRes.json()]);
+  panel.innerHTML=explorerHTML(cov,treeJson.tree||{});
+  wireExplorerFilters();
+  explorerState.loaded=true;
+ }catch(e){panel.innerHTML='<p class="match-note">Global football explorer is temporarily unavailable. Please retry.</p>';}
+}
+function wireExplorerFilters(){
+ const vals={xfConf:['UEFA','AFC','CAF','CONCACAF','CONMEBOL','FIFA'],xfType:['league','cup','club-international','international'],xfGender:['men','women'],xfAge:['senior','u23','u21','u20','u19','u18','u17']};
+ for(const id of Object.keys(vals)){const sel=$('#'+id);if(sel)sel.innerHTML='<option value="">All</option>'+vals[id].map(o=>'<option>'+o+'</option>').join('');}
+ const apply=async()=>{const p=new URLSearchParams();for(const[k,id]of[['confederation','xfConf'],['type','xfType'],['gender','xfGender'],['ageGroup','xfAge']]){const v=$('#'+id)?.value;if(v)p.set(k,v);}try{const r=await fetch('/explorer/tree?'+p,{signal:AbortSignal.timeout(10000)});const j=await r.json();const list=$('#explorerList');if(!list)return;const comps=[];for(const con of Object.keys(j.tree||{}).sort())for(const conf of Object.keys(j.tree[con]))for(const country of Object.keys(j.tree[con][conf]))for(const c of j.tree[con][conf][country])comps.push('<div class="explorer-comp"><b>'+escapeHTML(c.name)+'</b><span>'+escapeHTML(country==='Continental'?con+' · '+conf:country+' · '+conf)+' · '+escapeHTML(c.type)+'</span></div>');list.innerHTML=comps.join('')||'<p class="match-note">No competitions match this filter on the current taxonomy (not yet covered).</p>';}catch{}};
+ for(const id of Object.keys(vals)){const sel=$('#'+id);if(sel)sel.onchange=apply;}
+}
+function initExplorer(){
+ const nav=document.querySelector('header nav');
+ if(nav){const a=document.createElement('a');a.href='#explorer';a.textContent='Explorer';a.onclick=e=>{e.preventDefault();toggleExplorer(true);};nav.appendChild(a);}
+ const main=document.querySelector('main');
+ if(main){const sec=document.createElement('section');sec.id='explorerPanel';sec.hidden=true;main.appendChild(sec);}
+ window.addEventListener('hashchange',()=>{const panel=$('#explorerPanel');if(panel)panel.hidden=true;document.querySelectorAll('nav a').forEach(a=>{if(a.textContent==='Explorer')a.classList.remove('on');});});
+}
+function toggleExplorer(show){
+ const panel=$('#explorerPanel');if(!panel)return;
+ panel.hidden=!show;
+ if(show&&!explorerState.loaded)renderExplorer();
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.textContent==='Explorer'&&show));
+ if(show){for(const id of ['#feature','#fixturesPanel','#agentsPanel','#siteHero','#overviewPerformance','#topPicks','#performancePanel','#teamProfile']){const el=$('#'+id);if(el)el.hidden=true;}const t=$('#title');if(t)t.textContent='Global Football Explorer';}
+}
+initTheme();initExplorer();
