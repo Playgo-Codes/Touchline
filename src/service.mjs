@@ -296,7 +296,7 @@ export class SyncCoordinator {
      if(cachedSnapshot.state!=='ready'||!checkpoint||Date.now()-checkpoint>=600000||historyChanged||evidenceUpdated){
       const fixtures=await fixtureFeed(env);
       const secondarySnapshot=await secondaryFixtures(env);
-      const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env),secondarySnapshot);
+      const forecasts=annotateFixtures(await enrichForecasts(reconcileFixtures([],fixtures,live),env,Date.now(),{runtimeSourceFingerprint,modelCompatibilityFingerprint}),secondarySnapshot);
 
       const ranked=rankPredictions(forecasts);
       forecastCount=forecasts.filter(m=>m.verification?.passed===true).length;qualifiedCount=ranked.filter(m=>m.qualified).length;
@@ -308,7 +308,7 @@ export class SyncCoordinator {
       }
       const topIds=new Set(ranked.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       const candidates=new Map(await Promise.all([...new Set(eligible.map(m=>m.league))].map(async league=>[league,await this.agents.storage.get('prospective-candidate:'+league)])));
-      inserted=this.ledger.record(eligible.map(m=>({...m,runtimeSourceFingerprint,modelCompatibilityFingerprint,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow,candidates);
+      inserted=this.ledger.record(eligible.map(m=>({...m,recordingScope:topIds.has(JSON.stringify([m.league,String(m.providerId)]))?'top15':'expanded'})),recordingNow,candidates);
       recordingDiagnostics={checkedAt:new Date(recordingNow).toISOString(),total:forecasts.length,eligible:eligible.length,withTeam:eligible.filter(m=>m.recommendation?.team).length,withoutTeam:eligible.filter(m=>!m.recommendation?.team).length,inserted,alreadyRecorded:eligible.length-inserted,reasons};
       const ids=new Set(eligible.map(m=>JSON.stringify([m.league,String(m.providerId)])));
       let recorded=0,identityConflicts=0;
