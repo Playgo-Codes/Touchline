@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -8,10 +8,13 @@ import {build} from 'esbuild';
 const scheduler=process.argv.includes('--scheduler');
 const secret='isolated-runtime-test-secret';
 const dir=await mkdtemp(join(tmpdir(),'touchline-runtime-'));
-const config=join(dir,'wrangler.json');
-if(scheduler)await build({entryPoints:['tests/fixtures/scheduler-runtime.mjs'],outfile:join(dir,'scheduler.mjs'),bundle:true,format:'esm',platform:'neutral',target:'es2022'});
-await writeFile(config,JSON.stringify(scheduler?{name:'touchline-scheduler-test',main:join(dir,'scheduler.mjs'),compatibility_date:'2026-11-30',durable_objects:{bindings:[{name:'TEST',class_name:'SchedulerTest'}]},migrations:[{tag:'v1',new_sqlite_classes:['SchedulerTest']}]}:{name:'touchline-runtime-test',main:resolve('dist/server/index.js'),compatibility_date:'2026-11-30',vars:{ADMIN_REPORT_SECRET:secret},kv_namespaces:[{binding:'LIVE_CACHE',id:'00000000000000000000000000000001'}],durable_objects:{bindings:[{name:'SYNC_COORDINATOR',class_name:'SyncCoordinator'}]},migrations:[{tag:'v1',new_sqlite_classes:['SyncCoordinator']}]}));
-const startWorker=()=>spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--no-bundle','--config',config,'--ip','127.0.0.1','--port','18765','--persist-to',join(dir,'state')],{stdio:['pipe','inherit','inherit'],env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
+const sourceDir=join(dir,'source');
+const stateDir=await mkdtemp(join(tmpdir(),'touchline-state-'));
+const config=join(sourceDir,'wrangler.json');
+await mkdir(sourceDir,{recursive:true});
+if(scheduler)await build({entryPoints:['tests/fixtures/scheduler-runtime.mjs'],outfile:join(sourceDir,'scheduler.mjs'),bundle:true,format:'esm',platform:'neutral',target:'es2022'});
+await writeFile(config,JSON.stringify(scheduler?{name:'touchline-scheduler-test',main:join(sourceDir,'scheduler.mjs'),compatibility_date:'2026-11-30',durable_objects:{bindings:[{name:'TEST',class_name:'SchedulerTest'}]},migrations:[{tag:'v1',new_sqlite_classes:['SchedulerTest']}]}:{name:'touchline-runtime-test',main:resolve('dist/server/index.js'),compatibility_date:'2026-11-30',vars:{ADMIN_REPORT_SECRET:secret},kv_namespaces:[{binding:'LIVE_CACHE',id:'00000000000000000000000000000001'}],durable_objects:{bindings:[{name:'SYNC_COORDINATOR',class_name:'SyncCoordinator'}]},migrations:[{tag:'v1',new_sqlite_classes:['SyncCoordinator']}]}));
+const startWorker=()=>spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--no-bundle','--config',config,'--ip','127.0.0.1','--port','18765','--persist-to',stateDir],{stdio:['pipe','inherit','inherit'],env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
 let child=startWorker();
 async function stopWorker(){
  if(child.exitCode!==null||child.signalCode!==null)return;
@@ -55,4 +58,5 @@ try{
 }finally{
  await stopWorker();
  await rm(dir,{recursive:true,force:true});
+ await rm(stateDir,{recursive:true,force:true});
 }
