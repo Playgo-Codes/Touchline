@@ -407,7 +407,24 @@ for(const league of Object.keys(historicalLeagues)){
 const adaptiveCommon=test.filter(r=>r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
 const adaptiveMetrics=weightsFor=>metrics(adaptiveCommon.map(r=>({actual:r.actual,key:blend(r,weightsFor(r.league),1)?.probs})),'key');
 const adaptiveExperiment={scope:'Research only; weights fitted on tuning data, reused holdout',weights:adaptiveWeights,baseline:adaptiveMetrics(()=>productionWeights),candidate:adaptiveMetrics(league=>adaptiveWeights[league]??productionWeights)};
+// Competition-specific home/away goal-rate adjustment, research only.
+const venueFactors={};
+const venueForecast=(r,factor)=>{const f=blend(r,productionWeights,1);if(!f)return null;return blend({...r,nudgeH:r.nudgeH*factor,nudgeA:r.nudgeA/factor},productionWeights,1)?.probs;};
+for(const league of Object.keys(historicalLeagues)){
+ const sample=tune.filter(r=>r.league===league&&r.strengthH!=null);
+ if(sample.length<200){venueFactors[league]=1;continue;}
+ let best=1,bestLoss=Infinity;
+ for(const factor of [0.90,0.95,1,1.05,1.10]){
+  const loss=sample.reduce((s,r)=>s-Math.log(Math.max(1e-15,venueForecast(r,factor)?.[r.actual]??1e-15)),0)/sample.length+0.1*(factor-1)**2;
+  if(loss<bestLoss){best=factor;bestLoss=loss;}
+ }
+ venueFactors[league]=best;
+}
+const venueRows=test.filter(r=>r.strengthH!=null);
+const venueMetrics=choose=>metrics(venueRows.map(r=>({actual:r.actual,key:venueForecast(r,choose(r.league))})),'key');
+const venueExperiment={scope:'Research only; tuning-fitted venue adjustment, reused holdout',factors:venueFactors,baseline:venueMetrics(()=>1),candidate:venueMetrics(l=>venueFactors[l]??1)};
 const report={
+ venueExperiment,
  adaptiveExperiment,
  componentAblation:{scope:'Exploratory reused holdout; common complete-component fixtures',results:componentAblation},
  drawRiskExperiment:{scope:'Research only; reused holdout, independent validation required',grid:drawRiskGrid,selected:drawRiskSelected,holdout:drawRiskHoldout},
@@ -456,6 +473,7 @@ const report={
 mkdirSync('training/reports',{recursive:true});
 writeFileSync('training/reports/ensemble-backtest-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify({
+ venueExperiment:report.venueExperiment,
  adaptiveExperiment:report.adaptiveExperiment,
  componentAblation:report.componentAblation,
  drawRiskExperiment:report.drawRiskExperiment,
