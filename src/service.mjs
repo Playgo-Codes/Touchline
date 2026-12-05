@@ -1,3 +1,4 @@
+import {recommendationEligibilityAudit} from './recommendation-eligibility-audit.mjs';
 import {summarizeRankRun} from './rank-run.mjs';
 import {taskIds} from './agents.mjs';
 import {summarizeHistory} from './history-summary.mjs';
@@ -495,7 +496,7 @@ export default {
     for(const m of pending){reasons[m.reason]=(reasons[m.reason]||0)+1;competitions[m.league]=(competitions[m.league]||0)+1;}
     const verified=upcoming.filter(m=>m.verification?.passed===true&&!m.analysisPending&&!m.predictionReason&&!m.stale).length;
     const required=Math.ceil(upcoming.length*.99);
-    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified,acceptance:{target:.99,coverage:upcoming.length?verified/upcoming.length:null,required,gap:Math.max(0,required-verified),passed:snapshot.state==='ready'&&upcoming.length>0&&verified>=required},reasons,competitions,pending},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({state:snapshot.state,analysedAt:snapshot.analysedAt,total:pending.length,upcoming:upcoming.length,verified,acceptance:{target:.99,coverage:upcoming.length?verified/upcoming.length:null,required,gap:Math.max(0,required-verified),passed:snapshot.state==='ready'&&upcoming.length>0&&verified>=required},reasons,competitions,pending,recommendationEligibility:recommendationEligibilityAudit(upcoming)},{headers:{'Cache-Control':'no-store'}});
    }
    if(path==='/prediction-dashboard')return new Response(ledgerPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    if(path==='/prediction-export.xlsx'||path==='/prediction-export.pdf'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/'+path.split('.').pop());}
