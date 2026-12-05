@@ -264,8 +264,8 @@ export class SyncCoordinator {
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
-     const secondary=await collectSecondaryRecoveryEvidence(this.ledger,this.agents.storage,this.env);
-     const recovery={...await recoverResults(this.ledger),secondary};
+     const secondaryEvidence=await collectSecondaryRecoveryEvidence(this.ledger,this.agents.storage,this.env);
+     const recovery={...await recoverResults(this.ledger),secondary:secondaryEvidence};
      await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:null,checkedAt:new Date().toISOString()});
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
