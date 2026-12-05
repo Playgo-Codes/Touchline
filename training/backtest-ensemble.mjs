@@ -389,7 +389,26 @@ const componentAblation=Object.fromEntries(Object.entries(ablationConfigs).map((
 }));
 const noNudgesRows=commonAblationRows.map(r=>({actual:r.actual,key:blend({...r,nudgeH:1,nudgeA:1},productionWeights,1)?.probs}));
 componentAblation.noCombinedNudges=metrics(noNudgesRows,'key');
+// Research-only competition weighting, selected on tuning data with shrinkage.
+const adaptiveWeights={};
+for(const league of Object.keys(historicalLeagues)){
+ const sample=tune.filter(r=>r.league===league&&r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
+ if(sample.length<200){adaptiveWeights[league]=productionWeights;continue;}
+ const loss=weights=>sample.reduce((s,r)=>s-Math.log(Math.max(1e-15,blend(r,weights,1)?.probs[r.actual]??1e-15)),0)/sample.length;
+ const baseLoss=loss(productionWeights);
+ let best=productionWeights,bestScore=baseLoss;
+ for(const w of weightGrid){
+  const candidate=Object.fromEntries(Object.keys(productionWeights).map(k=>[k,(w[k]+productionWeights[k])/2]));
+  const score=loss(candidate)+0.01*Object.keys(candidate).reduce((s,k)=>s+(candidate[k]-productionWeights[k])**2,0);
+  if(score<bestScore-0.001){best=candidate;bestScore=score;}
+ }
+ adaptiveWeights[league]=best;
+}
+const adaptiveCommon=test.filter(r=>r.championH!=null&&r.strengthH!=null&&r.eloH!=null);
+const adaptiveMetrics=weightsFor=>metrics(adaptiveCommon.map(r=>({actual:r.actual,key:blend(r,weightsFor(r.league),1)?.probs})),'key');
+const adaptiveExperiment={scope:'Research only; weights fitted on tuning data, reused holdout',weights:adaptiveWeights,baseline:adaptiveMetrics(()=>productionWeights),candidate:adaptiveMetrics(league=>adaptiveWeights[league]??productionWeights)};
 const report={
+ adaptiveExperiment,
  componentAblation:{scope:'Exploratory reused holdout; common complete-component fixtures',results:componentAblation},
  drawRiskExperiment:{scope:'Research only; reused holdout, independent validation required',grid:drawRiskGrid,selected:drawRiskSelected,holdout:drawRiskHoldout},
  fineThresholdExperiments,
@@ -437,6 +456,7 @@ const report={
 mkdirSync('training/reports',{recursive:true});
 writeFileSync('training/reports/ensemble-backtest-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify({
+ adaptiveExperiment:report.adaptiveExperiment,
  componentAblation:report.componentAblation,
  drawRiskExperiment:report.drawRiskExperiment,
  predictions:rows.length,
