@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {secondaryFinalEvidence,fetchSecondaryFinalRows} from '../src/secondary-fixtures.mjs';
+import {secondaryFinalEvidence,fetchSecondaryFinalRows,createSecondaryResultLookup} from '../src/secondary-fixtures.mjs';
 const now=Date.parse('2026-12-05T20:00:00Z');
 const match={league:'Premier League',home:'Example Home',away:'Example Away',kickoff:'2026-12-05T15:00:00Z'};
 const row={id:123,competition:{code:'PL'},homeTeam:{name:match.home},awayTeam:{name:match.away},utcDate:match.kickoff,status:'FINISHED',score:{duration:'REGULAR',fullTime:{home:2,away:1}}};
@@ -28,4 +28,15 @@ test('secondary retrieval uses one bounded date request and handles failures',as
  assert.equal((await fetchSecondaryFinalRows(env,'2026-12-05',async()=>new Response('',{status:429}))).httpStatus,429);
  assert.equal((await fetchSecondaryFinalRows(env,'2026-12-05',async()=>new Response('{}'))).state,'invalid-response');
  assert.equal((await fetchSecondaryFinalRows(env,'2026-12-05',async()=>{throw Error('offline');})).state,'request-failed');
+});
+
+test('secondary lookup shares concurrent date requests and enforces budget',async()=>{
+ let calls=0;
+ const lookup=createSecondaryResultLookup({FOOTBALL_DATA_TOKEN:'test'},async()=>{calls++;return new Response(JSON.stringify({matches:[row]}));},{maxRequests:1});
+ const results=await Promise.all([lookup.lookup(match,now),lookup.lookup(match,now)]);
+ assert.deepEqual(results.map(r=>r.state),['candidate','candidate']);
+ assert.equal(calls,1);assert.equal(lookup.requestCount,1);
+ assert.equal((await lookup.lookup({...match,kickoff:'2026-12-04T15:00:00Z'},now)).state,'deferred');
+ assert.equal((await lookup.lookup({...match,league:'Unknown'},now)).state,'unsupported');
+ assert.equal(calls,1);
 });
