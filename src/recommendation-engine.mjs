@@ -18,7 +18,7 @@
 // Calibration: temperature scaling fitted per competition on chronological
 // validation data with a global fallback (training/backtest-ensemble.mjs).
 
-import {ENSEMBLE_VERSION} from './ensemble-engine.mjs';
+import {ENSEMBLE_VERSION} from './ensemble-champion.mjs';
 
 export const CONFIDENCE_BANDS=Object.freeze([
  {id:'very-high',label:'Very high confidence',minimum:0.75},
