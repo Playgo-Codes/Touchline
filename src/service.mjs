@@ -1,3 +1,4 @@
+import {collectSecondaryRecoveryEvidence} from './secondary-recovery-agent.mjs';
 import {summarizeRankRun} from './rank-run.mjs';
 import {taskIds} from './agents.mjs';
 import {summarizeHistory} from './history-summary.mjs';
@@ -263,7 +264,8 @@ export class SyncCoordinator {
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
-     const recovery=await recoverResults(this.ledger);
+     const secondary=await collectSecondaryRecoveryEvidence(this.ledger,this.agents.storage,this.env);
+     const recovery={...await recoverResults(this.ledger),secondary};
      await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:null,checkedAt:new Date().toISOString()});
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
