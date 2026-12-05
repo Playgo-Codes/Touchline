@@ -264,6 +264,8 @@ export class SyncCoordinator {
     try{
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
+     const recovery=await recoverResults(this.ledger);
+     await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:settled,checkedAt:new Date().toISOString()});
      reconcileCAF(this.pushSQL,live.games||[]);
      let retroactive=0;
      if(!this._retroactiveBusy&&(!this._retroactiveAt||Date.now()-this._retroactiveAt>600000)){
@@ -323,7 +325,6 @@ export class SyncCoordinator {
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
       await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
      }
-     const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
      ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,retroactive,recovery,secondary};
     try{ledger.dailyReport=await captureDailyReport(this.agents.storage,this.ledger);}catch(error){ledger.dailyReport={state:'failed',error:String(error?.message||error).slice(0,200)};}
