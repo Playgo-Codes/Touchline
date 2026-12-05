@@ -239,14 +239,14 @@ function fillTeams(){
  team=names.includes(team)?team:'';
  select.value=team;
 }
-function nextMatchdayKey(){const now=Date.now();const next=data.matches.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>now).sort((a,b)=>a.kickoff.localeCompare(b.kickoff))[0];return next?dateKey(next.kickoff):''}
+function nextMatchdayKey(){const now=Date.now();const next=data.matches.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>now).sort(kickoffOrder)[0];return next?dateKey(next.kickoff):''}
 function zoneOf(rank,n){const r=Number(rank);if(!Number.isInteger(r)||r<1||!n)return '';if(r<=4)return 'top';if(r<=6)return 'upper';if(n>=18&&r>n-3)return 'drop';return ''}
 function fixtureList(page){
  const candidates=visible();
  const ranked=candidates.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,boardWinBand,$('#performancePeriod')?.value]);
  if(signature!==historySignature){historySignature=signature;historyPage=1;}
- const all=page==='overview'&&status==='upcoming'?candidates.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000).slice(0,15):candidates;
+ const all=candidates;
  // Verified picks headline the board; baseline/shadow forecasts (probs + pick, not pending) count as predictions too,
  // so the "no ranking" banner only appears when upcoming fixtures have NO usable prediction at all.
  const hasPrediction=candidates.some(m=>m.status==='upcoming'&&!m.analysisPending&&!m.predictionReason&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.recommendation?.team);
