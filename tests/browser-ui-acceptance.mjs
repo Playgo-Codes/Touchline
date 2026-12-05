@@ -24,7 +24,9 @@ try{
   const times=await cards.evaluateAll(els=>els.map(e=>Date.parse(e.dataset.kickoff)));
   assert.ok(times.length>=2);
   assert.ok(times.every((t,i)=>i===0||t>=times[i-1]),'Kickoff order');
-  await cards.first().click();
+  const eligible=await cards.evaluateAll((els,matches)=>els.map(e=>Number(e.dataset.match)).find(i=>{const m=matches[i];return m&&!m.analysisPending&&!m.predictionReason&&!m.cafShadow&&m.mode!=='shadow'&&Array.isArray(m.probs)&&m.probs.length===3;}),snapshot.matches);
+  assert.notEqual(eligible,undefined,'No displayed fixture with usable forecast');
+  await page.locator('#cards [data-match="'+eligible+'"]').click();
   const button=page.locator('#detail [data-analyse]');
   await button.waitFor();
   let release;hold=new Promise(r=>release=r);
