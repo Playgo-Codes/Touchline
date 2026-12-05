@@ -16,9 +16,12 @@
 // Joint acceptance targets (supersede all prior targets — see optimization-policy.mjs):
 //   recommended win rate >= 0.85, recommendation coverage >= 0.90,
 //   verified prediction coverage >= 0.99 — all on the same eligible population.
-// Measured frontier (walk-forward 2021-2025, 3,828 test holdout): Tier 1 76.7%
-// @ 10.87% coverage [72.3, 80.6]; Tier 2 65.7% @ 31.06% [62.9, 68.3]. The
-// 85/90/99 bar is not yet attained; thresholds are NOT lowered to fake coverage.
+// Measured frontier (training/reports/broad-coverage-backtest-report.json,
+// walk-forward 2021-2025, 3,917 eligible test fixtures): Tier 1 76.7% @ 10.9%
+// forecast-row coverage; Tier 2 65.7% @ 31.1% [62.9, 68.3]; the recomputed
+// threshold sweep peaks at 78.9% accuracy (threshold 0.80, 2.4% coverage).
+// The 85/90/99 bar is not yet attained; thresholds are NOT lowered to fake
+// coverage.
 //
 // Tier 2 relaxes:
 //   - Calibrated probability threshold: 0.55 (was 0.68)
@@ -60,9 +63,10 @@ export const BROAD_COVERAGE_THRESHOLDS=Object.freeze({
 /**
  * Broad-coverage recommendation decision.
  * Uses relaxed gates + draw-risk filtering to expand recommendation coverage
- * toward the 0.90 target (measured 31.06% on the test holdout — see frontier).
- * Returns a recommendation object with tier='broad-coverage' so the ledger
- * can track it separately from tier-1 verified recommended picks.
+ * toward the 0.90 target (measured 31.1% on the test holdout — see
+ * training/reports/broad-coverage-backtest-report.json and the recomputed
+ * threshold sweep). Returns a recommendation object with tier='broad-coverage'
+ * so the ledger can track it separately from tier-1 verified recommended picks.
  */
 export function recommendBroadCoverage({probs,home,away,league,agreement,games,historyAgeHours,identityStatus,h2hSample,lineupState,calibration=CALIBRATION,thresholds=BROAD_COVERAGE_THRESHOLDS}={}){
  if(!Array.isArray(probs)||probs.length!==3||!probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1))return null;

@@ -184,7 +184,7 @@ export class SyncCoordinator {
   }
   if(path==='/history-import-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('openfootball-import-health')||{state:'waiting',jobs:{}});
   if(path==='/optimization-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('optimization-health')||{state:'waiting',automaticPromotion:false});
-  if(path==='/optimization-frontier'&&request.method==='GET')return Response.json(measuredOptimizationReport(),{headers:{'Cache-Control':'no-store'}});
+  if(path==='/optimization-frontier'&&request.method==='GET')return Response.json(measuredOptimizationReport({runtimeSourceFingerprint,modelCompatibilityFingerprint}),{headers:{'Cache-Control':'no-store'}});
   if(path==='/daily-learning'&&request.method==='GET'){const report=await this.agents.storage.get('daily-learning-latest');return Response.json(report||{state:'waiting'},{status:report?200:503});}
   if(path==='/learning-report'&&request.method==='GET'){const report=this.ledger.report();return Response.json({generatedAt:new Date().toISOString(),scope:'Current cumulative ledger, not daily-only results',counts:{total:report.total,settled:report.settled,pending:report.pending},analytics:this.ledger.analytics(),recorder:await this.agents.storage.get('ledger-status')||null});}
   if(path==='/failure-audit'&&request.method==='GET'){

@@ -5,6 +5,20 @@
 // Reports the accuracy-coverage frontier for both tiers on the untouched
 // test holdout.
 //
+// Sweep integrity (mission §7): every threshold row RECOMPUTES the
+// recommendations with that threshold as the effective threshold — the
+// per-competition override map is replaced too, because
+// recommendBroadCoverage resolves league thresholds from
+// thresholds.competition[league] before thresholds.global. Sweeping only the
+// global key (the previous bug) left the effective threshold unchanged and
+// produced a flat, invalid frontier.
+//
+// Verified-prediction coverage (mission §6): the eligible population is every
+// test-window MATCH (not just forecast rows); a match without a forecast or
+// with a forecast failing the production verification gates (validated model,
+// valid probabilities, venue samples >= 4 per side) is NOT a verified
+// prediction. This mirrors src/evidence.mjs verifyForecast.
+//
 // Run: node training/backtest-broad-coverage.mjs
 import {fetchHistorical,historicalLeagues} from '../src/historical.mjs';
 import {estimateGoals} from '../src/multi-league.mjs';
@@ -13,6 +27,8 @@ import {ensembleForecast,recalibrateDraw} from '../src/ensemble-engine.mjs';
 import {recommendPick,applyTemperature,CALIBRATION} from '../src/recommendation-engine.mjs';
 import {recommendBroadCoverage,BROAD_COVERAGE_THRESHOLDS} from '../src/recommendation-broad-coverage.mjs';
 import {wilsonInterval} from '../src/confidence-interval.mjs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {writeFileSync,mkdirSync,existsSync,readFileSync} from 'node:fs';
 
 const SEASONS=[2021,2022,2023,2024,2025];
@@ -54,14 +70,16 @@ for(const [league,matches] of Object.entries(leaguesData))for(const m of matches
 stream.sort((a,b)=>a.date.localeCompare(b.date)||a.league.localeCompare(b.league)||a.home.localeCompare(b.home));
 let pendingDate=null,pendingResults=[];
 function flushResults(){for(const m of pendingResults){books.get(m.league).add(m);leagueRows.get(m.league).push(m);}pendingResults=[];}
+const streamMatches=[];
 for(const m of stream){
  if(pendingDate!==m.date){flushResults();pendingDate=m.date;}
  const book=books.get(m.league),rowsSoFar=leagueRows.get(m.league);
  const cutoff=m.date;
+ const matchIndex=streamMatches.length;streamMatches.push(m);
  const champion=estimateGoals(rowsSoFar,m.home,m.away,cutoff)||null;
  const f=ensembleForecast({home:m.home,away:m.away,cutoff,mode:'league',book,champion,options:{drawInflation:1}});
  if(f){
-  rows.push({league:m.league,date:m.date,home:m.home,away:m.away,
+  rows.push({league:m.league,date:m.date,home:m.home,away:m.away,matchIndex,
    actual:m.homeGoals>m.awayGoals?0:m.homeGoals===m.awayGoals?1:2,
    probs:f.probs,games:f.games,agreement:f.agreement,h2hSample:f.h2hSample,
    championProbs:f.components.champion?f.components.champion.probs:null
@@ -74,6 +92,34 @@ console.error(`walk-forward predictions: ${rows.length}`);
 
 const tuneStart=Math.floor(rows.length*TUNE_START),testStart=Math.floor(rows.length*TUNE_END);
 const tune=rows.slice(tuneStart,testStart),test=rows.slice(testStart);
+
+// Verified-prediction coverage (mission §6/§1 metrics definitions):
+// eligible fixtures = every test-window match; verified predictions = forecasts
+// in that window passing the production verification gates. Matches without a
+// forecast (insufficient prior evidence) count against coverage.
+const eligibleMatchIndex=rows[testStart]?.matchIndex??streamMatches.length;
+const eligibleFixtures=streamMatches.length-eligibleMatchIndex;
+const windowForecasts=rows.filter(r=>r.matchIndex>=eligibleMatchIndex);
+const validProbs=p=>Array.isArray(p)&&p.length===3&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=1)&&Math.abs(p.reduce((a,b)=>a+b,0)-1)<1e-6;
+const verifiedForecast=r=>validProbs(r.probs)&&Array.isArray(r.games)&&r.games.length===2&&r.games.every(n=>Number.isInteger(n)&&n>=4);
+const verifiedPredictions=windowForecasts.filter(verifiedForecast).length;
+const unverified=windowForecasts.filter(r=>!verifiedForecast(r));
+const verificationReasons={};
+for(const r of unverified){
+ for(const [i,g] of (r.games||[]).entries())if(!Number.isInteger(g)||g<4)verificationReasons[i===0?'home-venue-sample':'away-venue-sample']=(verificationReasons[i===0?'home-venue-sample':'away-venue-sample']||0)+1;
+}
+const verifiedCoverage={
+ scope:'Every test-window match is eligible; a verified prediction requires a forecast with a validated model, valid probabilities and venue samples >= 4 per side (mirrors src/evidence.mjs verifyForecast). Matches with no forecast count as uncovered.',
+ eligibleFixtures,
+ verifiedPredictions,
+ forecastsProduced:windowForecasts.length,
+ fixturesWithoutForecast:eligibleFixtures-windowForecasts.length,
+ forecastsFailingVerification:unverified.length,
+ verificationCoverage:eligibleFixtures?Math.round(verifiedPredictions/eligibleFixtures*10000)/10000:null,
+ forecastProductionCoverage:eligibleFixtures?Math.round(windowForecasts.length/eligibleFixtures*10000)/10000:null,
+ uncoveredReasons:{...verificationReasons,noForecast:eligibleFixtures-windowForecasts.length},
+ target:0.99
+};
 
 // Temperature per league (fitted on tuning window, same as backtest-ensemble)
 const temperatures={};
@@ -135,14 +181,28 @@ const tier2=recommendBroadCoverage;
 const tier1Results=evaluateTier(test,tier1);
 const tier2Results=evaluateTier(test,tier2);
 
-// Accuracy-coverage frontier for tier 2 at different thresholds
+// Accuracy-coverage frontier for tier 2 — RECOMPUTED at each effective
+// threshold: both the global key AND the per-competition override map are set
+// to the sweep value so recommendBroadCoverage actually resolves it.
+const sweepThresholds=[0.50,0.55,0.60,0.65,0.68,0.70,0.75,0.80];
 const frontier=[];
-for(const threshold of [0.50,0.55,0.60,0.65,0.68,0.70,0.75,0.80]){
- const customThresholds={...BROAD_COVERAGE_THRESHOLDS,global:threshold};
+for(const threshold of sweepThresholds){
+ const customThresholds={...BROAD_COVERAGE_THRESHOLDS,global:threshold,
+  competition:Object.fromEntries(Object.entries(BROAD_COVERAGE_THRESHOLDS.competition??{}).map(([league])=>[league,threshold]))};
  const results=evaluateTier(test,({probs,home,away,league,games,agreement,h2hSample,identityStatus,historyAgeHours,calibration})=>
   recommendBroadCoverage({probs,home,away,league,games,agreement,h2hSample,identityStatus,historyAgeHours,calibration,thresholds:customThresholds}));
- frontier.push({threshold,...results});
+ frontier.push({threshold,effectiveThresholdNote:'competition override map replaced with the sweep value',...results});
 }
+const sweepNotes=frontier.map((p,i)=>({threshold:p.threshold,settled:p.settled,unchangedFromPrevious:i>0&&p.settled===frontier[i-1].settled}));
+// Honest sweep outcome: record the best measured accuracy on the sweep and
+// whether ANY threshold reaches the 0.85 win-rate target. Computed, not written.
+const bestPoint=frontier.reduce((best,p)=>p.accuracy!=null&&(best.accuracy==null||p.accuracy>best.accuracy)?p:best,{accuracy:null});
+const failedExperiments=[{
+ experiment:'broad-coverage threshold sweep 0.50-0.80 (recommendations recomputed at every point)',
+ outcome:(bestPoint.accuracy??0)>=0.85
+  ?'a sweep point reaches the 0.85 win-rate target'
+  :'no threshold on the broad-coverage gate family reaches the 0.85 win-rate target; best measured accuracy '+(bestPoint.accuracy==null?'n/a':bestPoint.accuracy)+' at threshold '+bestPoint.threshold+' (coverage '+bestPoint.coverage+', settled '+bestPoint.settled+')'
+}];
 
 // Combined tier (tier1 OR tier2)
 const combined=test.map(r=>{
@@ -158,14 +218,26 @@ const combined=test.map(r=>{
 const combinedWon=combined.filter(({row,rec})=>rec.team===(row.actual===0?row.home:(row.actual===2?row.away:null))&&row.actual!==1).length;
 
 const report={
- model:'ensemble-v2 + two-tier recommendation',
- method:'Walk-forward chronological; strictly prior evidence only; temperature fitted on tuning window (65-80%); evaluated on untouched test holdout (80-100%)',
+ model:'ensemble-v2 (research engine) + two-tier recommendation',
+ method:'Walk-forward chronological; strictly prior evidence only; temperature fitted on tuning window (65-80%); evaluated on untouched test holdout (80-100%). Threshold sweep recomputes recommendations with the effective per-competition threshold at every point.',
  dataSources:['football-data.co.uk'],
  seasons:SEASONS,
  leagues:Object.keys(historicalLeagues),
  totalMatches:sum(Object.values(leaguesData),ms=>ms.length),
  predictions:rows.length,
+ engineProvenance:{
+  researchEngine:'src/ensemble-engine.mjs + src/strength-engine.mjs (venue-games and component-agreement fixes; duplicate-suppression strength book)',
+  frozenChampion:'src/ensemble-champion.mjs + src/strength-champion.mjs — bit-frozen copies of the deployed main engines; production behaviour on this branch is unchanged. Promotion of the research engine requires the prospective-shadow validation lifecycle.',
+  researchEngineBlobs:gitBlobs(),
+ },
  split:{tuning:{start:tuneStart,count:tune.length},test:{start:testStart,count:test.length}},
+ eligiblePopulation:{
+  scope:'All test-window matches in the 12 leagues, including matches with no forecast',
+  eligibleFixtures,
+  matchesInStream:streamMatches.length,
+  firstTestMatchIndex:eligibleMatchIndex
+ },
+ verifiedPredictionCoverage:verifiedCoverage,
  tier1_verified:{
   scope:'Existing strict 9-gate system (threshold 0.68, draw margin 0.10, agreement, risk, venue sample 6, freshness 24h)',
   ...tier1Results
@@ -181,6 +253,7 @@ const report={
   lost:combined.length-combinedWon,
   accuracy:combined.length?Math.round(combinedWon/combined.length*10000)/10000:null,
   coverage:test.length?Math.round(combined.length/test.length*10000)/10000:null,
+  coverageOverEligible:eligibleFixtures?Math.round(combined.length/eligibleFixtures*10000)/10000:null,
   confidence95:wilson(combinedWon,combined.length),
   verifiedPicks:combined.filter(c=>c.tier==='verified').length,
   broadCoveragePicks:combined.filter(c=>c.tier==='broad-coverage').length,
@@ -188,15 +261,40 @@ const report={
   opponentWinLosses:combined.filter(({row,rec})=>{if(row.actual===1)return false;const winner=row.actual===0?row.home:(row.actual===2?row.away:null);return rec.team!==winner;}).length
  },
  accuracyCoverageFrontier:frontier,
+ thresholdSweep:{thresholds:sweepThresholds,recomputation:'recommendations recomputed at every threshold (global and per-competition overrides replaced)',notes:sweepNotes},
+ failedExperiments,
  generatedAt:new Date().toISOString()
 };
 
+function gitBlobs(){
+ try{
+  const blob=path=>execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim();
+  return {'src/ensemble-engine.mjs':blob('src/ensemble-engine.mjs'),'src/strength-engine.mjs':blob('src/strength-engine.mjs')};
+ }catch{return null;}
+}
+
 mkdirSync('training/reports',{recursive:true});
-writeFileSync('training/reports/broad-coverage-backtest-report.json',JSON.stringify(report,null,2));
+const reportJson=JSON.stringify(report,null,2);
+writeFileSync('training/reports/broad-coverage-backtest-report.json',reportJson);
+const artifactSha256=createHash('sha256').update(reportJson).digest('hex');
+
+// Snapshot module: the ONLY numbers src/optimization-measured.mjs serves. Generated
+// by this script — never hand-edited. A test verifies the sha256 still matches the
+// report file on disk, so the served values provably come from this artifact.
+writeFileSync('src/optimization-artifact.mjs',[
+ '// GENERATED by training/backtest-broad-coverage.mjs — do not edit by hand.',
+ '// Every value served from the /optimization-frontier route comes from this',
+ '// snapshot of training/reports/broad-coverage-backtest-report.json.',
+ 'export const ARTIFACT_SHA256=\''+artifactSha256+'\';',
+ 'export const OPTIMIZATION_ARTIFACT='+JSON.stringify(report)+';',
+ ''
+].join('\n'));
 
 console.log(JSON.stringify({
  tier1_verified:report.tier1_verified,
  tier2_broad_coverage:report.tier2_broad_coverage,
+ verifiedPredictionCoverage:report.verifiedPredictionCoverage,
  combined:report.combined,
- frontier:frontier
+ frontier:frontier,
+ artifactSha256
 },null,2));
