@@ -18,13 +18,18 @@ was bypassed during research.
 | StatsBomb Open Data | None (GitHub) | Free | Selected events (World Cups, Euros, select leagues) | Event-level | No | No | Players, events | GitHub | Explicit open licence (statsbomb/open-data) | Unverified |
 | FIFA / confederation sites | None | Free | Official fixtures and results | Varies | Yes | During events | Varies | Aggressive scraping not permitted | Site terms; no API offered | Not probed — scraping not attempted |
 
-## ESPN scoreboard coverage probed 2026-12-03
+## ESPN scoreboard coverage probed 2026-12-03, re-audited 2026-12-05 (all 138 registry seeds)
 
-Verified working slugs (events or league metadata returned):
+Verified working slugs (events or league metadata returned). The 2026-12-05
+audit probed every seed catalogue slug plus every live-feed slug and the full
+220-entry ESPN core catalogue:
 
 - CAF: `caf.champions`, `caf.confed`, `caf.nations`, `caf.nations_qual`, `ken.1`, `uga.1`, `rsa.1`, `nga.1`, `zam.1`, `zim.1`
 - UEFA: `eng.1`, `eng.2`, `eng.fa`, `esp.1`, `ger.1`, `ita.1`, `fra.1`, `ned.1`, `por.1`, `bel.1`, `sco.1`, `tur.1`, `gre.1`, `aut.1`, `den.1`, `nor.1`, `swe.1`, `cze.1`, `rou.1` plus continental slugs already collected
-- AFC: `ksa.1`, `jpn.1`, `chn.1`, `aus.1`, `ind.1`, `idn.1`, `mys.1`, `afc.champions`, `afc.cup`
+- AFC: `ksa.1`, `jpn.1`, `chn.1`, `aus.1`, `ind.1`, `ind.2`, `idn.1`, `mys.1`, `tha.1`, `isr.1`, `afc.champions`, `afc.cup`
+  (`tha.1` is the correct Thai League 1 slug — the earlier `thai.1` probe was
+  a wrong slug, not a provider gap; `isr.1` responds but its snapshot is frozen
+  at 2024-12-04, and `idn.1`/`mys.1` snapshots are frozen at 2025-12-05)
 - CONMEBOL: `bra.1`, `bra.2`, `arg.1`, `col.1`, `chi.1`, `ecu.1`, `uru.1`, `par.1`, `per.1`, `bol.1`, `ven.1`, `conmebol.libertadores`, `conmebol.sudamericana`, `conmebol.recopa`, `conmebol.america`
 - CONCACAF: `usa.1`, `mex.1`, `crc.1`, `hon.1`, `gua.1`, `jam.1`, `concacaf.champions`, `concacaf.gold`, `concacaf.nations.league`
 - Global: `fifa.world`, `fifa.cwc`, world-cup qualifiers per confederation
@@ -34,8 +39,25 @@ as `insufficient evidence` / `provider unavailable` rather than dropping them):
 
 - East Africa: `tan.1`, `tan.2`, `tan.fa`, `rwa.1`, `eth.1`
 - CAF north/central: `egy.1`, `mar.1`, `tun.1`, `alg.1`, `cod.1`, `ang.1`, `caf.super`
-- AFC: `qat.1`, `uae.1`, `kor.1`, `thai.1`, `vnm.1`, `irn.1`, `irq.1`, `uzb.1`
+- AFC: `qat.1`, `uae.1`, `kor.1`, `vnm.1`, `irn.1`, `irq.1`, `uzb.1`, `tpe.1`, `khm.1`, `lao.1`, `prk.1`
+- Europe: `pol.1`, `cro.1`, `srb.1`, `ukr.1`
 - CONCACAF/OFC: `usa.2`, `can.1`, `nzl.1`, `fij.1`, `slb.1`, `png.1`, `ofc.champions`, `ofc.nations`
+
+Slug corrections verified on 2026-12-05 (the old forms returned HTTP 400 in
+production for ~1 300 consecutive cycles with zero successful fetches; the
+corrected forms answer with live data and are now used in the live feed):
+
+- `ksa.king_cup` → `ksa.kings.cup` (Saudi King's Cup, season 2026)
+- `afc.asian_cup` → `afc.asian.cup` (AFC Asian Cup, season 2027)
+- `fifa.u17` → `fifa.world.u17`; `fifa.u20` → `fifa.world.u20`
+- `sco.scottish_cup` → `sco.tennents` (Scottish Cup; `sco.cis` is the Scottish
+  League Cup)
+- `por.taca_de_portugal` → `por.taca.portugal`; `ned.knvb_beker` → `ned.cup`
+
+East African snapshots on ESPN are stale-frozen, not absent: `ken.1`, `uga.1`
+and `gha.1` last show events dated 2025-12-05 (season 2025). The endpoints
+answer, so history collection can still harvest past dates; current-season
+evidence needs corroboration before any activation gate can pass.
 
 **Tanzania finding (priority market):** ESPN carries no Tanzanian competition
 scoreboard. TheSportsDB's public test dataset does not include Tanzania either.

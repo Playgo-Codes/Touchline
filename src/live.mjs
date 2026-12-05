@@ -22,20 +22,20 @@ export const feedLeagues=[
  ['FA Cup','eng.fa'],['EFL Cup','eng.league_cup'],
  ['Copa del Rey','esp.copa_del_rey'],['Coppa Italia','ita.coppa_italia'],
  ['DFB Pokal','ger.dfb_pokal'],['Coupe de France','fra.coupe_de_france'],
- ['KNVB Beker','ned.knvb_beker'],['Taca de Portugal','por.taca_de_portugal'],
- ['Turkiye Kupasi','tur.kupasi'],['Scottish Cup','sco.scottish_cup'],
+ ['KNVB Beker','ned.cup'],['Taca de Portugal','por.taca.portugal'],
+ ['Turkiye Kupasi','tur.kupasi'],['Scottish Cup','sco.tennents'],
  ['Belgian Cup','bel.belgian_cup'],
  // --- UEFA club competitions ---
  ['UEFA Champions League','uefa.champions'],['UEFA Europa League','uefa.europa'],['UEFA Conference League','uefa.europa.conf'],
  ['UEFA Nations League','uefa.nations'],['UEFA European Championship','uefa.euro'],
  // --- International (FIFA / confederations) ---
- ['FIFA World Cup','fifa.world'],['FIFA U-17 World Cup','fifa.u17'],['FIFA U-20 World Cup','fifa.u20'],
+ ['FIFA World Cup','fifa.world'],['FIFA U-17 World Cup','fifa.world.u17'],['FIFA U-20 World Cup','fifa.world.u20'],
  ['Copa Libertadores','conmebol.libertadores'],['Copa Sudamericana','conmebol.sudamericana'],
- ['AFC Asian Cup','afc.asian_cup'],
+ ['AFC Asian Cup','afc.asian.cup'],
  // --- CAF ---
  ['CAF Champions League','caf.champions'],['CAF Confederation Cup','caf.confed'],['Africa Cup of Nations','caf.nations'],
  // --- Middle East / Asia ---
- ['Saudi Pro League','ksa.1'],['Kings Cup','ksa.king_cup'],
+ ['Saudi Pro League','ksa.1'],['Kings Cup','ksa.kings.cup'],
  // --- Americas ---
  ['MLS','usa.1'],['Liga MX','mex.1'],['Argentine Liga Profesional','arg.1'],['Brasileirao','bra.1'],
  // --- Asia-Pacific ---

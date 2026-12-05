@@ -195,3 +195,20 @@ test('the read model powers the discovery dashboard',async()=>{
  assert.ok(model.generatedAt);
  assert.ok(model.entries.every(e=>e.confederation==='CAF'));
 });
+
+test('the audited countries are registry candidates with verified slugs',()=>{
+ const slugs=new Set(seedCatalog.map(([slug])=>slug));
+ // 2026-12-05 provider audit: these endpoints answer on the ESPN scoreboard.
+ for(const live of ['chn.1','ind.1','ind.2','idn.1','tha.1','isr.1','ken.1','uga.1','kor.1'])
+  assert.ok(slugs.has(live),live+' must be a registry candidate');
+ // ESPN carries no endpoint for these competitions (probed 2026-12-05), but
+ // they stay in the catalogue so the registry shows them honestly as
+ // provider-unavailable instead of silently dropping the countries.
+ for(const noData of ['vnm.1','uzb.1','tpe.1','khm.1','lao.1','prk.1','tan.1'])
+  assert.ok(slugs.has(noData),noData+' must stay visible as a no-data candidate');
+ // Scottish cups: sco.cis is the League Cup, sco.tennents the Scottish Cup.
+ const cis=seedCatalog.find(([slug])=>slug==='sco.cis');
+ const tennents=seedCatalog.find(([slug])=>slug==='sco.tennents');
+ assert.equal(cis[1],'Scottish League Cup');
+ assert.equal(tennents[1],'Scottish Cup');
+});

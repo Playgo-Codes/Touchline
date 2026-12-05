@@ -42,3 +42,13 @@ test('concurrent refresh, partial outage and recovery',async()=>{
  fail=false;const recovered=await liveFeed(env,true);assert.equal(recovered.state,'online');assert.equal(recovered.games.every(g=>!g.stale),true);assert.equal(degraded.historyRecovery.ok,degraded.historyRecovery.league!=='Premier League');const expectedHistory=degraded.historyRecovery.league==='Premier League'?2:3;assert.equal(historyCalls,expectedHistory);assert.equal(calls,3*feedLeagues.length+2+expectedHistory);
  }finally{globalThis.fetch=old}
 });
+
+test('feed league slugs match verified ESPN endpoints',()=>{
+ const slugs=new Set(feedLeagues.map(([,id])=>id));
+ // Slugs probed against site.api.espn.com on 2026-12-05: each of these
+ // returned HTTP 400 (endpoint not carried) while the dot-separated form works.
+ for(const dead of ['ksa.king_cup','afc.asian_cup','fifa.u17','fifa.u20','sco.scottish_cup','por.taca_de_portugal','ned.knvb_beker'])
+  assert.ok(!slugs.has(dead),dead+' is a dead ESPN endpoint and must not be polled');
+ for(const live of ['ksa.kings.cup','afc.asian.cup','fifa.world.u17','fifa.world.u20','sco.tennents','por.taca.portugal','ned.cup'])
+  assert.ok(slugs.has(live),live+' must use the verified ESPN slug');
+});
