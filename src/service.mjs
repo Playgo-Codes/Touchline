@@ -1,6 +1,5 @@
 import {summarizeRankRun} from './rank-run.mjs';
-import {taskIds} from './agents.mjs';
-import {summarizeHistory} from './history-summary.mjs';
+import {forwardPublicHealth,publicHealthReport} from './public-health.mjs';
 import {readGlobalTeams} from './global-team-rank.mjs';
 import {topWinPicks,dailyPickMinimum} from './dashboard-reasons.mjs';
 import {readPlayerRank,monitorPlayerRank} from './player-rank-feed.mjs';
@@ -38,6 +37,7 @@ import {failureAudit} from './failure-audit.mjs';
 import {forecastPolicy,forecastStatus} from './forecast-policy.mjs';
 import {calibrationReview} from './calibration.mjs';
 import {AgentRegistry} from './agents.mjs';
+import {page,verifiedFixtures} from './generated.mjs';
 import {liveFeed,feedLeagues} from './live.mjs';
 import {healthSummary} from './health.mjs';
 import {syncFixtures,fixtureFeed,reconcileFixtures} from './fixtures.mjs';
@@ -116,11 +116,7 @@ export class SyncCoordinator {
  async fetch(request){
   const path=new URL(request.url).pathname;
   if(path==='/public-health'&&request.method==='GET'){
-   const records=await Promise.all(taskIds.map(id=>this.agents.storage.get('agent:'+id)));
-   const states={};for(const r of records){const s=r?.state||'waiting';states[s]=(states[s]||0)+1;}
-   const rank=await Promise.all(['rank-monitor','player-rank-monitor','competition-strength-monitor'].map(k=>this.agents.storage.get(k)));
-   const history=summarizeHistory(await expandedHistoryHealth(this.env));
-   return Response.json({generatedAt:new Date().toISOString(),agents:{total:taskIds.length,states},rank:{team:rank[0]?.state??'waiting',player:rank[1]?.state??'waiting',competition:rank[2]?.state??'waiting'},history},{headers:{'Cache-Control':'no-store'}});
+   return publicHealthReport(this.agents.storage,this.env);
   }
   if(path==='/published-forecast'&&request.method==='GET'){
    const snapshot=this.publishedForecast??await this.env.LIVE_CACHE.get(scheduleCacheKey,'json');
@@ -510,8 +506,7 @@ export default {
    if(path==='/news-engagement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/news-engagement?id='+encodeURIComponent(new URL(request.url).searchParams.get('id')||''));}
    if(path==='/rank-movement'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-movement'+new URL(request.url).search);}
    if(path==='/public-health'&&request.method==='GET'){
-    const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));
-    return stub.fetch('https://internal/public-health');
+    return forwardPublicHealth(env);
    }
   if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}
@@ -565,7 +560,6 @@ export default {
    }
    if(path==='/schedule')return await schedule(request,env);
    if(path!=='/')return new Response('Not found',{status:404});
-   const {page}=await import('./generated.mjs');
    const data={matches:[],feed:{state:'waiting',online:false},analysedAt:snapshotDate,fixtureDate:snapshotDate,statsDate:snapshotDate,fixtureURL,statsURL:tableURL,fresh:false,evaluation:evaluation()};
    return new Response(page.replace('__SCHEDULE__',()=>JSON.stringify(data).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
   }catch(error){

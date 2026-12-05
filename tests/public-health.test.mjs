@@ -1,49 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import worker,{SyncCoordinator} from '../src/service.mjs';
+import {forwardPublicHealth,publicHealthReport} from '../src/public-health.mjs';
 import {taskIds} from '../src/agents.mjs';
 
-function sqlFor(db){
- return {exec(query,...args){
-  const statement=db.prepare(query);
-  if(/^\s*(SELECT|PRAGMA)\b/i.test(query)){
-   const rows=statement.all(...args);
-   return {toArray:()=>rows,one:()=>rows[0]};
-  }
-  return {rowsWritten:Number(statement.run(...args).changes)};
- }};
-}
-
-test('public health is routed to the coordinator instead of the Worker instance',async()=>{
+test('public health forwarding targets the coordinator endpoint',async()=>{
  let forwardedPath;
+ const expected=Response.json({state:'ready'});
  const env={SYNC_COORDINATOR:{
   idFromName:()=> 'global',
   get:()=>({fetch:async request=>{
    forwardedPath=new URL(typeof request==='string'?request:request.url).pathname;
-   return Response.json({state:'ready'});
+   return expected;
   }})
  }};
- const response=await worker.fetch(new Request('https://touchline.test/public-health'),env);
- assert.equal(response.status,200);
+ const response=await forwardPublicHealth(env);
+ assert.strictEqual(response,expected);
  assert.equal(forwardedPath,'/public-health');
- assert.deepEqual(await response.json(),{state:'ready'});
 });
 
-test('coordinator public health reports agent, rank, and history state',async()=>{
- const db=new DatabaseSync(':memory:');
- try{
-  const storage={sql:sqlFor(db),get:async()=>null,put:async()=>{}};
-  const env={LIVE_CACHE:{get:async()=>null}};
-  const coordinator=new SyncCoordinator({storage},env);
-  const response=await coordinator.fetch(new Request('https://internal/public-health'));
-  assert.equal(response.status,200);
-  const body=await response.json();
-  assert.equal(body.agents.total,taskIds.length);
-  assert.deepEqual(body.agents.states,{waiting:taskIds.length});
-  assert.deepEqual(body.rank,{team:'waiting',player:'waiting',competition:'waiting'});
-  assert.ok(body.history.leagues>0);
- }finally{
-  db.close();
- }
+test('public health reports stored agent, ranking, and history state',async()=>{
+ const storage={get:async key=>key==='agent:live'?{state:'completed'}:key==='rank-monitor'?{state:'healthy'}:null};
+ const env={LIVE_CACHE:{get:async()=>null}};
+ const response=await publicHealthReport(storage,env);
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.agents.total,taskIds.length);
+ assert.deepEqual(body.agents.states,{completed:1,waiting:taskIds.length-1});
+ assert.deepEqual(body.rank,{team:'healthy',player:'waiting',competition:'waiting'});
+ assert.ok(body.history.leagues>0);
 });
