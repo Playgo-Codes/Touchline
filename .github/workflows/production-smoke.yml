@@ -1,0 +1,50 @@
+name: Production runtime acceptance
+on:
+  push:
+    branches: [fix/production-runtime-acceptance]
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy Touchline]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify public production endpoints
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base='https://touchline.mgyf97n49t.workers.dev';
+          async function read(path,json=true){
+            const r=await fetch(base+path,{signal:AbortSignal.timeout(30000),redirect:'error',headers:{'Cache-Control':'no-cache'}});
+            console.log(path,'HTTP',r.status);
+            assert.equal(r.status,200,path);
+            return json?await r.json():await r.text();
+          }
+          const health=await read('/health');
+          console.log('HEALTH',JSON.stringify(health));
+          assert.ok(health && typeof health==='object');
+          const schedule=await read('/schedule');
+          assert.ok(Array.isArray(schedule.matches));
+          const now=Date.now();
+          const upcoming=schedule.matches.filter(m=>Date.parse(m.kickoff)>now);
+          const verified=upcoming.filter(m=>m.verification?.passed===true&&!m.analysisPending&&!m.stale&&!m.predictionReason);
+          console.log('SCHEDULE',JSON.stringify({total:schedule.matches.length,upcoming:upcoming.length,verified:verified.length,verifiedCoverage:upcoming.length?verified.length/upcoming.length:null,feed:schedule.feed}));
+          assert.ok(schedule.matches.length>0,'Production fixture snapshot empty');
+          for(const m of schedule.matches){
+            assert.ok(typeof m.home==='string'&&m.home.trim());
+            assert.ok(typeof m.away==='string'&&m.away.trim());
+            assert.ok(Number.isFinite(Date.parse(m.kickoff)));
+          }
+          const html=await read('/',false);
+          assert.ok(/Touchline/i.test(html),'Missing application identity');
+          console.log('Public endpoint smoke passed; not a model accuracy certification');
+          JS
