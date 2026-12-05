@@ -31,7 +31,7 @@ export function registryEntryId(provider,slug){return provider+':'+slug;}
 const confederations=new Set(['UEFA','CAF','AFC','CONMEBOL','CONCACAF','OFC','FIFA','GLOBAL']);
 const types=new Set(['league','cup','supercup','continental','international','qualifier','friendly']);
 const genders=new Set(['men','women']);
-const ages=new Set(['senior','u23','u21','u19','u17','youth']);
+const ages=new Set(['senior','u23','u21','u20','u19','u18','u17','u16','u15','u13','youth']);
 
 export function validRegistryEntry(entry){
  if(!entry||typeof entry!=='object')return false;

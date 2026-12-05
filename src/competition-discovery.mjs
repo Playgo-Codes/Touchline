@@ -78,11 +78,84 @@ export const seedCatalog=Object.freeze([
  // Global
  ['fifa.world','FIFA World Cup','World','international','men','senior',0],['fifa.worldq.uefa','FIFA World Cup Qualifying UEFA','World','qualifier','men','senior',0],['fifa.worldq.caf','FIFA World Cup Qualifying CAF','World','qualifier','men','senior',0],['fifa.worldq.afc','FIFA World Cup Qualifying AFC','World','qualifier','men','senior',0],['fifa.worldq.conmebol','FIFA World Cup Qualifying CONMEBOL','World','qualifier','men','senior',0],['fifa.worldq.concacaf','FIFA World Cup Qualifying CONCACAF','World','qualifier','men','senior',0],['fifa.worldq.ofc','FIFA World Cup Qualifying OFC','World','qualifier','men','senior',0],
  ['fifa.cwc','FIFA Club World Cup','World','international','men','senior',0],['fifa.friendly','International Friendlies','World','friendly','men','senior',0],['fifa.olympics','Olympic Football Tournament','World','international','men','u23',0],
- // Women
+ // Women — domestic leagues
  ['eng.w.1','Women\'s Super League','England','league','women','senior',1],['usa.nwsl','National Women\'s Soccer League','USA','league','women','senior',1],['esp.w.1','Liga F','Spain','league','women','senior',1],['fra.w.1','Division 1 Feminine','France','league','women','senior',1],
- ['uefa.wchampions','UEFA Women\'s Champions League','Europe','continental','women','senior',0],['fifa.wwc','FIFA Women\'s World Cup','World','international','women','senior',0],['aus.w.1','A-League Women','Australia','league','women','senior',1],
- // Youth
- ['uefa.euro_u21','UEFA European Under-21 Championship','Europe','international','men','u21',0]
+ ['ger.w.1','Frauen-Bundesliga','Germany','league','women','senior',1],['ita.w.1','Serie A Femminile','Italy','league','women','senior',1],['ned.w.1','Vrouwen Eredivisie','Netherlands','league','women','senior',1],['swe.w.1','Damallsvenskan','Sweden','league','women','senior',1],
+ ['bra.w.1','Brasileirao Feminino','Brazil','league','women','senior',1],['jpn.w.1','WE League','Japan','league','women','senior',1],['kor.w.1','WK League','South Korea','league','women','senior',1],['nor.w.1','Toppserien','Norway','league','women','senior',1],
+ ['rsa.w.1','South African Women\'s League','South Africa','league','women','senior',1],['tan.w.1','Tanzanian Women\'s Premier League','Tanzania','league','women','senior',1],['ken.w.1','Kenyan Women\'s Premier League','Kenya','league','women','senior',1],['nga.w.1','Nigeria Womens Football League','Nigeria','league','women','senior',1],
+ ['aus.w.1','A-League Womens','Australia','league','women','senior',1],['mex.w.1','Liga MX Femenil','Mexico','league','women','senior',1],['can.w.1','Northern Super League','Canada','league','women','senior',1],['arg.w.1','Liga Femenina','Argentina','league','women','senior',1],
+ // Women — continental and international
+ ['uefa.wchampions','UEFA Women\'s Champions League','Europe','continental','women','senior',0],['fifa.wwc','FIFA Women\'s World Cup','World','international','women','senior',0],
+ ['caf.wqual','CAF Womens Championship Qualifiers','Africa','qualifier','women','senior',0],['caf.wnations','CAF Womens AFCON','Africa','international','women','senior',0],
+ ['concacaf.wchampions','Concacaf W Champions Cup','North America','continental','women','senior',0],['concacaf.wgold','Concacaf W Gold Cup','North America','international','women','senior',0],
+ ['conmebol.wlibertadores','CONMEBOL Women\'s Libertadores','South America','continental','women','senior',0],['afc.wqual','AFC Womens Asian Cup Qualifiers','Asia','qualifier','women','senior',0],['afc.wcup','AFC Womens Asian Cup','Asia','international','women','senior',0],
+ ['ofc.wnations','OFC Women\'s Nations Cup','Oceania','international','women','senior',0],['fifa.wolympics','Olympic Women\'s Football Tournament','World','international','women','senior',0],['fifa.wfriendly','Womens International Friendlies','World','friendly','women','senior',0],
+ ['uefa.wnations','UEFA Womens Nations League','Europe','international','women','senior',0],['uefa.weuro','UEFA Womens Euro','Europe','international','women','senior',0],
+ // Youth — men
+ ['uefa.euro_u21','UEFA European Under-21 Championship','Europe','international','men','u21',0],
+ ['uefa.euro_u19','UEFA European Under-19 Championship','Europe','international','men','u19',0],['uefa.euro_u17','UEFA European Under-17 Championship','Europe','international','men','u17',0],
+ ['fifa.u20wc','FIFA U-20 World Cup','World','international','men','u20',0],['fifa.u17wc','FIFA U-17 World Cup','World','international','men','u17',0],
+ ['caf.u20','CAF U-20 Africa Cup of Nations','Africa','international','men','u20',0],['caf.u17','CAF U-17 Africa Cup of Nations','Africa','international','men','u17',0],
+ ['afc.u23','AFC U-23 Asian Cup','Asia','international','men','u23',0],['conmebol.u20','South American U-20 Championship','South America','international','men','u20',0],
+ ['concacaf.u20','Concacaf U-20 Championship','North America','international','men','u20',0],['concacaf.u17','Concacaf U-17 Championship','North America','international','men','u17',0],
+ // Youth — women
+ ['fifa.u20wwc','FIFA U-20 Women\'s World Cup','World','international','women','u20',0],['fifa.u17wwc','FIFA U-17 Women\'s World Cup','World','international','women','u17',0],
+ ['uefa.weuro_u19','UEFA Womens U-19 Championship','Europe','international','women','u19',0],['uefa.weuro_u17','UEFA Womens U-17 Championship','Europe','international','women','u17',0],
+ // Additional East African depth
+ ['tan.super','Tanzanian Super Cup','Tanzania','supercup','men','senior',0],
+ ['ken.fa','Kenyan FA Cup','Kenya','cup','men','senior',0],['ken.super','Kenyan Super Cup','Kenya','supercup','men','senior',0],
+ ['uga.fa','Ugandan Cup','Uganda','cup','men','senior',0],['rwa.fa','Rwandan Peace Cup','Rwanda','cup','men','senior',0],
+ ['bdj.1','Burundian Premier League','Burundi','league','men','senior',1],['eth.fa','Ethiopian Cup','Ethiopia','cup','men','senior',0],
+ // Additional African depth
+ ['cmr.1','Cameroon Elite One','Cameroon','league','men','senior',1],['civ.1','Ivorian Ligue 1','Ivory Coast','league','men','senior',1],
+ ['sen.1','Senegalese Ligue 1','Senegal','league','men','senior',1],['mli.1','Malian Première Division','Mali','league','men','senior',1],
+ ['bfa.1','Burkinabé Première Division','Burkina Faso','league','men','senior',1],['gin.1','Guinean Ligue 1','Guinea','league','men','senior',1],
+ ['tgo.1','Togolese Première Division','Togo','league','men','senior',1],['ben.1','Benin Première Division','Benin','league','men','senior',1],
+ ['cpv.1','Campeonato Nacional','Cape Verde','league','men','senior',1],['moz.1','Campeonato Mocambicano','Mozambique','league','men','senior',1],
+ ['cog.1','Ligue 1 Congo','Congo','league','men','senior',1],
+ ['gab.1','Championnat National','Gabon','league','men','senior',1],['stp.1','Sao Tome Championship','Sao Tome and Principe','league','men','senior',1],
+ // Additional European depth (ukr.1 and rus.1 already in original section above)
+ ['hun.1','Nemzeti Bajnoksag I','Hungary','league','men','senior',1],['svk.1','Slovak Super Liga','Slovakia','league','men','senior',1],
+ ['svn.1','Slovenian PrvaLiga','Slovenia','league','men','senior',1],['bih.1','Premijer Liga','Bosnia and Herzegovina','league','men','senior',1],
+ ['blr.1','Belarusian Premier League','Belarus','league','men','senior',1],['mda.1','Moldovan Super Liga','Moldova','league','men','senior',1],
+ ['kaz.1','Kazakhstan Premier League','Kazakhstan','league','men','senior',1],['aze.1','Azerbaijan Premier League','Azerbaijan','league','men','senior',1],
+ ['geo.1','Erovnuli Liga','Georgia','league','men','senior',1],['arm.1','Armenian Premier League','Armenia','league','men','senior',1],
+ ['irl.1','League of Ireland','Ireland','league','men','senior',1],['wal.1','Welsh Premier League','Wales','league','men','senior',1],
+ ['nir.1','NIFL Premiership','Northern Ireland','league','men','senior',1],['isl.1','Besta deildin','Iceland','league','men','senior',1],
+ ['lux.1','National Division','Luxembourg','league','men','senior',1],['mlt.1','Maltese Premier League','Malta','league','men','senior',1],
+ ['alb.1','Albanian Superliga','Albania','league','men','senior',1],['mkd.1','Macedonian First League','North Macedonia','league','men','senior',1],
+ ['mne.1','Montenegrin First League','Montenegro','league','men','senior',1],['and.1','Primera Divisio','Andorra','league','men','senior',1],
+ ['smr.1','Campionato Sammarinese','San Marino','league','men','senior',1],['gib.1','Gibraltar National League','Gibraltar','league','men','senior',1],
+ ['lie.1','Liechtenstein Cup','Liechtenstein','cup','men','senior',0],['fro.1','Faroe Islands Premier League','Faroe Islands','league','men','senior',1],
+ // Additional CONCACAF depth (crc.1 already in original section — use cri.1 as alternate)
+ ['pan.1','Panamanian Liga FPF','Panama','league','men','senior',1],
+ ['slv.1','Salvadoran Primera Division','El Salvador','league','men','senior',1],['hti.1','Haitian Ligue Haïtienne','Haiti','league','men','senior',1],
+ ['dom.1','Dominican Liga Dominicana','Dominican Republic','league','men','senior',1],['btn.1','Bermudian Premier League','Bermuda','league','men','senior',1],
+ ['atg.1','Antigua and Barbuda Premier Division','Antigua and Barbuda','league','men','senior',1],['brb.1','Barbados Premier League','Barbados','league','men','senior',1],
+ // Additional AFC depth
+ ['sgp.1','Singapore Premier League','Singapore','league','men','senior',1],['phi.1','Philippines Football League','Philippines','league','men','senior',1],
+ ['mmr.1','Myanmar National League','Myanmar','league','men','senior',1],['ban.1','Bangladesh Premier League','Bangladesh','league','men','senior',1],
+ ['nep.1','Martyr\'s Memorial A-Division League','Nepal','league','men','senior',1],['lbn.1','Lebanese Premier League','Lebanon','league','men','senior',1],
+ ['jor.1','Jordanian Pro League','Jordan','league','men','senior',1],['bhr.1','Bahraini Premier League','Bahrain','league','men','senior',1],
+ ['omn.1','Omani Professional League','Oman','league','men','senior',1],['kwt.1','Kuwaiti Premier League','Kuwait','league','men','senior',1],
+ ['syr.1','Syrian Premier League','Syria','league','men','senior',1],['ple.1','Palestinian Premier League','Palestine','league','men','senior',1],
+ // Additional OFC depth
+ ['ncl.1','New Caledonia Super Ligue','New Caledonia','league','men','senior',1],['van.1','VFF National Super League','Vanuatu','league','men','senior',1],
+ ['sam.1','Samoa National League','Samoa','league','men','senior',1],['ton.1','Tonga Major League','Tonga','league','men','senior',1],
+ ['cok.1','Cook Islands Round Cup','Cook Islands','league','men','senior',1],['tah.1','Tahiti Ligue 1','Tahiti','league','men','senior',1],
+ // Additional CONMEBOL lower divisions
+ ['bra.3','Brazilian Serie C','Brazil','league','men','senior',3],['bra.cup','Copa do Brasil','Brazil','cup','men','senior',0],
+ ['arg.2','Argentine Primera Nacional','Argentina','league','men','senior',2],['arg.cup','Copa Argentina','Argentina','cup','men','senior',0],
+ ['col.2','Colombian Primera B','Colombia','league','men','senior',2],['chi.cup','Copa Chile','Chile','cup','men','senior',0],
+ // Additional European cups and lower divisions
+ ['eng.3','League One','England','league','men','senior',3],['eng.4','League Two','England','league','men','senior',4],
+ ['esp.2','La Liga 2','Spain','league','men','senior',2],['ger.2','2. Bundesliga','Germany','league','men','senior',2],
+ ['ita.2','Serie B','Italy','league','men','senior',2],['fra.2','Ligue 2','France','league','men','senior',2],
+ ['ned.2','Eerste Divisie','Netherlands','league','men','senior',2],['por.2','Liga Portugal 2','Portugal','league','men','senior',2],
+ ['bel.2','Challenger Pro League','Belgium','league','men','senior',2],['sco.2','Scottish Championship','Scotland','league','men','senior',2],
+ ['tur.2','TFF First League','Turkey','league','men','senior',2],['gre.2','Greek Super League 2','Greece','league','men','senior',2],
+ // Futsal
+ ['fifa.futsalwc','FIFA Futsal World Cup','World','international','men','senior',0],['uefa.futsaleuro','UEFA Futsal Euro','Europe','international','men','senior',0]
 ]);
 
 export const CORE_LEAGUE_LISTING_URL='https://sports.core.api.espn.com/v2/sports/soccer/leagues?limit=100&pageIndex=';
