@@ -34,6 +34,8 @@ for(const [name,type] of Object.entries({Chromium:chromium,Firefox:firefox,WebKi
    const cards=page.locator('#cards [data-match]');
    await cards.first().waitFor();
    assert.ok(await cards.count()>=2,`${name} ${width}px should render synthetic fixtures`);
+   const filterToggle=page.locator('.filters-wrap > summary');
+   if(await filterToggle.isVisible() && !(await page.locator('#search').isVisible()))await filterToggle.click();
    await page.locator('#search').fill('Arsenal');
    assert.equal(await cards.count(),1,`${name} ${width}px team search`);
    await page.locator('#clearFilters').click();
