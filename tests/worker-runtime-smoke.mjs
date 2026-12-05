@@ -1,16 +1,29 @@
 import assert from 'node:assert/strict';
-import {Miniflare} from 'miniflare';
+import {spawn} from 'node:child_process';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 const secret='isolated-runtime-test-secret';
-const mf=new Miniflare({workers:[{name:'touchline-test',modules:true,scriptPath:'dist/server/index.js',compatibilityDate:'2026-11-30',bindings:{ADMIN_REPORT_SECRET:secret},kvNamespaces:['LIVE_CACHE'],durableObjects:{SYNC_COORDINATOR:{className:'SyncCoordinator',useSQLite:true}}}]});
+const dir=await mkdtemp(join(tmpdir(),'touchline-runtime-'));
+const config=join(dir,'wrangler.json');
+await writeFile(config,JSON.stringify({name:'touchline-runtime-test',main:resolve('dist/server/index.js'),compatibility_date:'2026-11-30',vars:{ADMIN_REPORT_SECRET:secret},kv_namespaces:[{binding:'LIVE_CACHE',id:'00000000000000000000000000000001'}],durable_objects:{bindings:[{name:'SYNC_COORDINATOR',class_name:'SyncCoordinator'}]},migrations:[{tag:'v1',new_sqlite_classes:['SyncCoordinator']}]}));
+const child=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--config',config,'--ip','127.0.0.1','--port','18765','--persist-to',join(dir,'state')],{stdio:'inherit',env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
 try{
- const url='https://touchline.test/prediction-optimization-health';
- assert.equal((await mf.dispatchFetch(url)).status,401);
- const r=await mf.dispatchFetch(url,{headers:{Authorization:'Bearer '+secret}});
+ const url='http://127.0.0.1:18765/prediction-optimization-health';
+ let unauthorized;
+ for(let i=0;i<60;i++){if(child.exitCode!==null)throw Error('Wrangler exited '+child.exitCode);try{unauthorized=await fetch(url,{signal:AbortSignal.timeout(1000)});break;}catch{await delay(500);}}
+ assert.ok(unauthorized,'Local Worker did not start');
+ assert.equal(unauthorized.status,401);
+ const r=await fetch(url,{headers:{Authorization:'Bearer '+secret},signal:AbortSignal.timeout(10000)});
  assert.equal(r.status,200,await r.clone().text());
  const data=await r.json();
  assert.equal(data.state,'waiting');
  assert.equal(data.automaticPromotion,false);
  assert.match(data.modelCompatibilityFingerprint,/^[a-f0-9]{64}$/);
  assert.match(data.runtimeSourceFingerprint,/^[a-f0-9]{64}$/);
- console.log('Isolated workerd SQLite Durable Object health probe passed');
-}finally{await mf.dispose();}
+ console.log('Isolated Wrangler SQLite Durable Object health probe passed');
+}finally{
+ if(child.exitCode===null){child.kill('SIGTERM');await Promise.race([new Promise(r=>child.once('exit',r)),delay(5000)]);if(child.exitCode===null)child.kill('SIGKILL');}
+ await rm(dir,{recursive:true,force:true});
+}
