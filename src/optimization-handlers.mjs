@@ -1,0 +1,19 @@
+import {calibrationReview} from './calibration.mjs';
+import {futureHoldout} from './future-holdout.mjs';
+export function researchHandlers(storage,rows,review){
+ const run=async t=>{
+ const sample=rows.filter(r=>r.forecast?.league===t.league&&r.result?.secondary?.state!=='conflict'&&[0,1,2].includes(r.result?.actual)&&Date.parse(r.forecast.recordedAt)<Date.parse(r.forecast.kickoff)&&Date.parse(r.result.settledAt)>=Date.parse(r.forecast.kickoff));
+ const report=review.recommendations.find(r=>r.league===t.league);
+ if(!report)throw Error('Missing competition review');
+ let evidence;
+ switch(t.task){
+ case 'collect-evidence':evidence={settled:sample.length,recommendations:report.sample,shortfall:Math.max(0,100-report.sample),state:'awaiting evidence'};break;
+ case 'calibration-review':evidence=calibrationReview(sample);break;
+ case 'paired-candidate-review':evidence=Object.fromEntries(['challenger','h2hShadow','ensembleShadow'].map(field=>[field,futureHoldout(sample,field)]));break;
+ case 'monitor':evidence={sample:report.sample,observed:report.observed,expected:report.expected,gap:report.gap};break;
+ default:throw Error('Unknown research task');
+ }
+ await storage.put('optimization-result:'+t.id,{task:t.task,league:t.league,evidence,checkedAt:new Date().toISOString(),scope:'Research diagnostics only',automaticPromotion:false});
+ };
+ return Object.fromEntries(['collect-evidence','calibration-review','paired-candidate-review','monitor'].map(k=>[k,run]));
+}
