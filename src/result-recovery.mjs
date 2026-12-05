@@ -27,7 +27,7 @@ export async function recoverResults(ledger,now=Date.now(),fetcher=fetch){
    if(byId?.status==='postponed')postponed++;
    if(byId?.status==='cancelled')cancelled++;
    ledger.noteRecovery(p.id,now,note);
-  }catch(error){errors++;const reason='provider error: '+String(error?.message||error).slice(0,120);ledger.noteRecovery(p.id,now,reason);console.warn('Result recovery failed for',p.id,reason);}
+  }catch(error){errors++;const reason='provider error: '+String(error?.message||error).slice(0,120);ledger.noteRecovery(p.id,now,['postponed','rescheduled','suspended'].includes(p.recoveryState)?p.recoveryState:reason);console.warn('Result recovery failed for',p.id,reason);}
  }
  return {checked,settled,errors,postponed,cancelled,unsupported,deferred,providerRequests:requests.size};
 }
