@@ -209,3 +209,23 @@ test('domestic and pooled ensemble forecasts preserve generation fingerprints in
  }
  assert.equal(forecasts[1].ensembleMode,'pool');
 });
+
+test('pooled freshness uses actual source age without changing champion probabilities',async()=>{
+ const cup={...fixture,league:'UEFA Champions League',providerId:'1002'};
+ const run=async retrievedAt=>{
+ const data={...history(2,cup.league),retrievedAt};
+ const [f]=await enrichForecasts([cup],{LIVE_CACHE:{get:async key=>key==='expanded-history:'+cup.league?data:null}},now);
+ assert.equal(f.model,'ensemble-v2',f.predictionReason);
+ return f;
+ };
+ const fresh=await run(new Date(now-3600000).toISOString());
+ assert.equal(fresh.verification.passed,true,JSON.stringify(fresh.verification));
+ for(const [stamp,verified] of [[new Date(now-25*3600000).toISOString(),true],[new Date(now-8*86400000).toISOString(),false],[null,false],['invalid',false],[new Date(now+1000).toISOString(),false]]){
+ const f=await run(stamp);
+ assert.deepEqual(f.probs,fresh.probs);
+ assert.equal(f.recommendation.recommendedPick,false);
+ assert.equal(f.recommendation.qualifies,false);
+ assert.equal(f.verification.passed,verified,JSON.stringify(f.verification));
+ assert.ok(f.recommendation.eligibilityReasons.some(r=>r.includes('Pooled historical evidence')));
+ }
+});
