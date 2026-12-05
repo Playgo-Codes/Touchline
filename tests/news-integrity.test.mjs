@@ -22,9 +22,9 @@ test('confirmationStatus: speculative headline is never confirmed',()=>{
  assert.equal(confirmationStatus({reliability:0.95,title:'Star reportedly agrees deal with club',summary:''}),'reported');
  assert.equal(confirmationStatus({reliability:0.35,title:'Star reportedly agrees deal with club',summary:''}),'rumor');
 });
-test('confirmationStatus: explicit official attribution from a high-reliability source is still confirmed',()=>{
- assert.equal(confirmationStatus({reliability:0.95,title:'Madrid announce Bellingham contract extension',summary:''}),'confirmed');
- assert.equal(confirmationStatus({reliability:0.95,title:'Club confirms signing of striker',summary:''}),'confirmed');
+test('confirmationStatus: headline attribution remains reported without verified evidence',()=>{
+ assert.equal(confirmationStatus({reliability:0.95,title:'Madrid announce Bellingham contract extension',summary:''}),'reported');
+ assert.equal(confirmationStatus({reliability:0.95,title:'Club confirms signing of striker',summary:''}),'reported');
 });
 test('confirmationStatus: tentative signals (agrees terms / medical) are reported, not confirmed',()=>{
  assert.equal(confirmationStatus({reliability:0.95,title:'Striker agrees terms ahead of medical',summary:''}),'reported');
@@ -54,7 +54,7 @@ test('dedupeArticles: distinguishes corroborated from syndicated and preserves p
   art({id:'2',title:'Madrid announce Bellingham deal',summary:'The Spanish club unveiled the midfielder at the Bernabeu.',sourceName:'Sky',sourceUrl:'https://sky.com/2'}),
  ]);
  assert.equal(corroborated.length,1);
- assert.equal(corroborated[0].corroboration,'corroborated');
+ assert.equal(corroborated[0].corroboration,'multi-source');
  assert.equal(corroborated[0].sourceCount,2);
  assert.ok(Array.isArray(corroborated[0].provenance)&&corroborated[0].provenance.length===2);
  assert.equal(corroborated[0].provenance[0].sourceName,'BBC');
@@ -108,4 +108,11 @@ test('enrichArticle: non-injury news is not tagged as injury/availability',()=>{
  const e=enrichArticle({id:'3',category:'news',title:'Arsenal beat Chelsea 2-0',summary:'',sourceName:'BBC',sourceUrl:'https://bbc.co.uk/z',publishedAt:T},{feedId:'bbc'});
  assert.equal(e.injuryNews,undefined);
  assert.equal(e.availabilityStatus,undefined);
+});
+
+
+test('invalid publication dates prevent duplicate grouping',()=>{
+ const a=art({title:'Arsenal beat Chelsea in derby',sourceName:'BBC',publishedAt:'invalid'});
+ const b=art({title:a.title,sourceName:'Sky'});
+ assert.equal(areDuplicates(a,b),false);
 });
