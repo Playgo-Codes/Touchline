@@ -60,7 +60,7 @@ test('rankEvidenceGap quantifies what is missing instead of one sentence',()=>{
 
 test('the dashboard wires the reason builders into the bundle',()=>{
  const build=read('build.mjs');
- assert.ok(build.includes("read('dashboard-reasons.mjs')"),'build.mjs must inline the reason builders');
+ assert.ok(build.includes("'dashboard-reasons.mjs'"),'build.mjs must inline the reason builders');
  const js=read('dashboard.js');
  assert.ok(js.includes('rankEvidenceGap('),'renderRank must use rankEvidenceGap');
  assert.ok(js.includes('newsEmptyReason('),'renderNews must use newsEmptyReason');

@@ -1,6 +1,7 @@
 let telemetry=null,telemetryBusy=false;
 const roles=[
- ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit','⌬','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank'],['News Desk','✉','Free football RSS aggregation — 8 feeds','news'],['Breaking','⚡','Priority headline sweep every 2 min','breaking'],['Rumors','✱','Transfer gossip curation every 15 min','rumors']
+ ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit','⌬','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank'],['News Desk','✉','Free football RSS aggregation — 8 feeds','news'],['Breaking','⚡','Priority headline sweep every 2 min','breaking'],['Rumors','✱','Transfer gossip curation every 15 min','rumors'],
+ ['Global Discovery','⌖','Autonomous worldwide competition discovery','discovery']
 ];
 const $=s=>document.querySelector(s);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -690,9 +691,64 @@ function renderRank(){
   if(ranked){fetch('/rank-movement?'+new URLSearchParams({type:'team',league:rankLeague}),{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{if(token!==rankRequest||!location.hash.startsWith('#rank'))return;const byId=new Map((m.movement||[]).map(x=>[String(x.id),x]));for(const cell of table.querySelectorAll('[data-change]')){const x=byId.get(cell.dataset.change);cell.innerHTML=!x||(!x.isNew&&(x.change===null||x.change===0))?'<span class="rank-move flat">—</span>':x.isNew?'<span class="rank-move new">New</span>':x.change>0?'<span class="rank-move up">↑ '+x.change+'</span>':'<span class="rank-move down">↓ '+Math.abs(x.change)+'</span>';}}).catch(()=>{});}
  }).catch(()=>{if(token===rankRequest){table.innerHTML='';note.textContent='Ranking evidence temporarily unavailable.';}});
 }
+let discoveryFilters={confederation:'',state:'',gender:'',q:''},discoveryOffset=0,discoveryRequest=0;
+function discoveryQuery(){return new URLSearchParams(Object.entries(discoveryFilters).filter(([,v])=>v));}
+function renderDiscover(){
+ const token=++discoveryRequest;
+ for(const id of ['siteHero','feature','fixturesPanel','agentsPanel','teamProfile','overviewPerformance','newsPanel','rankPanel']){const el=document.getElementById(id);if(el)el.hidden=true;}
+ $('#title').textContent='Global discovery';
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#discover'));
+ let panel=$('#discoverPanel');if(!panel){panel=document.createElement('section');panel.id='discoverPanel';$('main').append(panel);}
+ panel.hidden=false;
+ const rebuild=()=>{
+  panel.innerHTML='<div class="performance-metrics" id="discoveryMetrics"></div><div class="report" style="margin:14px 0"><h2>Discovery pipeline</h2><p class="meta" id="discoveryHealthLine">Loading discovery status…</p><div id="discoveryConfederations" class="discovery-confs"></div></div><div class="filters"><label>Search competitions<input id="discoverySearch" type="search" placeholder="Name, country or code" value="'+escapeHTML(discoveryFilters.q)+'"></label><label>Confederation<select id="discoveryConf"><option value="">All confederations</option>'+['UEFA','CAF','AFC','CONMEBOL','CONCACAF','OFC','FIFA','GLOBAL'].map(c=>'<option'+(c===discoveryFilters.confederation?' selected':'')+' value="'+c+'">'+c+'</option>').join('')+'</select></label><label>Lifecycle state<select id="discoveryState">'+['','discovered','researching','collecting','validating','insufficient-evidence','provider-unavailable'].map(v=>'<option'+(v===discoveryFilters.state?' selected':'')+' value="'+escapeHTML(v)+'">'+escapeHTML(v?discoveryStateLabel(v):'All states')+'</option>').join('')+'</select></label><label>Game<select id="discoveryGender"><option value="">Men and women</option><option'+(discoveryFilters.gender==='men'?' selected':'')+' value="men">Men</option><option'+(discoveryFilters.gender==='women'?' selected':'')+' value="women">Women</option></select></label></div><div id="discoveryList" class="report" role="status"></div><div class="news-actions" id="discoveryPager"></div>';
+  const search=$('#discoverySearch');
+  let debounce=null;
+  search.oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{discoveryFilters.q=search.value.trim().slice(0,60);discoveryOffset=0;rebuild();load();},350);};
+  $('#discoveryConf').onchange=e=>{discoveryFilters.confederation=e.target.value;discoveryOffset=0;rebuild();load();};
+  $('#discoveryState').onchange=e=>{discoveryFilters.state=e.target.value;discoveryOffset=0;rebuild();load();};
+  $('#discoveryGender').onchange=e=>{discoveryFilters.gender=e.target.value;discoveryOffset=0;rebuild();load();};
+ };
+ const render=(model,append)=>{
+  if(token!==discoveryRequest||!location.hash.startsWith('#discover'))return;
+  const metrics=$('#discoveryMetrics');
+  if(metrics)metrics.innerHTML=discoverySummaryMetrics(model).map(m=>'<div class="performance-metric"><small>'+escapeHTML(m.label)+'</small><strong>'+Number(m.value)+'</strong></div>').join('');
+  fetch('/discovery-health',{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(h=>{
+   const line=$('#discoveryHealthLine');if(!line)return;
+   line.textContent='Last run '+(h.checkedAt?day(h.checkedAt)+' '+time(h.checkedAt):'not yet')+' · '+(h.processed!=null?h.processed+' verified ':'')+h.state+' · next '+(h.nextScheduledAt?time(h.nextScheduledAt):'—');
+  }).catch(()=>{const line=$('#discoveryHealthLine');if(line)line.textContent='Discovery status unavailable.';});
+  const confs=$('#discoveryConfederations');
+  if(confs)confs.innerHTML='<div class="discovery-conf-row">'+discoveryConfederationRows(model).map(row=>'<span class="discovery-conf"><b>'+escapeHTML(row.confederation)+'</b><span>'+Number(row.competitions)+' competitions</span></span>').join('')+'</div>';
+  const list=$('#discoveryList');
+  if(!list)return;
+  const rows=(model.entries||[]).map(entry=>'<article class="report discovery-item"><h3>'+escapeHTML(entry.name)+(entry.division?' <span class="meta">Division '+Number(entry.division)+'</span>':'')+'</h3><p class="meta">'+escapeHTML(entry.country)+' · '+escapeHTML(entry.confederation)+' · '+escapeHTML(discoveryPopulationLabel(entry.gender+'-'+entry.age))+' · '+escapeHTML(entry.type)+' · '+escapeHTML(entry.providerSlug)+'</p><p class="meta">'+escapeHTML(discoveryEvidenceLine(entry))+'</p><p class="meta">'+escapeHTML(discoveryReadinessLine(entry))+'</p><span class="agent-state discovery-state state-'+escapeHTML(entry.state)+'">'+escapeHTML(discoveryStateLabel(entry.state))+'</span></article>').join('');
+  if(!rows&&!append)list.innerHTML='<div class="empty-state"><strong>No competitions match these filters</strong><p>Adjust the confederation, state or search to see the rest of the registry.</p></div>';
+  else if(append)list.insertAdjacentHTML('beforeend',rows);
+  else list.innerHTML=rows;
+  const pager=$('#discoveryPager');
+  if(pager){
+   const shown=discoveryOffset+(model.entries||[]).length;
+   if(shown<model.total){
+    pager.innerHTML='<button type="button" id="discoveryMore">Load more ('+(model.total-shown)+' remaining)</button>';
+    $('#discoveryMore').onclick=()=>{discoveryOffset=shown;load(true);};
+   }else pager.innerHTML='<span class="meta">Showing '+shown+' of '+Number(model.total)+' competitions</span>';
+  }
+ };
+ const load=append=>{
+  const list=$('#discoveryList');if(list&&!append)list.innerHTML=skeleton(4);
+  const query=discoveryQuery();
+  query.set('limit','25');
+  if(append||discoveryOffset)query.set('offset',String(discoveryOffset));
+  fetch('/competitions?'+query,{signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(model=>{if(token===discoveryRequest)render(model,append);}).catch(()=>{if(token===discoveryRequest){const list=$('#discoveryList');if(list)list.innerHTML='<div class="empty-state"><strong>Discovery registry unavailable</strong><p>The competition registry could not be read. Retry happens on the next page visit.</p></div>';}});
+ };
+ rebuild();
+ load();
+}
 function render(){
  const rank=$('#rankPanel');if(rank)rank.hidden=true;
  if(['#rank','#rank/teams','#rank/players','#rank/competitions','#rank/global','#rank/global/players'].includes(location.hash)){renderRank();return;}
+ const discover=$('#discoverPanel');if(discover)discover.hidden=true;
+ if(location.hash==='#discover'){renderDiscover();return;}
  const news=$('#newsPanel');if(news)news.hidden=true;
  if(/^#news(?:\/(?:rumors(?:\/[a-zA-Z0-9_-]+)?|[a-zA-Z0-9_-]+))?$/.test(location.hash)){renderNews(location.hash.slice(1));return;}
 
