@@ -67,6 +67,204 @@
     },
     "target": 0.99
   },
+  "population": {
+    "classification": "men-senior-domestic",
+    "scope": "football-data.co.uk 12 domestic leagues; results are NOT generalisable to women's, youth, reserve, amateur or grassroots football without separate cohort validation (mission §5)"
+  },
+  "byCompetition": [
+    {
+      "league": "Primeira Liga",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 297,
+      "verifiedPredictions": 282,
+      "verifiedCoverage": 0.9495,
+      "recommended": 106,
+      "won": 79,
+      "drawLosses": 19,
+      "winRate": 0.7453,
+      "recommendationCoverage": 0.3569,
+      "confidence95": [
+        0.6496,
+        0.8238
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 306,
+      "verifiedPredictions": 294,
+      "verifiedCoverage": 0.9608,
+      "recommended": 80,
+      "won": 57,
+      "drawLosses": 15,
+      "winRate": 0.7125,
+      "recommendationCoverage": 0.2614,
+      "confidence95": [
+        0.598,
+        0.8075
+      ]
+    },
+    {
+      "league": "Scottish Premiership",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 216,
+      "verifiedPredictions": 208,
+      "verifiedCoverage": 0.963,
+      "recommended": 54,
+      "won": 38,
+      "drawLosses": 5,
+      "winRate": 0.7037,
+      "recommendationCoverage": 0.25,
+      "confidence95": [
+        0.5592,
+        0.8212
+      ]
+    },
+    {
+      "league": "La Liga",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 378,
+      "verifiedPredictions": 358,
+      "verifiedCoverage": 0.9471,
+      "recommended": 107,
+      "won": 75,
+      "drawLosses": 15,
+      "winRate": 0.7009,
+      "recommendationCoverage": 0.2831,
+      "confidence95": [
+        0.6036,
+        0.7843
+      ]
+    },
+    {
+      "league": "Eredivisie",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 296,
+      "verifiedPredictions": 286,
+      "verifiedCoverage": 0.9662,
+      "recommended": 92,
+      "won": 64,
+      "drawLosses": 17,
+      "winRate": 0.6957,
+      "recommendationCoverage": 0.3108,
+      "confidence95": [
+        0.5894,
+        0.7862
+      ]
+    },
+    {
+      "league": "Greek Super League",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 236,
+      "verifiedPredictions": 224,
+      "verifiedCoverage": 0.9492,
+      "recommended": 97,
+      "won": 66,
+      "drawLosses": 20,
+      "winRate": 0.6804,
+      "recommendationCoverage": 0.411,
+      "confidence95": [
+        0.5768,
+        0.7703
+      ]
+    },
+    {
+      "league": "Turkish Super Lig",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 299,
+      "verifiedPredictions": 281,
+      "verifiedCoverage": 0.9398,
+      "recommended": 99,
+      "won": 67,
+      "drawLosses": 26,
+      "winRate": 0.6768,
+      "recommendationCoverage": 0.3311,
+      "confidence95": [
+        0.5742,
+        0.7661
+      ]
+    },
+    {
+      "league": "EFL Championship",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 540,
+      "verifiedPredictions": 522,
+      "verifiedCoverage": 0.9667,
+      "recommended": 84,
+      "won": 55,
+      "drawLosses": 22,
+      "winRate": 0.6548,
+      "recommendationCoverage": 0.1556,
+      "confidence95": [
+        0.5417,
+        0.7542
+      ]
+    },
+    {
+      "league": "Premier League",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 379,
+      "verifiedPredictions": 363,
+      "verifiedCoverage": 0.9578,
+      "recommended": 83,
+      "won": 53,
+      "drawLosses": 19,
+      "winRate": 0.6386,
+      "recommendationCoverage": 0.219,
+      "confidence95": [
+        0.5245,
+        0.7403
+      ]
+    },
+    {
+      "league": "Serie A",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 380,
+      "verifiedPredictions": 365,
+      "verifiedCoverage": 0.9605,
+      "recommended": 146,
+      "won": 90,
+      "drawLosses": 29,
+      "winRate": 0.6164,
+      "recommendationCoverage": 0.3842,
+      "confidence95": [
+        0.5326,
+        0.6943
+      ]
+    },
+    {
+      "league": "Belgian Pro League",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 285,
+      "verifiedPredictions": 274,
+      "verifiedCoverage": 0.9614,
+      "recommended": 89,
+      "won": 52,
+      "drawLosses": 22,
+      "winRate": 0.5843,
+      "recommendationCoverage": 0.3123,
+      "confidence95": [
+        0.4746,
+        0.687
+      ]
+    },
+    {
+      "league": "Ligue 1",
+      "classification": "men-senior-domestic",
+      "eligibleFixtures": 305,
+      "verifiedPredictions": 293,
+      "verifiedCoverage": 0.9607,
+      "recommended": 152,
+      "won": 85,
+      "drawLosses": 39,
+      "winRate": 0.5592,
+      "recommendationCoverage": 0.4984,
+      "confidence95": [
+        0.4771,
+        0.6384
+      ]
+    }
+  ],
   "tier1_verified": {
     "scope": "Existing strict 9-gate system (threshold 0.68, draw margin 0.10, agreement, risk, venue sample 6, freshness 24h)",
     "settled": 416,
@@ -305,5 +503,5 @@
       "outcome": "no threshold on the broad-coverage gate family reaches the 0.85 win-rate target; best measured accuracy 0.7889 at threshold 0.8 (coverage 0.0235, settled 90)"
     }
   ],
-  "generatedAt": "2026-12-05T09:27:05.706Z"
+  "generatedAt": "2026-12-05T09:30:18.747Z"
 }

@@ -217,6 +217,31 @@ const combined=test.map(r=>{
 }).filter(Boolean);
 const combinedWon=combined.filter(({row,rec})=>rec.team===(row.actual===0?row.home:(row.actual===2?row.away:null))&&row.actual!==1).length;
 
+// Per-competition performance (mission §6: report performance by competition
+// and classification). Every league here is men's senior domestic football —
+// results must not be generalised to other populations (mission §5).
+const leagueEligible={};
+for(const m of streamMatches.slice(eligibleMatchIndex))leagueEligible[m.league]=(leagueEligible[m.league]||0)+1;
+const byCompetition=Object.keys(historicalLeagues).map(league=>{
+ const eligible=leagueEligible[league]||0;
+ const forecasts=windowForecasts.filter(r=>r.league===league);
+ const verified=forecasts.filter(verifiedForecast).length;
+ const picks=combined.filter(c=>c.row.league===league);
+ const won=picks.filter(({row,rec})=>rec.team===(row.actual===0?row.home:(row.actual===2?row.away:null))&&row.actual!==1).length;
+ return {
+  league,classification:'men-senior-domestic',
+  eligibleFixtures:eligible,
+  verifiedPredictions:verified,
+  verifiedCoverage:eligible?Math.round(verified/eligible*10000)/10000:null,
+  recommended:picks.length,
+  won,
+  drawLosses:picks.filter(({row})=>row.actual===1).length,
+  winRate:picks.length?Math.round(won/picks.length*10000)/10000:null,
+  recommendationCoverage:eligible?Math.round(picks.length/eligible*10000)/10000:null,
+  confidence95:wilson(won,picks.length)
+ };
+}).sort((a,b)=>(b.winRate??-1)-(a.winRate??-1));
+
 const report={
  model:'ensemble-v2 (research engine) + two-tier recommendation',
  method:'Walk-forward chronological; strictly prior evidence only; temperature fitted on tuning window (65-80%); evaluated on untouched test holdout (80-100%). Threshold sweep recomputes recommendations with the effective per-competition threshold at every point.',
@@ -238,6 +263,8 @@ const report={
   firstTestMatchIndex:eligibleMatchIndex
  },
  verifiedPredictionCoverage:verifiedCoverage,
+ population:{classification:'men-senior-domestic',scope:'football-data.co.uk 12 domestic leagues; results are NOT generalisable to women\'s, youth, reserve, amateur or grassroots football without separate cohort validation (mission §5)'},
+ byCompetition,
  tier1_verified:{
   scope:'Existing strict 9-gate system (threshold 0.68, draw margin 0.10, agreement, risk, venue sample 6, freshness 24h)',
   ...tier1Results
@@ -294,6 +321,7 @@ console.log(JSON.stringify({
  tier1_verified:report.tier1_verified,
  tier2_broad_coverage:report.tier2_broad_coverage,
  verifiedPredictionCoverage:report.verifiedPredictionCoverage,
+ byCompetition:report.byCompetition,
  combined:report.combined,
  frontier:frontier,
  artifactSha256

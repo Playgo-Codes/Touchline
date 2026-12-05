@@ -82,6 +82,8 @@ export function measuredOptimizationReport(ctx={}){
   thresholdFrontier:THRESHOLD_FRONTIER,
   summary:frontierSummary(MEASURED_FRONTIER),
   verifiedPredictionCoverage:vc,
+  population:A.population??null,
+  byCompetition:A.byCompetition??null,
   eligiblePopulation:A.eligiblePopulation??null,
   engineProvenance:A.engineProvenance??null,
   thresholdSweep:A.thresholdSweep??null,

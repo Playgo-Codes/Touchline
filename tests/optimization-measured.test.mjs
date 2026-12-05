@@ -91,3 +91,19 @@ test('dataset fingerprint and provenance identify the exact measurement',()=>{
  assert.ok(served.thresholdSweep.recomputation.includes('recomputed'));
  assert.ok(Number.isFinite(Date.parse(served.measuredAt)));
 });
+
+test('per-competition performance and population classification are reported (mission §5/§6)',()=>{
+ const served=measuredOptimizationReport();
+ assert.ok(Array.isArray(served.byCompetition)&&served.byCompetition.length===reportJson.leagues.length);
+ for(const row of served.byCompetition){
+  assert.equal(row.classification,'men-senior-domestic');
+  assert.ok(row.verifiedPredictions<=row.eligibleFixtures);
+  assert.ok(row.won<=row.recommended);
+  assert.ok(row.winRate==null||Math.abs(row.winRate-row.won/row.recommended)<5e-5);
+ }
+ // The scope note forbids generalising to other populations.
+ assert.ok(served.population.scope.includes('NOT generalisable'));
+ // Aggregate per-competition counts reconcile with the combined tier.
+ assert.equal(served.byCompetition.reduce((s,r)=>s+r.recommended,0),reportJson.combined.settled);
+ assert.equal(served.byCompetition.reduce((s,r)=>s+r.eligibleFixtures,0),reportJson.verifiedPredictionCoverage.eligibleFixtures);
+});
