@@ -906,12 +906,13 @@ async function loadIntelligence(m,host){
  const eventKey=e=>JSON.stringify([e.clock,e.type,e.team,e.description]);const prior=host.eventKeys;const nextKeys=new Set(events.map(eventKey));
  const eventHTML=events.length?'<div class="event-timeline">'+events.map(e=>{const type=String(e.type||'Event');const mark=/yellow/i.test(type)?'YC':/red/i.test(type)?'RC':/substitut/i.test(type)?'SUB':/goal/i.test(type)?'G':'•';return '<div class="event-row'+(prior&&!prior.has(eventKey(e))?' new-event':'')+'"><time>'+esc(e.clock||'—')+'</time><span class="event-mark" data-mark="'+mark+'">'+mark+'</span><div><b>'+esc(type)+'</b><small>'+esc(e.team||'')+'</small><p>'+esc(e.description)+'</p></div></div>'}).join('')+'</div>':'<p class="match-note">No match events reported by the provider yet.</p>';
  const panels=[['events','Timeline',eventHTML],['stats','Match stats','<div class="formation-grid">'+(d.tactical?.formations||[]).map(t=>'<div><small>'+esc(t.team)+'</small><b>'+esc(t.formation)+'</b></div>').join('')+'</div>'+(keys.length?'<div class="stat-row stat-heading"><b>'+esc(home?.team||'Home')+'</b><span>Statistics</span><b>'+esc(away?.team||'Away')+'</b></div>'+statRows:'<p class="match-note">Match statistics unavailable</p>')],['lineups','Lineups',lineupSummary+roster('lineups')],['players','Players',roster('players')],['injuries','Injuries','<p class="match-note">'+esc(d.injuries?.reason||d.injuries?.state||'Unavailable')+'</p>']];
+ updateInstrumentFromTimeline(m,d,events,host);
  host.eventKeys=nextKeys;
  host.innerHTML='<p class="intel-update" role="status">Provider update: '+esc(d.checkedAt&&Number.isFinite(Date.parse(d.checkedAt))?dayLong(d.checkedAt)+' '+time(d.checkedAt):'Time unavailable')+'</p>'+(d.coverage?'<p class="match-note">'+esc(String(d.coverage.playersWithStatistics))+' players with match statistics · '+esc(String(d.coverage.formationTeams))+' formations. Provider-reported evidence is not used in forecast probabilities.</p>':'')+'<div class="match-tabs" role="group" aria-label="Match intelligence">'+panels.map(([id,title],i)=>'<button type="button" data-intel-tab="'+id+'" aria-pressed="'+(id===selected)+'">'+title+'</button>').join('')+'</div>'+panels.map(([id,title,html],i)=>'<div class="intel-panel" data-intel-panel="'+id+'" '+(id!==selected?'hidden':'')+'>'+html+'</div>').join('');
  host.querySelectorAll('[data-intel-tab]').forEach(b=>b.onclick=()=>{host.querySelectorAll('[data-intel-tab]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));host.querySelectorAll('[data-intel-panel]').forEach(p=>p.hidden=p.dataset.intelPanel!==b.dataset.intelTab)});
 
  for(const detail of host.querySelectorAll('details.roster'))if(opened.includes(detail.querySelector('summary')?.textContent))detail.open=true;
- }catch{const status=host.querySelector('.intel-update');if(status)status.textContent='Refresh failed · showing last available intelligence';else host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}finally{host.dataset.busy='false';}
+ }catch{const instrument=host.closest('#detail')?.querySelector('.live-instrument .match-note');if(instrument)instrument.textContent='Live event refresh failed — activity unavailable.';const status=host.querySelector('.intel-update');if(status)status.textContent='Refresh failed · showing last available intelligence';else host.textContent='Match intelligence currently unavailable. Statistical forecast unchanged.';}finally{host.dataset.busy='false';}
 }
 async function loadMatchReview(m,host){
  if(!m?.providerId||host.dataset.busy==='true')return;
@@ -1050,3 +1051,15 @@ document.addEventListener('click',e=>{
 });
 
 function liveInstrumentHTML(){return '<details class="live-instrument"><summary>Live Instrument</summary><div class="instrument-pitch"><svg viewBox="0 0 600 360" role="img" aria-label="Football pitch. Live positional data unavailable."><rect width="600" height="360" fill="#19643b"/><g fill="#ffffff" opacity=".045"><path d="M0 0h60v360H0z M120 0h60v360h-60z M240 0h60v360h-60z M360 0h60v360h-60z M480 0h60v360h-60z"/></g><g stroke="#e4f4e8" stroke-width="2" fill="none"><rect x="20" y="20" width="560" height="320"/><path d="M300 20v320 M20 90h90v180H20 M580 90h-90v180h90 M20 140h32v80H20 M580 140h-32v80h32"/><circle cx="300" cy="180" r="45"/></g><g fill="#e4f4e8"><circle cx="300" cy="180" r="3"/><circle cx="80" cy="180" r="3"/><circle cx="520" cy="180" r="3"/></g></svg></div><p class="match-note">Detailed live events are not connected yet. Follow the verified scoreboard above.</p></details>'}
+
+function updateInstrumentFromTimeline(m,d,events,host){
+ const panel=host.closest('#detail')?.querySelector('.live-instrument');
+ if(!panel)return;
+ const note=panel.querySelector('.match-note');
+ const current=data.matches.find(x=>keyOf(x)===keyOf(m));
+ const age=Date.now()-Date.parse(d.checkedAt||'');
+ if(!current||current.stale||matchStatus(current)!=='live'||!Number.isFinite(age)||age<0||age>90000){note.textContent='Live activity unavailable or stale.';return;}
+ const latest=events.filter(e=>/^\d+/.test(String(e.clock||''))).at(-1);
+ if(!latest){note.textContent='No match events reported by the provider yet.';return;}
+ note.textContent='Last reported event: '+[latest.clock,latest.type,latest.team,latest.description].filter(Boolean).join(' · ')+' — positional tracking unavailable.';
+}
