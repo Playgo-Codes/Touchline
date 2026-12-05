@@ -8,7 +8,7 @@ const secret='isolated-runtime-test-secret';
 const dir=await mkdtemp(join(tmpdir(),'touchline-runtime-'));
 const config=join(dir,'wrangler.json');
 await writeFile(config,JSON.stringify({name:'touchline-runtime-test',main:resolve('dist/server/index.js'),compatibility_date:'2026-11-30',vars:{ADMIN_REPORT_SECRET:secret},kv_namespaces:[{binding:'LIVE_CACHE',id:'00000000000000000000000000000001'}],durable_objects:{bindings:[{name:'SYNC_COORDINATOR',class_name:'SyncCoordinator'}]},migrations:[{tag:'v1',new_sqlite_classes:['SyncCoordinator']}]}));
-const child=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--config',config,'--ip','127.0.0.1','--port','18765','--persist-to',join(dir,'state')],{stdio:'inherit',env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
+const child=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--no-bundle','--config',config,'--ip','127.0.0.1','--port','18765','--persist-to',join(dir,'state')],{stdio:['pipe','inherit','inherit'],env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
 try{
  const url='http://127.0.0.1:18765/prediction-optimization-health';
  let unauthorized;
@@ -24,6 +24,6 @@ try{
  assert.match(data.runtimeSourceFingerprint,/^[a-f0-9]{64}$/);
  console.log('Isolated Wrangler SQLite Durable Object health probe passed');
 }finally{
- if(child.exitCode===null){child.kill('SIGTERM');await Promise.race([new Promise(r=>child.once('exit',r)),delay(5000)]);if(child.exitCode===null)child.kill('SIGKILL');}
+ if(child.exitCode===null){child.stdin.write('x');await Promise.race([new Promise(r=>child.once('exit',r)),delay(5000)]);if(child.exitCode===null){child.kill('SIGTERM');await Promise.race([new Promise(r=>child.once('exit',r)),delay(3000)]);if(child.exitCode===null)child.kill('SIGKILL');}}
  await rm(dir,{recursive:true,force:true});
 }
