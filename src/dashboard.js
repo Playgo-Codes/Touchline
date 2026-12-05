@@ -36,13 +36,17 @@ function chosenDate(){return shortcut==='today'?dateKey(Date.now()):shortcut==='
 const baseline=new Map(); // match key -> probabilities as last shown or analysed
 const changes=new Map();  // match key -> {before, after} from the latest analysis
 let notice='', syncing=false, nextRefresh=Date.now()+60000;
+let scheduleState=data.matches.length?'ready':'loading';
 const scoreChanges=new Set();
-function acceptSchedule(next){scoreChanges.clear();const old=new Map(data.matches.map(m=>[keyOf(m),m]));for(const m of next.matches){const prior=old.get(keyOf(m));if(prior?.score&&m.score&&prior.score.join(':')!==m.score.join(':'))scoreChanges.add(keyOf(m));}data=next;remember();}
+function acceptSchedule(next){scoreChanges.clear();const old=new Map(data.matches.map(m=>[keyOf(m),m]));for(const m of next.matches){const prior=old.get(keyOf(m));if(prior?.score&&m.score&&prior.score.join(':')!==m.score.join(':'))scoreChanges.add(keyOf(m));}data=next;scheduleState='ready';remember();}
 function snap(m){return {probs:m.probs,over25:m.over25,pick:m.pick,confidence:m.confidence}}
 function remember(){for(const m of data.matches)if(!baseline.has(keyOf(m)))baseline.set(keyOf(m),snap(m))}
 function valid(next){
- if(!next||!Array.isArray(next.matches)||!next.evaluation)return false;
- next.matches=next.matches.filter(m=>m&&typeof m.home==='string'&&typeof m.away==='string'&&Number.isFinite(Date.parse(m.kickoff))).map(m=>{
+ if(!next||!Array.isArray(next.matches))return false;
+ const validRows=next.matches.filter(m=>m&&typeof m.home==='string'&&m.home.trim()&&typeof m.away==='string'&&m.away.trim()&&Number.isFinite(Date.parse(m.kickoff)));
+ if(validRows.length!==next.matches.length)return false;
+ if(!validRows.length&&data.matches.length&&(!next.feed?.online||next.feed.state==='stale'||next.feed.state==='waiting'))return false;
+ next.matches=validRows.map(m=>{
  return validWinProbabilities(m.probs)?m:{...m,analysisPending:true,verification:{passed:false}};
  });
  return true;
@@ -227,21 +231,22 @@ function inPerformancePeriod(m){
  if(period==='season'){const d=new Date(),year=d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);return Date.parse(m.kickoff)>=Date.UTC(year,6,1);}
  return true;
 }
-function visible(){const d=chosenDate();return data.matches.filter(m=>matchesBoardScope(m)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&matchesPrediction(m)).sort((a,b)=>status==='finished'?b.kickoff.localeCompare(a.kickoff):a.kickoff.localeCompare(b.kickoff))}
+function kickoffOrder(a,b){return Date.parse(a.kickoff)-Date.parse(b.kickoff)||String(a.league??'').localeCompare(String(b.league??''))||String(a.home??'').localeCompare(String(b.home??''))}
+function visible(){const d=chosenDate();return data.matches.filter(m=>matchesBoardScope(m)&&(!d||dateKey(m.kickoff)===d)&&(status==='all'||matchStatus(m)===status)&&matchesPrediction(m)).sort((a,b)=>status==='finished'?kickoffOrder(b,a):kickoffOrder(a,b))}
 function fillTeams(){
  const select=$('#team'),names=teams();
  select.innerHTML='<option value="">All teams</option>'+names.map(n=>'<option>'+escapeHTML(n)+'</option>').join('');
  team=names.includes(team)?team:'';
  select.value=team;
 }
-function nextMatchdayKey(){const now=Date.now();const next=data.matches.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>now).sort((a,b)=>a.kickoff.localeCompare(b.kickoff))[0];return next?dateKey(next.kickoff):''}
+function nextMatchdayKey(){const now=Date.now();const next=data.matches.filter(m=>matchStatus(m)==='upcoming'&&Date.parse(m.kickoff)>now).sort(kickoffOrder)[0];return next?dateKey(next.kickoff):''}
 function zoneOf(rank,n){const r=Number(rank);if(!Number.isInteger(r)||r<1||!n)return '';if(r<=4)return 'top';if(r<=6)return 'upper';if(n>=18&&r>n-3)return 'drop';return ''}
 function fixtureList(page){
  const candidates=visible();
  const ranked=candidates.filter(m=>['venue-poisson-v1','ensemble-v2'].includes(m.model)&&m.verification?.passed===true&&!m.stale&&!m.analysisPending&&!m.predictionReason&&m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000&&m.recommendation?.team).sort((a,b)=>Number(b.recommendation.qualifies)-Number(a.recommendation.qualifies)||b.recommendation.winProbability-a.recommendation.winProbability||Math.min(...b.games)-Math.min(...a.games)||Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const signature=JSON.stringify([page,status,team,query,league,chosenDate(),predictionFilter,boardWinBand,$('#performancePeriod')?.value]);
  if(signature!==historySignature){historySignature=signature;historyPage=1;}
- const all=page==='overview'&&status==='upcoming'?(ranked.length?ranked.slice(0,15):(candidates.filter(m=>m.status==='upcoming'&&Date.parse(m.kickoff)>Date.now()&&Date.parse(m.kickoff)<=Date.now()+14*86400000).slice(0,15))):candidates;
+ const all=candidates;
  // Verified picks headline the board; baseline/shadow forecasts (probs + pick, not pending) count as predictions too,
  // so the "no ranking" banner only appears when upcoming fixtures have NO usable prediction at all.
  const hasPrediction=candidates.some(m=>m.status==='upcoming'&&!m.analysisPending&&!m.predictionReason&&Array.isArray(m.probs)&&m.probs.length===3&&m.probs.every(p=>Number.isFinite(p)&&p>=0)&&m.recommendation?.team);
@@ -256,6 +261,7 @@ function fixtureList(page){
  const more=status==='finished'?'<div class="match-note" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span>Showing '+(all.length?offset+1:0)+'–'+(offset+list.length)+' of '+all.length+' finished matches · Page '+historyPage+' of '+pages+'</span><div role="navigation" aria-label="Finished match pages" style="display:flex;flex-wrap:wrap;gap:6px">'+pageButton(1,'First',historyPage===1)+pageButton(historyPage-1,'Previous',historyPage===1)+numbers+pageButton(historyPage+1,'Next',historyPage===pages)+pageButton(pages,'Last',historyPage===pages)+'</div></div>':'';
 
 
+ if(!list.length&&scheduleState!=='ready')return '<p class="empty" role="status">'+(scheduleState==='loading'?'Loading fixtures…':'Fixture data is temporarily unavailable. Retrying automatically.')+'</p>';
  if(!list.length){const next=nextMatchdayKey();return '<div class="empty-state"><p>No matches for this status, date, league or team.</p>'+(next?'<button type="button" class="primary" data-next-matchday="'+next+'">Jump to next matchday</button>':'')+'</div>';}
  if(page==='overview')return fallbackBanner+predictionSummary(all)+list.map(card).join('')+more;
  const groups=[];
@@ -851,6 +857,7 @@ function aiText(m){
  if(m.model==='venue-poisson-v1')return 'Venue-specific Poisson model using historical league scoring and recent form. Player availability is not included.';
  const ev=data.evaluation;
  if(!m.ai)return 'The baseline model is used here: the average of each side\'s scoring rate and the opponent\'s conceding rate. The learned candidate is experimental and is not selected for production.';
+ if(![ev?.tested,ev?.model?.correct,ev?.baseline?.correct,ev?.model?.logLoss,ev?.baseline?.logLoss].every(Number.isFinite))return 'The learned model is used here. Evaluation statistics are unavailable.';
  return 'The learned model is used here. On '+ev.tested+' matches from a later season it picked '+ev.model.correct+' results correctly, against '+ev.baseline.correct+' for the baseline. Log loss was '+ev.model.logLoss.toFixed(3)+' against '+ev.baseline.logLoss.toFixed(3)+'. That is a small edge, so treat it as one input rather than a verdict.';
 }
 function gapText(m){
@@ -875,7 +882,7 @@ function report(m,i){
  ][i];
 }
 function changeHTML(ch){
- if(!ch)return '<p class="meta">Probabilities move when new results or fixture updates are published. Re-analyse to check for changes.</p>';
+ if(!ch)return '<p class="meta">Check the latest available forecast. Probabilities may change when new evidence is processed.</p>';
  const a=ch.before,b=ch.after;
  const rows=[['Home win',a.probs[0],b.probs[0]],['Draw',a.probs[1],b.probs[1]],['Away win',a.probs[2],b.probs[2]],['Over 2.5 goals',a.over25,b.over25]];
  const moved=rows.some(([,x,y])=>Math.round(100*x)!==Math.round(100*y))||a.pick!==b.pick;
@@ -900,9 +907,9 @@ function details(m){if((m.cafShadow||m.mode==='shadow')&&matchStatus(m)==='upcom
   +''+(m.score?'<p>Final score: '+m.score.join(' – ')+'</p>':'')+(notice?'<p class="notice">'+notice+'</p>':'')
   +probabilityBar(m)+'<h3>Predicted outcomes</h3><dl class="outcomes">'+rows.map(([k,v])=>'<div><dt>'+escapeHTML(k)+'</dt><dd>'+escapeHTML(v)+'</dd></div>').join('')+'</dl>'
   +headToHeadHTML(m)
-  +'<details><summary>Prediction evidence</summary><p class="meta">Prospective calibration not established. Evidence quality: '+escapeHTML(m.confidenceGrade?.grade?.replaceAll('-',' ')||'Not assessed')+' · '+escapeHTML(String(m.evidenceScore?.score??'Unavailable'))+' / 100. Not a guarantee of correctness.</p></details>'
-+'<h3>Re-analysis</h3><div class="analysis"><p class="meta">Analysed '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'<button class="primary" data-analyse="'+escapeHTML(key)+'">Re-analyse</button></div>'
-  +'<details><summary>AI Agent</summary><p>'+escapeHTML(aiText(m))+'</p></details><p class="meta"><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source</a> · '+day(data.fixtureDate)+'<br><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs</a> · '+day(data.statsDate)+'</p></div>';
+  +'<section class="forecast-review"><details class="forecast-disclosure"><summary>Prediction evidence</summary><p class="meta">Prospective calibration not established. Evidence quality: '+escapeHTML(m.confidenceGrade?.grade?.replaceAll('-',' ')||'Not assessed')+' · '+escapeHTML(String(m.evidenceScore?.score??'Unavailable'))+' / 100. Not a guarantee of correctness.</p></details>'
++'<div class="forecast-refresh"><div class="forecast-refresh-heading"><h3>Forecast updates</h3><button type="button" class="forecast-refresh-button" data-analyse="'+escapeHTML(key)+'">↻ Refresh forecast</button></div><p class="meta">Last analysis: '+dayLong(data.analysedAt)+' at '+time(data.analysedAt)+(data.fresh?'':' · live fixture feed unavailable, showing saved fixtures')+'</p>'+changeHTML(changes.get(key))+'</div>'
+  +'<details class="forecast-disclosure"><summary>AI Agent analysis</summary><p>'+escapeHTML(aiText(m))+'</p></details><div class="forecast-sources"><span>Data sources</span><a href="'+escapeHTML(data.fixtureURL)+'">Fixture source · '+day(data.fixtureDate)+'</a><a href="'+escapeHTML(data.statsURL)+'">Forecast inputs · '+day(data.statsDate)+'</a></div></section></div>';
 }
 async function loadIntelligence(m,host){
  if(host.dataset.busy==='true')return;
@@ -953,27 +960,35 @@ function openDetail(key){
  if(m){const section=document.createElement('section');const heading=document.createElement('h3');heading.textContent='Match intelligence';section.append(heading);const host=document.createElement('div');host.dataset.intelligence='true';host.textContent='Checking provider data…';section.append(host);$('#detail').append(section);loadIntelligence(m,host);const review=document.createElement('section');const title=document.createElement('h3');title.textContent='Original prediction review';review.append(title);const body=document.createElement('div');body.dataset.matchReview='true';body.textContent='Checking recorded forecast…';review.append(body);$('#detail').append(review);loadMatchReview(m,body);}
  if(!$('#matchDetail').open)$('#matchDetail').showModal();
 }
+let analysisBusy=false;
 async function analyse(key){
- activeMatchKey=null;
- const before=baseline.get(key)||snap(data.matches.find(m=>keyOf(m)===key)||{probs:[0,0,0],over25:0,pick:'',confidence:''});
+ if(analysisBusy)return;
+ analysisBusy=true;
+ const current=data.matches.find(m=>keyOf(m)===key);
+ const before=current&&!current.analysisPending&&validWinProbabilities(current.probs)?snap(current):null;
+ const button=$('#detail').querySelector('[data-analyse]');
+ if(button){button.disabled=true;button.textContent='Checking latest forecast…';button.setAttribute('aria-busy','true');}
  notice='';
- $('#detail').innerHTML='<small>MATCH ANALYSIS</small><p>Refreshing results and probabilities…</p>';
- if(!$('#matchDetail').open)$('#matchDetail').showModal();
  try{
   const response=await fetch('/schedule',{signal:AbortSignal.timeout(30000)});
   const next=await response.json();
   if(!response.ok||!valid(next))throw Error('Invalid analysis');
   acceptSchedule(next);
   const after=data.matches.find(m=>keyOf(m)===key);
-  if(after&&!after.analysisPending){baseline.set(key,snap(after));changes.set(key,{before,after:snap(after)})}
-  else notice='This fixture has already kicked off, so it is no longer forecast.';
+  if(after&&!after.analysisPending&&validWinProbabilities(after.probs)){
+   baseline.set(key,snap(after));
+   if(before)changes.set(key,{before,after:snap(after)});
+   notice='Latest available forecast retrieved.';
+  }else notice='Updated forecast unavailable.';
   render();
  }catch{
-  notice='Could not refresh right now. Showing the last analysis.';
+  notice='Could not refresh right now. Showing the last available analysis.';
+ }finally{
+  analysisBusy=false;
+  if($('#matchDetail').open&&activeMatchKey===key)openDetail(key);
  }
- openDetail(key);
 }
-function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+' · '+time(data.feed.checkedAt):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
+function feedText(){if(syncing)return 'Checking latest feed…';if(data.feed?.state==='waiting')return 'Waiting for first scheduled feed';if(data.feed?.state==='stale'||(data.feed?.checkedAt&&Date.now()-Date.parse(data.feed.checkedAt)>150000))return 'Score feed stale · waiting for scheduled recovery';return data.feed?.online?'Score feed '+(data.feed.state||'online')+(Number.isFinite(Date.parse(data.feed.checkedAt))?' · '+time(data.feed.checkedAt):''):'Score feed offline or not yet checked'+(data.feed?.lastSuccess?' · Last success '+time(data.feed.lastSuccess):'')}
 function agentDetail(i){
  activeMatchKey=null;
  const key=roles[i][3],r=telemetry?.[key];
@@ -995,12 +1010,12 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-team-profile],[
  if(ag)agentDetail(Number(ag.dataset.agent));
 });
 async function refresh(){
- if(syncing)return;syncing=true;nextRefresh=Date.now()+60000;render();
+ if(syncing)return;syncing=true;if(!data.matches.length)scheduleState='loading';nextRefresh=Date.now()+60000;render();
  try{const response=await fetch('/schedule',{signal:AbortSignal.timeout(30000)});if(!response.ok)throw Error('Schedule unavailable');
   const next=await response.json();
   if(!valid(next))throw Error('Invalid schedule');
   acceptSchedule(next);render();
- }catch(error){console.error('Touchline schedule refresh failed',error);data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
+ }catch(error){console.error('Touchline schedule refresh failed',error);scheduleState='error';data.feed={...data.feed,online:false,state:'stale'};data.matches=data.matches.map(m=>m.status==='live'?{...m,status:'unknown',stale:true}:m);render();}finally{syncing=false;render();updateOpenMatch();const active=data.matches.find(m=>keyOf(m)===activeMatchKey);const intel=$('#detail').querySelector('[data-intelligence]');if($('#matchDetail').open&&active&&intel&&!document.hidden&&['live','upcoming','finished'].includes(matchStatus(active)))loadIntelligence(active,intel);const review=$('#detail').querySelector('[data-match-review]');if(active&&review&&$('#matchDetail').open&&!document.hidden)loadMatchReview(active,review);setTimeout(()=>{scoreChanges.clear();document.querySelectorAll('.score-changed').forEach(el=>el.classList.remove('score-changed'))},2500);}
 }
 window.onhashchange=()=>{render();refreshAgents()};
 $('#search').oninput=()=>{query=$('#search').value;render()};$('#league').onchange=()=>{league=$('#league').value;render()};$('#date').onchange=()=>{date=$('#date').value;shortcut='custom';render()};document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{shortcut=b.dataset.day;date='';render()});document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=b.dataset.status;predictionFilter='all';const menu=b.closest('details');if(menu){menu.open=false;menu.querySelector('summary').focus()}render()});
@@ -1034,6 +1049,13 @@ function renderPerformance(){
  const metrics=[['Total predictions',valid?settled+c.pending+c.overdue:'—',''],['Settled predictions',valid?settled:'—',''],['Pending predictions',valid?c.pending:'—',''],['Overdue predictions',valid?(c.overdue||0):'—',''],['Won predictions',valid?c.won:'—','won'],['Lost predictions',valid?c.lost:'—','lost'],['Win rate',valid?rate(c.won):'—','won'],['Loss rate',valid?rate(c.lost):'—','lost']];
  $('#performanceMetrics').innerHTML=metrics.map(([label,value,kind])=>{const filter=({'Settled predictions':'settled','Won predictions':'won','Lost predictions':'lost'})[label];return filter?'<button type="button" class="performance-metric '+kind+'" data-history-filter="'+filter+'"><small>'+label+'</small><strong>'+value+'</strong></button>':'<div class="performance-metric '+kind+'"><small>'+label+'</small><strong>'+value+'</strong></div>';}).join('');
 
+ let recovery=document.getElementById('settlementRecovery');
+ if(!recovery){recovery=document.createElement('details');recovery.id='settlementRecovery';recovery.className='forecast-disclosure';$('#performanceMetrics').after(recovery);}
+ const report=performanceData?.settlementRecovery,b=report?.backlog,last=report?.lastCycle;
+ const fields=[['Awaiting kickoff','awaitingKickoff'],['Awaiting result','awaitingResult'],['Overdue','overdue'],['Postponed','postponed'],['Rescheduled','rescheduled'],['Suspended','suspended'],['Cancelled','cancelled'],['Unsupported provider','unsupported']];
+ const count=v=>Number.isSafeInteger(v)&&v>=0?String(v):'—';
+ const validBacklog=b&&fields.every(([,k])=>count(b[k])!=='—')&&fields.reduce((n,[,k])=>n+b[k],0)===b.total;
+ recovery.innerHTML='<summary>Settlement recovery · '+(validBacklog?count(b.total):'—')+' unresolved ledger records</summary><p class="meta">All-time ledger, including non-recommended forecasts; independent of selected performance period.</p>'+ (validBacklog?'<div class="performance-metrics">'+fields.map(([label,k])=>'<div class="performance-metric"><small>'+label+'</small><strong>'+count(b[k])+'</strong></div>').join('')+'</div>':'<p class="meta">Recovery breakdown unavailable.</p>')+'<p class="meta">Last recovery cycle: '+(Number.isFinite(Date.parse(last?.checkedAt))?escapeHTML(time(last.checkedAt)):'Not reported')+' · Checked '+count(last?.checked)+' · Recovered '+count(last?.settled)+' · Live settled '+count(last?.liveSettled)+' · Provider errors '+count(last?.errors)+' · Deferred '+count(last?.deferred)+'</p>';
 }
 function updatePerformanceStatus(){
  let up=document.getElementById('performanceUpdated');

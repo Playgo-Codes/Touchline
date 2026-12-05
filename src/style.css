@@ -951,3 +951,20 @@ table.rank-table tr.is-unavailable td .name-cell a{color:var(--muted)}
 [data-theme="dark"] .explorer-comp{background:#16221d;border-color:#283831}
 [data-theme="dark"] .explorer-comp span{color:#94a59a}
 @media(max-width:560px){.explorer-filters label{min-width:42%}.explorer-filters label:first-child{flex-basis:100%}}
+
+/* Match forecast review */
+.forecast-review{display:grid;gap:10px;margin-top:16px;min-width:0}
+.forecast-review .forecast-disclosure,.forecast-refresh,.forecast-sources{border:1px solid #8392a333;border-radius:12px;padding:12px 14px;background:#8392a30b;min-width:0}
+.forecast-review .forecast-disclosure summary{font-weight:650;cursor:pointer;padding:4px 0}
+.forecast-review .forecast-disclosure p{margin:10px 0 0;overflow-wrap:anywhere}
+.forecast-refresh-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.forecast-refresh-heading h3{margin:0;font-size:1rem}
+.forecast-refresh-button{border:1px solid #8392a366;border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:600;padding:9px 13px;min-height:44px;cursor:pointer}
+.forecast-refresh-button:hover{background:#8392a322}
+.forecast-refresh-button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.forecast-refresh-button:disabled{opacity:.55;cursor:wait}
+.forecast-refresh .meta{margin:8px 0 0;line-height:1.5}
+.forecast-sources{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:.85rem}
+.forecast-sources span{font-weight:650;width:100%}
+.forecast-sources a{overflow-wrap:anywhere}
+@media(max-width:480px){.forecast-review .forecast-disclosure,.forecast-refresh,.forecast-sources{padding:10px 12px}.forecast-refresh-heading{gap:8px}}

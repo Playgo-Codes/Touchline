@@ -191,7 +191,8 @@ export class SyncCoordinator {
    return Response.json(failureAudit(rows));
   }
   if(path==='/performance-summary'&&request.method==='GET'){
-   return Response.json(this.ledger.performanceSummary(Date.now()));
+   const now=Date.now();
+   return Response.json({...this.ledger.performanceSummary(now),settlementRecovery:{scope:'All unresolved ledger records, including non-recommended forecasts',backlog:this.ledger.recoveryBacklog(now),lastCycle:await this.agents.storage.get('settlement-recovery-status')||null}});
   }
   if(path==='/fixture-reviews'&&request.method==='GET'){
    const rows=this.ledger.sql.exec("SELECT id,forecast,result FROM predictions WHERE (kickoff>=? AND kickoff<=?) OR (result IS NOT NULL AND (json_extract(forecast,'$.retroactive') IS NULL OR json_extract(forecast,'$.retroactive')=1))",new Date(Date.now()-7*86400000).toISOString(),new Date(Date.now()+14*86400000).toISOString()).toArray();
@@ -266,8 +267,11 @@ export class SyncCoordinator {
     await this.agents.run('ledger',async()=>{
     this.ledgerBusy=true;
     try{
+     const recovery=await recoverResults(this.ledger);
+     await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:null,checkedAt:new Date().toISOString()});
      const live=await liveFeed(env,false,this.agents.storage);
      const settled=this.ledger.reconcile(live.games||[]);
+     await this.agents.storage.put('settlement-recovery-status',{...recovery,liveSettled:settled,checkedAt:new Date().toISOString()});
      reconcileCAF(this.pushSQL,live.games||[]);
      let retroactive=0;
      if(!this._retroactiveBusy&&(!this._retroactiveAt||Date.now()-this._retroactiveAt>600000)){
@@ -327,7 +331,6 @@ export class SyncCoordinator {
       console.log('Ledger recording',JSON.stringify({eligible:eligible.length,inserted}));
       await this.agents.storage.put('ledger-checkpoint-v2',Date.now());
      }
-     const recovery=await recoverResults(this.ledger);
      const secondary=await this.ledger.corroborate(this.env);
      ledger={state:recovery.errors?'degraded':snapshotPublished||inserted||settled+recovery.settled||secondary.corroborated?'completed':'checked',snapshotPublished,forecastCount,qualifiedCount,inserted,recordingDiagnostics,settled:settled+recovery.settled,retroactive,recovery,secondary};
     try{ledger.dailyReport=await captureDailyReport(this.agents.storage,this.ledger);}catch(error){ledger.dailyReport={state:'failed',error:String(error?.message||error).slice(0,200)};}
