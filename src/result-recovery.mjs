@@ -23,7 +23,7 @@ export async function recoverResults(ledger,now=Date.now(),fetcher=fetch){
    const count=ledger.reconcile(games,now);
    settled+=count;
    const byId=games.find(m=>m.providerId===p.providerId);
-   const note=!byId?'not found':(byId.home!==p.home||byId.away!==p.away)?'identity mismatch':byId.kickoff!==p.kickoff?'rescheduled':byId.status==='finished'?(count?'settled':byId.regulationFinal?'settlement rejected':'non-regulation final'):byId.status;
+   const note=!byId?(p.recoveryState||'not found'):(byId.home!==p.home||byId.away!==p.away)?'identity mismatch':byId.kickoff!==p.kickoff?'rescheduled':byId.status==='finished'?(count?'settled':byId.regulationFinal?'settlement rejected':'non-regulation final'):byId.status;
    if(byId?.status==='postponed')postponed++;
    if(byId?.status==='cancelled')cancelled++;
    ledger.noteRecovery(p.id,now,note);
