@@ -981,3 +981,80 @@ button,select,input,[role=button]{min-height:44px}
  #fixturesPanel .chance-filter{padding:0;margin:0}
  #fixturesPanel .statuses,#fixturesPanel .news-filters{padding:2px 0 6px}
 }
+
+/* ===== Best picks: five per row on desktop, compact cards, aligned ===== */
+#topPicks .picks-list{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:stretch}
+#topPicks .picks-list>*{min-width:0;display:flex}
+#topPicks .daily-pick{display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;height:100%;min-height:0;padding:10px 12px;border-radius:12px}
+#topPicks .daily-meta{display:flex;gap:4px;align-items:baseline;font-size:11px;line-height:1.3;color:var(--muted);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#topPicks .daily-meta b{color:var(--text);font-weight:700;flex:none}
+#topPicks .daily-fixture{font-size:13px;line-height:1.3;min-width:0}
+#topPicks .daily-fixture>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#topPicks .daily-chance{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+#topPicks .daily-chance strong{font-size:20px;line-height:1;font-variant-numeric:tabular-nums}
+#topPicks .daily-chance small{font-size:10px;color:var(--muted);white-space:nowrap}
+#topPicks .daily-selection{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);min-width:0}
+#topPicks .daily-selection b{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media (max-width:1099px){#topPicks .picks-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){#topPicks .picks-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#topPicks .daily-chance strong{font-size:18px}}
+
+/* ===== Odds lines on match cards ===== */
+.odds-line{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:6px 0 0;font:600 11px/1.3 Arial,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+.odds-line b{color:var(--text);font-weight:700}
+.odds-cap{text-transform:uppercase;letter-spacing:.6px;font-size:10px;color:#6d7c8a}
+
+/* ===== Predictions (simulation only) ===== */
+#predictionsPanel{margin-top:6px}
+.sim-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between;margin:0 0 6px}
+.sim-head h2{margin:0;font-size:22px}
+.sim-note{margin:0 0 12px;font-size:12px;color:var(--muted);max-width:70ch}
+.sim-controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin-bottom:12px}
+.sim-controls label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.sim-controls input,.sim-controls select{min-height:44px;padding:0 12px;border-radius:12px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);font:inherit;font-size:15px}
+.sim-mode{display:flex;gap:6px}
+.sim-mode button,.sim-outcome,.sim-actions button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:700 13px Arial,sans-serif;cursor:pointer}
+.sim-mode button[aria-pressed=true]{background:linear-gradient(180deg,#2f6fe0,#2456aa);border-color:transparent;color:#fff}
+.sim-slip{border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:linear-gradient(180deg,#141e28,#0e151c);margin-bottom:14px}
+.sim-slip-top{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sim-slip-top b{color:var(--text);font-size:15px}
+.sim-slip-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.sim-slip-list li{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}
+.sim-slip-list li>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-slip-list li>b{font-variant-numeric:tabular-nums;color:var(--gold)}
+.sim-remove{min-width:44px;min-height:44px;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer}
+.sim-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sim-actions .primary:disabled{opacity:.45;cursor:not-allowed}
+.sim-message{margin:10px 0 0;font-size:13px;color:#86f3c4}
+.sim-h{font-size:15px;margin:18px 0 8px}
+.sim-matches{display:grid;gap:8px}
+.sim-match{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface)}
+.sim-match-head{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:8px}
+.sim-teams{color:var(--text);font-weight:600;font-size:14px}
+.sim-outcomes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sim-outcome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;font-size:12px}
+.sim-outcome b{font-size:15px;font-variant-numeric:tabular-nums}
+.sim-outcome small{color:var(--muted);font-size:11px}
+.sim-outcome.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.sim-outcome:disabled{opacity:.4;cursor:not-allowed}
+.sim-history{display:grid;gap:10px}
+.sim-bet{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface)}
+.sim-bet.won{box-shadow:inset 3px 0 0 var(--green)}
+.sim-bet.lost{box-shadow:inset 3px 0 0 var(--red)}
+.sim-bet header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sim-id{font-size:13px;letter-spacing:.3px;font-variant-numeric:tabular-nums;word-break:break-all}
+.sim-status{padding:3px 10px;border-radius:999px;font:700 11px Arial,sans-serif;letter-spacing:.4px;background:rgba(255,255,255,.07);color:var(--muted)}
+.sim-status.won{background:rgba(47,210,138,.14);color:#86f3c4}
+.sim-status.lost{background:rgba(255,93,93,.14);color:#ff9b9b}
+.sim-status.void{background:rgba(233,185,73,.14);color:#f1d48a}
+.sim-meta{margin:6px 0 8px;font-size:12px;color:var(--muted)}
+.sim-legs{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.sim-legs li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;font-size:13px;padding-top:6px;border-top:1px solid var(--line)}
+.sim-leg-team{font-weight:700}
+.sim-leg-match{grid-column:1/2;font-size:12px;color:var(--muted)}
+.sim-leg-p{grid-column:2/3;grid-row:1;font-variant-numeric:tabular-nums;color:var(--gold);font-size:12px}
+.sim-res{grid-column:2/3;justify-self:end;font-size:11px;font-weight:700;color:var(--muted)}
+.sim-res.won{color:#86f3c4}.sim-res.lost{color:#ff9b9b}.sim-res.void{color:#f1d48a}
+.sim-final{grid-column:1/-1;font-size:11px;color:var(--muted)}
+.sim-bet footer{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;margin-top:10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sim-cd{color:var(--blue-soft);font-weight:700}
+@media (max-width:640px){.sim-outcomes{grid-template-columns:1fr 1fr 1fr;gap:4px}.sim-outcome b{font-size:13px}}

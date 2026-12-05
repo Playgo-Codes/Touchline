@@ -1,3 +1,5 @@
+const simStorageKey='touchline.simulations.v1';
+let simDraft={date:null,mode:'manual',count:3,legs:[],message:''};
 let telemetry=null,telemetryBusy=false;
 const roles=[
  ['Fixtures','▦','Real match discovery','fixtures'],['Market Data','▥','Football statistics collection','market'],['Team Analysis','△','Team strengths and weaknesses'],['Players','♙','Provider-reported player performance','players'],['Injury','✚','Injury and suspension data'],['Lineup','⊞','Identity-checked provider lineups','lineup'],['Form','↗','Recent match performance'],['Matches','⇄','Head-to-head analysis'],['Tactical','◎','Formations and tactical factors'],['Goals','⚽','Expected goals and BTTS'],['Predict','◉','Outcome probabilities'],['AI','✧','Evidence synthesis'],['Verification','✓','Source and data validation'],['Research','⌕','Corroborated historical sources and team identities','research'],['Live Feed','◉','Live scores and final results','live'],['Learning','⌁','Historical prediction evaluation','learning'],['Archive','▤','Previous-season statistics','archive'],['Prediction Ledger','▥','Prediction recording and result recovery','ledger'],['Calibration','⚖','Model calibration and challenger evaluation','calibration'],['Audit','⌬','Data integrity and audit monitoring','audit'],['Ranking','⬆','Team, player and competition rankings','rank'],['News Desk','✉','Free football RSS aggregation — 8 feeds','news'],['Breaking','⚡','Priority headline sweep every 2 min','breaking'],['Rumors','✱','Transfer gossip curation every 15 min','rumors']
@@ -217,7 +219,7 @@ function card(m,_i){
  const fullReason=state==='upcoming'&&(m.analysisPending||m.predictionReason)?String(m.predictionReason||'Awaiting background analysis'):'';
  const cd=state==='upcoming'?countdown(m.kickoff):null;
  const cdPill=cd?(Date.parse(m.kickoff)-Date.now()<3600000?'<span class="countdown-pill urgent">'+escapeHTML(cd)+'</span>':'<span class="countdown-pill">'+escapeHTML(cd)+'</span>'):'';
- return '<article class="'+cardClasses(m)+' compact-match" tabindex="0" role="button" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+result+', view details')+'" data-match="'+data.matches.indexOf(m)+'" data-kickoff="'+(state==='upcoming'?m.kickoff:'')+'"><div class="row match-card-top"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0],m)+teamBlock(m.away,m.score?.[1],m)+'</div><p class="match-card-time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong>'+cdPill+'</p><div class="match-card-footer '+(finished?'verdict-'+verdict:'')+'"'+(fullReason?' title="'+escapeHTML(fullReason)+'"':'')+'><strong>'+escapeHTML(result)+'</strong><span aria-hidden="true">›</span></div></article>';
+ return '<article class="'+cardClasses(m)+' compact-match" tabindex="0" role="button" aria-label="'+escapeHTML(m.home+' vs '+m.away+', '+result+', view details')+'" data-match="'+data.matches.indexOf(m)+'" data-kickoff="'+(state==='upcoming'?m.kickoff:'')+'"><div class="row match-card-top"><span class="comp">'+escapeHTML(m.league||'Premier League')+'</span>'+statusBadge(m)+'</div><div class="teams">'+teamBlock(m.home,m.score?.[0],m)+teamBlock(m.away,m.score?.[1],m)+'</div><p class="match-card-time">'+day(m.kickoff)+' · <strong class="kickoff">'+time(m.kickoff)+'</strong>'+cdPill+'</p>'+(state==='upcoming'?oddsLine(m):'')+'<div class="match-card-footer '+(finished?'verdict-'+verdict:'')+'"'+(fullReason?' title="'+escapeHTML(fullReason)+'"':'')+'><strong>'+escapeHTML(result)+'</strong><span aria-hidden="true">›</span></div></article>';
 }
 function teams(){return [...new Set(data.matches.flatMap(m=>[m.home,m.away]))].sort()}
 let historyPage=1,historySignature='';const historyPageSize=20;
@@ -697,6 +699,8 @@ function renderRank(){
  }).catch(()=>{if(token===rankRequest){table.innerHTML='';note.textContent='Ranking evidence temporarily unavailable.';}});
 }
 function render(){
+ const predictionsPanel=$('#predictionsPanel');if(predictionsPanel&&location.hash!=='#predictions')predictionsPanel.hidden=true;
+ if(location.hash==='#predictions'){renderPredictions();return;}
  const rank=$('#rankPanel');if(rank)rank.hidden=true;
  if(['#rank','#rank/teams','#rank/players','#rank/competitions','#rank/global','#rank/global/players'].includes(location.hash)){renderRank();return;}
  const news=$('#newsPanel');if(news)news.hidden=true;
@@ -1079,3 +1083,135 @@ document.addEventListener('click',e=>{
  wrap.append(filters);
  matchMedia('(max-width:640px)').addEventListener('change',e=>{wrap.open=!e.matches;});
 })();
+
+// ===== Odds engine: model-implied odds, no bookmaker margin =====
+function fairOdds(p){return Number.isFinite(p)&&p>0&&p<=1?1/p:null}
+function oddsText(p){const o=fairOdds(p);return o?o.toFixed(2):'—'}
+function oddsLine(m){
+ if(!Array.isArray(m.probs)||m.probs.length!==3)return '';
+ return '<div class="odds-line" aria-label="Model odds: home '+oddsText(m.probs[0])+', draw '+oddsText(m.probs[1])+', away '+oddsText(m.probs[2])+'"><span class="odds-cap">Model odds</span><span>H <b>'+oddsText(m.probs[0])+'</b></span><span>D <b>'+oddsText(m.probs[1])+'</b></span><span>A <b>'+oddsText(m.probs[2])+'</b></span></div>';
+}
+
+// ===== Predictions: simulated bets only (no real money) =====
+function loadSims(){try{const v=JSON.parse(localStorage.getItem(simStorageKey)||'{"bets":[]}');return Array.isArray(v.bets)?v:{bets:[]}}catch(e){return {bets:[]}}}
+function saveSims(v){try{localStorage.setItem(simStorageKey,JSON.stringify({bets:v.bets.slice(0,200)}))}catch(e){}}
+function simBetId(){return 'SIM-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,5).toUpperCase()}
+function matchesForDay(day){return data.matches.filter(m=>dateKey(Date.parse(m.kickoff))===day&&matchStatus(m)==='upcoming')}
+function outcomeOptions(m){
+ if(!Array.isArray(m.probs)||m.probs.length!==3)return [];
+ return [['home',m.home,m.probs[0]],['draw','Draw',m.probs[1]],['away',m.away,m.probs[2]]].filter(o=>Number.isFinite(o[2])&&o[2]>=0&&o[2]<=1);
+}
+function legFrom(m,outcome,label,p){return {key:keyOf(m),home:m.home,away:m.away,league:m.league,kickoff:m.kickoff,outcome,outcomeLabel:label,probability:p,result:'pending'}}
+function automatedLegs(day,count){
+ const best=new Map();
+ for(const m of matchesForDay(day)){
+  for(const [outcome,label,p] of outcomeOptions(m)){
+   if(p<dailyPickMinimum)continue;
+   const k=keyOf(m);if(!best.has(k)||p>best.get(k).p)best.set(k,{m,outcome,label,p});
+  }
+ }
+ return [...best.values()].sort((a,b)=>b.p-a.p).slice(0,count).map(o=>legFrom(o.m,o.outcome,o.label,o.p));
+}
+function betStats(legs){return {probability:legs.reduce((a,l)=>a*l.probability,1),odds:legs.reduce((a,l)=>a*(fairOdds(l.probability)||0),1)}}
+function settleSims(){
+ const v=loadSims();let changed=false;
+ for(const bet of v.bets){
+  if(bet.status!=='pending')continue;
+  for(const leg of bet.legs){
+   if(leg.result!=='pending')continue;
+   const m=data.matches.find(x=>keyOf(x)===leg.key);if(!m)continue;
+   const st=matchStatus(m);
+   if(['postponed','cancelled','suspended'].includes(st)){leg.result='void';changed=true;continue}
+   if(st==='finished'&&Array.isArray(m.score)&&m.score.length===2&&m.score.every(Number.isInteger)){
+    const [h,a]=m.score,actual=h>a?'home':h<a?'away':'draw';
+    leg.actual=actual;leg.finalScore=h+'–'+a;leg.result=actual===leg.outcome?'won':'lost';changed=true;
+   }
+  }
+  const results=bet.legs.map(l=>l.result);
+  if(results.includes('lost')){bet.status='lost';bet.settledAt=Date.now();changed=true}
+  else if(results.every(r=>r==='void')){bet.status='void';bet.settledAt=Date.now();changed=true}
+  else if(results.every(r=>r!=='pending')){bet.status='won';bet.settledAt=Date.now();changed=true}
+ }
+ if(changed)saveSims(v);
+}
+function betNextKickoff(bet){const ks=bet.legs.filter(l=>l.result==='pending').map(l=>Date.parse(l.kickoff)).filter(Number.isFinite).sort((a,b)=>a-b);return ks[0]??null}
+function statusWord(s){return {pending:'Pending',won:'Won',lost:'Lost',void:'Void'}[s]||s}
+function legHTML(l){
+ const res=l.result==='won'?'<span class="sim-res won">Won</span>':l.result==='lost'?'<span class="sim-res lost">Lost</span>':l.result==='void'?'<span class="sim-res void">Void</span>':'<span class="sim-res">Pending</span>';
+ return '<li><span class="sim-leg-team">'+escapeHTML(l.outcome==='draw'?'Draw':l.outcomeLabel)+'</span><span class="sim-leg-match">'+escapeHTML(l.home)+' vs '+escapeHTML(l.away)+' · '+escapeHTML(day(l.kickoff))+' '+escapeHTML(time(l.kickoff))+'</span><span class="sim-leg-p">'+pickPct(l.probability)+' · '+oddsText(l.probability)+'</span>'+res+(l.finalScore?'<span class="sim-final">Final '+escapeHTML(l.finalScore)+'</span>':'')+'</li>';
+}
+function betCardHTML(bet){
+ const next=betNextKickoff(bet);
+ const cd=bet.status==='pending'&&next?'<span class="sim-cd" data-ts="'+next+'">'+escapeHTML(countdown(new Date(next).toISOString()))+'</span>':'<span class="sim-cd">'+(bet.settledAt?'Settled '+escapeHTML(day(bet.settledAt))+' '+escapeHTML(time(bet.settledAt)):'')+'</span>';
+ return '<article class="sim-bet '+bet.status+'"><header><b class="sim-id">'+escapeHTML(bet.id)+'</b><span class="sim-status '+bet.status+'">'+escapeHTML(statusWord(bet.status))+'</span></header><p class="sim-meta">Placed '+escapeHTML(day(bet.placedAt))+' '+escapeHTML(time(bet.placedAt))+' · '+escapeHTML(bet.mode)+' · '+bet.legs.length+' match'+(bet.legs.length===1?'':'es')+'</p><ul class="sim-legs">'+bet.legs.map(legHTML).join('')+'</ul><footer><span>Win chance '+pickPct(bet.probability)+'</span><span>Odds '+(bet.odds?bet.odds.toFixed(2):'—')+'</span>'+cd+'</footer></article>';
+}
+function renderPredictions(){
+ for(const id of ['siteHero','feature','topPicks','fixturesPanel','agentsPanel','teamProfile','overviewPerformance','newsPanel','rankPanel']){const el=document.getElementById(id);if(el)el.hidden=true;}
+ $('#title').textContent='Predictions';
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#predictions'));
+ let panel=$('#predictionsPanel');if(!panel){panel=document.createElement('section');panel.id='predictionsPanel';$('main').append(panel);}
+ panel.hidden=false;
+ settleSims();
+ simDraft.date=simDraft.date||dateKey(Date.now());
+ const day_=simDraft.date;
+ const dayMatches=matchesForDay(day_);
+ const legs=simDraft.mode==='automated'?automatedLegs(day_,simDraft.count):simDraft.legs;
+ const stats=betStats(legs);
+ const complete=legs.length===simDraft.count&&legs.length>0;
+ const pickedKeys=new Map(simDraft.legs.map(l=>[l.key,l.outcome]));
+ const matchRows=dayMatches.length?dayMatches.map(m=>{
+  const k=keyOf(m);const opts=outcomeOptions(m);
+  return '<div class="sim-match"><div class="sim-match-head"><span class="sim-league">'+escapeHTML(m.league||'')+' · '+escapeHTML(time(m.kickoff))+'</span><span class="sim-teams">'+escapeHTML(m.home)+' vs '+escapeHTML(m.away)+'</span></div>'+
+   '<div class="sim-outcomes">'+opts.map(([o,label,p])=>{const ok=p>=dailyPickMinimum;const on=simDraft.mode==='manual'&&pickedKeys.get(k)===o;return '<button type="button" class="sim-outcome'+(on?' on':'')+'" data-sim-pick="'+escapeHTML(k)+'" data-outcome="'+o+'"'+(ok&&simDraft.mode==='manual'?'':' disabled')+' title="'+(ok?'':'Below 60% model win chance')+'"><span>'+escapeHTML(o==='draw'?'Draw':label)+'</span><b>'+pickPct(p)+'</b><small>'+oddsText(p)+'</small></button>'}).join('')+'</div></div>';
+ }).join(''):'<p class="match-note">No upcoming matches on this day. Choose another date.</p>';
+ const countOpts=[1,2,3,4,5,6,7,8].map(n=>'<option value="'+n+'"'+(n===simDraft.count?' selected':'')+'>'+n+'</option>').join('');
+ const slip=legs.map(l=>'<li><span>'+escapeHTML(l.outcome==='draw'?'Draw':l.outcomeLabel)+' · '+escapeHTML(l.home)+' vs '+escapeHTML(l.away)+'</span><b>'+pickPct(l.probability)+'</b>'+(simDraft.mode==='manual'?'<button type="button" class="sim-remove" data-sim-remove="'+escapeHTML(l.key)+'" aria-label="Remove">×</button>':'')+'</li>').join('');
+ panel.innerHTML=
+  '<div class="sim-head"><span class="meta">Simulation only · no real money</span></div>'+
+  '<p class="sim-note">Odds are model-implied (1 ÷ probability), with no bookmaker margin. Only outcomes with a model win chance of '+pct(dailyPickMinimum)+' or more can be picked.</p>'+
+  '<div class="sim-controls"><label>Date<input type="date" data-sim-day value="'+escapeHTML(day_)+'"></label><label>Matches<select data-sim-count>'+countOpts+'</select></label><div class="sim-mode" role="group" aria-label="Selection mode"><button type="button" data-sim-mode="manual" aria-pressed="'+(simDraft.mode==='manual')+'">Manual</button><button type="button" data-sim-mode="automated" aria-pressed="'+(simDraft.mode==='automated')+'">Automated</button></div></div>'+
+  '<section class="sim-slip" aria-live="polite"><div class="sim-slip-top"><b>'+legs.length+' of '+simDraft.count+' matches</b><span>Win chance '+(legs.length?pickPct(stats.probability):'—')+'</span><span>Odds '+(legs.length?stats.odds.toFixed(2):'—')+'</span></div>'+
+  (slip?'<ul class="sim-slip-list">'+slip+'</ul>':'<p class="match-note">'+(simDraft.mode==='manual'?'Pick outcomes below until the slip has '+simDraft.count+' matches.':'No matches on this day reach '+pct(dailyPickMinimum)+' yet. Try another date or fewer matches.')+'</p>')+
+  '<div class="sim-actions"><button type="button" class="primary" data-sim-place'+(complete?'':' disabled')+'>Place simulated bet</button><button type="button" class="analyse" data-sim-clear>Clear</button></div>'+
+  (simDraft.message?'<p class="sim-message" role="status">'+escapeHTML(simDraft.message)+'</p>':'')+'</section>'+
+  '<h3 class="sim-h">Matches on '+escapeHTML(day(Date.parse(day_+'T12:00:00+03:00')))+'</h3><div class="sim-matches">'+matchRows+'</div>'+
+  '<h3 class="sim-h">Simulated bets</h3><div class="sim-history">'+(loadSims().bets.length?loadSims().bets.map(betCardHTML).join(''):'<p class="match-note">No simulated bets yet.</p>')+'</div>';
+ if(!panel.dataset.wired){
+  panel.dataset.wired='1';
+  panel.addEventListener('change',e=>{
+   if(e.target.matches('[data-sim-day]')){simDraft.date=e.target.value||dateKey(Date.now());simDraft.legs=[];simDraft.message='';renderPredictions();}
+   if(e.target.matches('[data-sim-count]')){simDraft.count=Number(e.target.value)||3;simDraft.legs=simDraft.legs.slice(0,simDraft.count);simDraft.message='';renderPredictions();}
+  });
+  panel.addEventListener('click',e=>{
+   const mode=e.target.closest('[data-sim-mode]');if(mode){simDraft.mode=mode.dataset.simMode;simDraft.legs=[];simDraft.message='';renderPredictions();return}
+   const pick=e.target.closest('[data-sim-pick]');if(pick&&!pick.disabled){
+    const key=pick.dataset.simPick,outcome=pick.dataset.outcome;
+    const m=data.matches.find(x=>keyOf(x)===key);if(!m)return;
+    const existing=simDraft.legs.find(l=>l.key===key);
+    if(existing&&existing.outcome===outcome){simDraft.legs=simDraft.legs.filter(l=>l.key!==key)}
+    else{
+     const opt=outcomeOptions(m).find(o=>o[0]===outcome);
+     if(!opt)return;
+     simDraft.legs=simDraft.legs.filter(l=>l.key!==key);
+     if(simDraft.legs.length>=simDraft.count){simDraft.message='Slip is full. Remove a match or raise the number of matches.';renderPredictions();return}
+     simDraft.legs.push(legFrom(m,outcome,opt[1],opt[2]));
+    }
+    simDraft.message='';renderPredictions();return;
+   }
+   const remove=e.target.closest('[data-sim-remove]');if(remove){simDraft.legs=simDraft.legs.filter(l=>l.key!==remove.dataset.simRemove);renderPredictions();return}
+   if(e.target.closest('[data-sim-clear]')){simDraft.legs=[];simDraft.message='';renderPredictions();return}
+   if(e.target.closest('[data-sim-place]')){
+    const day2=simDraft.date;
+    const chosen=simDraft.mode==='automated'?automatedLegs(day2,simDraft.count):simDraft.legs.slice();
+    if(chosen.length!==simDraft.count){simDraft.message='Add '+(simDraft.count-chosen.length)+' more match'+(simDraft.count-chosen.length===1?'':'es')+' first.';renderPredictions();return}
+    const st=betStats(chosen);
+    const bet={id:simBetId(),placedAt:Date.now(),mode:simDraft.mode,legs:chosen.map(l=>({...l,result:'pending'})),probability:st.probability,odds:st.odds,status:'pending'};
+    const v=loadSims();v.bets.unshift(bet);saveSims(v);
+    simDraft.legs=[];simDraft.message='Simulated bet '+bet.id+' placed. Results appear here when the matches finish.';
+    renderPredictions();
+   }
+  });
+  setInterval(()=>{if(location.hash!=='#predictions')return;document.querySelectorAll('[data-ts]').forEach(el=>{const t=Number(el.dataset.ts);el.textContent=countdown(new Date(t).toISOString())})},1000);
+  setInterval(()=>{if(location.hash==='#predictions'&&!document.hidden&&!panel.contains(document.activeElement))renderPredictions()},30000);
+ }
+}
