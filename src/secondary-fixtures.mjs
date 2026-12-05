@@ -51,3 +51,22 @@ export async function fetchSecondaryFinalRows(env,day,fetcher=fetch){
  return {state:'ready',rows:data.matches};
  }catch{return {state:'request-failed',rows:[]};}
 }
+
+// Per-cycle request coalescing. No settlement authority is granted by this lookup.
+export function createSecondaryResultLookup(env,fetcher=fetch,{maxRequests=2}={}){
+ const requests=new Map();
+ const budget=Number.isInteger(maxRequests)?Math.max(0,Math.min(3,maxRequests)):2;
+ return {get requestCount(){return requests.size;},async lookup(match,now=Date.now()){
+ if(!env?.FOOTBALL_DATA_TOKEN)return {state:'unconfigured'};
+ if(!Object.values(leagues).includes(match?.league))return {state:'unsupported'};
+ const kickoff=Date.parse(match?.kickoff);
+ if(!Number.isFinite(kickoff)||kickoff>=now)return {state:'unavailable'};
+ const day=new Date(kickoff).toISOString().slice(0,10);
+ if(!requests.has(day)){
+ if(requests.size>=budget)return {state:'deferred'};
+ requests.set(day,fetchSecondaryFinalRows(env,day,fetcher));
+ }
+ const result=await requests.get(day);
+ return result.state==='ready'?secondaryFinalEvidence(match,result.rows,now):{state:result.state,...(result.httpStatus?{httpStatus:result.httpStatus}:{})};
+ }};
+}
