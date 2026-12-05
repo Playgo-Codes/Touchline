@@ -3,7 +3,7 @@ import {freezeCandidate} from './prospective-candidate.mjs';
 import {adaptiveEnsembleReview} from './adaptive-ensemble-review.mjs';
 import {calibrationReview} from './calibration.mjs';
 import {futureHoldout} from './future-holdout.mjs';
-export function researchHandlers(storage,rows,review){
+export function researchHandlers(storage,rows,review,loadProspectiveRows){
  const run=async t=>{
  const sample=rows.filter(r=>r.forecast?.league===t.league&&r.result?.secondary?.state!=='conflict'&&[0,1,2].includes(r.result?.actual)&&Date.parse(r.forecast.recordedAt)<Date.parse(r.forecast.kickoff)&&Date.parse(r.result.settledAt)>=Date.parse(r.forecast.kickoff));
  const report=review.recommendations.find(r=>r.league===t.league);
@@ -17,7 +17,7 @@ export function researchHandlers(storage,rows,review){
  default:throw Error('Unknown research task');
  }
  const frozen=await storage.get('prospective-candidate:'+t.league);
- if(frozen){const prospective=evaluateProspective(sample,frozen);await storage.put('prospective-evaluation:'+t.league,{...prospective,checkedAt:new Date().toISOString(),sampleScope:'Recent scheduler ledger window; not lifetime cohort'});}
+ if(frozen){const prospective=evaluateProspective(loadProspectiveRows?await loadProspectiveRows(frozen):sample,frozen);await storage.put('prospective-evaluation:'+t.league,{...prospective,checkedAt:new Date().toISOString(),sampleScope:loadProspectiveRows?'Lifetime candidate ledger cohort':'Recent scheduler ledger window; not lifetime cohort'});}
  await storage.put('optimization-result:'+t.id,{task:t.task,league:t.league,evidence,checkedAt:new Date().toISOString(),scope:'Research diagnostics only',automaticPromotion:false});
  };
  return Object.fromEntries(['collect-evidence','calibration-review','paired-candidate-review','monitor'].map(k=>[k,run]));
