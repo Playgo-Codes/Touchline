@@ -50,7 +50,7 @@ test('StrengthBook ratings are deterministic',()=>{
  const matches=syntheticLeague(1);
  const a=new StrengthBook();matches.forEach(m=>a.add(m));
  const b=new StrengthBook();matches.forEach(m=>b.add(m));
- const cutoff=matches.at(-1).date;
+ const cutoff=new Date(Date.parse(matches.at(-1).date)+86400000).toISOString();
  const s1=a.snapshot(cutoff),s2=b.snapshot(cutoff);
  assert.deepEqual(s1.team('alpha united'),s2.team('alpha united'));
  assert.deepEqual(s1.rho,s2.rho);
@@ -59,7 +59,7 @@ test('StrengthBook ratings are deterministic',()=>{
 test('Strong teams earn higher Elo and attack ratings than weak teams',()=>{
  const matches=syntheticLeague(3);
  const book=new StrengthBook();book.addAll(matches);
- const state=book.snapshot(matches.at(-1).date);
+ const state=book.snapshot(Date.parse(matches.at(-1).date)+86400000);
  const strong=state.team('alpha united'),weak=state.team('eta town');
  assert.ok(strong.elo>weak.elo+100,'strong team should out-rate weak team');
  assert.ok(strong.homeAttack>weak.homeAttack);
@@ -109,7 +109,7 @@ test('ensembleForecast pool mode covers cross-competition fixtures',()=>{
   ...syntheticLeague(1).map(m=>({...m,league:'League One'})),
   ...syntheticLeague(1).map(m=>({...m,league:'League Two',home:m.away,away:m.home,homeGoals:m.awayGoals,awayGoals:m.homeGoals}))
  ];
- const cutoff=pool.at(-1).date;
+ const cutoff=new Date(Math.max(...pool.map(m=>Date.parse(m.date)))+86400000).toISOString();
  const f=ensembleForecast({history:pool,home:'Alpha United',away:'Eta Town',cutoff,mode:'pool'});
  assert.ok(f);
  assert.equal(f.mode,'pool');
