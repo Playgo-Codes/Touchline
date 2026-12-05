@@ -3,7 +3,7 @@ import {freezeCandidate} from './prospective-candidate.mjs';
 import {adaptiveEnsembleReview} from './adaptive-ensemble-review.mjs';
 import {calibrationReview} from './calibration.mjs';
 import {futureHoldout} from './future-holdout.mjs';
-export function researchHandlers(storage,rows,review,loadProspectiveRows){
+export function researchHandlers(storage,rows,review,loadProspectiveRows,runtimeSourceFingerprint){
  const run=async t=>{
  const sample=rows.filter(r=>r.forecast?.league===t.league&&r.result?.secondary?.state!=='conflict'&&[0,1,2].includes(r.result?.actual)&&Date.parse(r.forecast.recordedAt)<Date.parse(r.forecast.kickoff)&&Date.parse(r.result.settledAt)>=Date.parse(r.forecast.kickoff));
  const report=review.recommendations.find(r=>r.league===t.league);
@@ -12,7 +12,7 @@ export function researchHandlers(storage,rows,review,loadProspectiveRows){
  switch(t.task){
  case 'collect-evidence':evidence={settled:sample.length,recommendations:report.sample,shortfall:Math.max(0,100-report.sample),state:'awaiting evidence'};break;
  case 'calibration-review':evidence=calibrationReview(sample);break;
- case 'paired-candidate-review':{const fitted=adaptiveEnsembleReview(sample).leagues[t.league]??{state:'collecting'};const improved=fitted.state==='retrospective-review'&&fitted.championWeight<1&&fitted.candidate.logLoss<fitted.baseline.logLoss&&fitted.candidate.brier<fitted.baseline.brier;evidence={comparisons:Object.fromEntries(['challenger','h2hShadow','ensembleShadow'].map(field=>[field,futureHoldout(sample,field)])),fitted,frozenCandidate:improved?await freezeCandidate(storage,t.league,fitted):null,decision:improved?'prospective-validation-required':'retain-champion',futureHoldoutValidated:false};break;}
+ case 'paired-candidate-review':{const fitted=adaptiveEnsembleReview(sample.filter(r=>r.forecast.runtimeSourceFingerprint===runtimeSourceFingerprint)).leagues[t.league]??{state:'collecting'};const improved=fitted.state==='retrospective-review'&&fitted.championWeight<1&&fitted.candidate.logLoss<fitted.baseline.logLoss&&fitted.candidate.brier<fitted.baseline.brier;evidence={comparisons:Object.fromEntries(['challenger','h2hShadow','ensembleShadow'].map(field=>[field,futureHoldout(sample,field)])),fitted,frozenCandidate:improved?await freezeCandidate(storage,t.league,fitted,Date.now(),runtimeSourceFingerprint):null,decision:improved?'prospective-validation-required':'retain-champion',futureHoldoutValidated:false};break;}
  case 'monitor':evidence={sample:report.sample,observed:report.observed,expected:report.expected,gap:report.gap};break;
  default:throw Error('Unknown research task');
  }
