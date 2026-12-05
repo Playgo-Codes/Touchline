@@ -17,6 +17,7 @@ import {safeEqual as _authSafeEqual,authorised as _authAuthorised} from './auth.
 import {syncCAFBacktest,cafBacktestHealth} from './caf-backtest.mjs';
 import {syncExpandedHistory,expandedHistoryHealth} from './competition-history.mjs';
 import {runDiscoveryStep,readCompetitionRegistry,registryCollectableLeagues,discoveryReadModel} from './competition-discovery.mjs';
+import {coverageReport} from './competition-registry.mjs';
 import {dispatchEvents} from './push-events.mjs';
 import {subscriptionRequest} from './push-subscriptions.mjs';
 import {manifest,icon,worker,pngIcon} from './pwa.mjs';
@@ -165,6 +166,10 @@ export class SyncCoordinator {
   if(path==='/discovery-health'&&request.method==='GET'){
    const receipt=await this.agents.storage.get('discovery-monitor');
    return Response.json({state:!receipt?'waiting':Date.now()-Date.parse(receipt.checkedAt)>3600000?'stale':receipt.state,checkedAt:receipt?.checkedAt||null,competitions:receipt?.competitions??null,countries:receipt?.countries??null,dataAvailable:receipt?.dataAvailable??null,insufficient:receipt?.insufficient??null,processed:receipt?.processed??null,requests:receipt?.requests??null,nextScheduledAt:receipt?.nextScheduledAt??null},{headers:{'Cache-Control':'no-store'}});
+  }
+  if(path==='/coverage-report'&&request.method==='GET'){
+   const entries=await readCompetitionRegistry(this.agents.storage).catch(()=>[]);
+   return Response.json(coverageReport(entries),{headers:{'Cache-Control':'no-store'}});
   }
   if(path==='/news-health'&&request.method==='GET'){const v=await this.agents.storage.get('news-status');const age=Date.now()-Date.parse(v?.checkedAt||'');return Response.json({state:this.env.NEWS_DISABLED==='true'?'disabled':!v?'waiting':!Number.isFinite(age)||age>180000?'stale':v.state,checkedAt:v?.checkedAt||null,published:v?.published??null,retained:v?.retained??null,externalState:v?.externalState??'waiting'},{headers:{'Cache-Control':'no-store'}});}
   if(path==='/push-health'&&request.method==='GET')return Response.json(await this.agents.storage.get('push-status')||{state:'waiting'});
@@ -526,6 +531,7 @@ export default {
    }
   if(path==='/rank-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/rank-health');}
   if(path==='/discovery-health'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/discovery-health');}
+  if(path==='/coverage-report'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/coverage-report');}
   if(path==='/competitions'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competitions'+new URL(request.url).search);}
    if(path==='/global-team-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/global-team-rank');}
    if(path==='/competition-rank'&&request.method==='GET'){const stub=env.SYNC_COORDINATOR.get(env.SYNC_COORDINATOR.idFromName('global'));return stub.fetch('https://internal/competition-rank');}

@@ -187,3 +187,52 @@ export function registryFilter(entries,{confederation,country,state,gender,type,
 export const REGISTRY_STORAGE_PREFIX='competition-registry:v1:';
 export const REGISTRY_INDEX_KEY='competition-registry:v1:index';
 export const REGISTRY_LIMIT=2000;
+
+/**
+ * Coverage report: structured breakdown of discovered, provider-supported,
+ * fixture-active, evidence-ready and prediction-verified competitions by
+ * confederation, country and state. Includes missing-competition reasons.
+ */
+export function coverageReport(entries){
+ const list=Array.isArray(entries)?entries.filter(validRegistryEntry):[];
+ const byConfederation={},byCountry={},byState={},byGender={},byAge={};
+ let discovered=0,collecting=0,validated=0,active=0,insufficient=0,unavailable=0;
+ const countriesWithActive=new Set(),countriesWithVerified=new Set();
+ for(const e of list){
+  byConfederation[e.confederation]=(byConfederation[e.confederation]||{total:0,active:0,verified:0,dataAvailable:0});
+  byConfederation[e.confederation].total++;
+  if(['collecting','validating','shadow','verified','active'].includes(e.state))byConfederation[e.confederation].dataAvailable++;
+  if(['verified','active'].includes(e.state))byConfederation[e.confederation].verified++;
+  if(e.state==='active')byConfederation[e.confederation].active++;
+
+  byCountry[e.country]=(byCountry[e.country]||{total:0,active:0,verified:0,competitions:[]});
+  byCountry[e.country].total++;
+  byCountry[e.country].competitions.push({name:e.name,slug:e.providerSlug,state:e.state,gender:e.gender,age:e.age,division:e.division});
+  if(['verified','active'].includes(e.state)){byCountry[e.country].verified++;countriesWithVerified.add(e.country);}
+  if(e.state==='active'){byCountry[e.country].active++;countriesWithActive.add(e.country);}
+
+  byState[e.state]=(byState[e.state]||0)+1;
+  byGender[e.gender]=(byGender[e.gender]||0)+1;
+  byAge[e.age]=(byAge[e.age]||0)+1;
+
+  if(e.state==='discovered'||e.state==='researching')discovered++;
+  if(['collecting','validating'].includes(e.state))collecting++;
+  if(['verified','active'].includes(e.state))validated++;
+  if(e.state==='active')active++;
+  if(e.state==='insufficient-evidence')insufficient++;
+  if(e.state==='provider-unavailable')unavailable++;
+ }
+ return {
+  generatedAt:new Date().toISOString(),
+  total:list.length,
+  countries:Object.keys(byCountry).length,
+  countriesWithVerified:countriesWithVerified.size,
+  countriesWithActive:countriesWithActive.size,
+  summary:{discovered,collecting,validated,active,insufficient,unavailable},
+  byConfederation,
+  byState,
+  byGender,
+  byAge,
+  byCountry:Object.fromEntries(Object.entries(byCountry).sort(([a],[b])=>a.localeCompare(b)))
+ };
+}
