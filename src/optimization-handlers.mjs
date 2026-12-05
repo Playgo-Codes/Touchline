@@ -1,3 +1,4 @@
+import {evaluateProspective} from './prospective-evaluation.mjs';
 import {freezeCandidate} from './prospective-candidate.mjs';
 import {adaptiveEnsembleReview} from './adaptive-ensemble-review.mjs';
 import {calibrationReview} from './calibration.mjs';
@@ -15,6 +16,8 @@ export function researchHandlers(storage,rows,review){
  case 'monitor':evidence={sample:report.sample,observed:report.observed,expected:report.expected,gap:report.gap};break;
  default:throw Error('Unknown research task');
  }
+ const frozen=await storage.get('prospective-candidate:'+t.league);
+ if(frozen){const prospective=evaluateProspective(sample,frozen);await storage.put('prospective-evaluation:'+t.league,{...prospective,checkedAt:new Date().toISOString(),sampleScope:'Recent scheduler ledger window; not lifetime cohort'});}
  await storage.put('optimization-result:'+t.id,{task:t.task,league:t.league,evidence,checkedAt:new Date().toISOString(),scope:'Research diagnostics only',automaticPromotion:false});
  };
  return Object.fromEntries(['collect-evidence','calibration-review','paired-candidate-review','monitor'].map(k=>[k,run]));
