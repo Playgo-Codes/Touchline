@@ -190,8 +190,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
   if(POOL_COMPETITIONS.includes(m.league)){
    const pooled=poolForecast(m);
    if(pooled)return {...pooled,evidenceTier:pooled.ensembleMode==='pool'?'tier-2-pool':'tier-1-full'};
-   // Tier 2/3: never leave pool fixtures as analysisPending with empty board.
-   // Prefer shadow probabilities when available, else baseline prior.
+   // Prefer evidence-backed shadow probabilities; otherwise record no forecast.
    if(m.league==='Saudi Pro League'){
     const saudiHistory=histories.get('Saudi Pro League');
     const shadow=cafProbabilities(m,saudiHistory,now);
@@ -207,13 +206,13 @@ export async function enrichForecasts(matches,env,now=Date.now()){
    return notRecordedForecast(m,'Not recorded — insufficient pooled evidence',{cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow});
   }
   const attached=attachForecast(m,histories.get(m.league),now,archives.get(m.league),lineupStates.get(m.league+'|'+String(m.providerId))||null);
-  // If attachForecast still left the match pending (cache missing/expired/thin sample), apply baseline so the board is never empty.
+  // Missing or insufficient historical evidence must not become a forecast.
   if(attached?.analysisPending===true||!Array.isArray(attached?.probs)||attached.probs.length!==3){
    const reason=attached?.predictionReason||'Historical cache unavailable or thin sample';
    return notRecordedForecast(m,'Not recorded — '+reason,{identityDiagnostics:attached?.identityDiagnostics||null});
   }
   return {...attached,evidenceTier:attached.model==='ensemble-v2'?'tier-1-full':'tier-1-venue'};
- }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...baselineForecast(m,now),predictionReason:'Forecast calculation failed — baseline prior applied: '+String(error?.message||error).slice(0,80)}}});
+ }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return notRecordedForecast(m,'Not recorded — forecast calculation failed')}});
 }
 
 export async function historyHealth(env,now=new Date()){

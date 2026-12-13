@@ -79,3 +79,16 @@ test('pool competitions without evidence are labelled not recorded, never shown 
  assert.equal(ucl.recommendation,null);
  assert.match(ucl.predictionReason,/^Not recorded/);
 });
+
+
+test('forecast calculation failures never return baseline odds',async()=>{
+ const env=mockEnv();
+ // Use malformed domestic history to trigger the per-fixture calculation catch.
+ const domestic={...uclFixture,league:'Premier League'};
+ env._store.set('history:Premier League:2026',{league:'Premier League',retrievedAt:new Date(now-3600000).toISOString(),matches:[null]});
+ const [out]=await enrichForecasts([domestic],env,now);
+ assert.equal(out.evidenceTier,'not-recorded');
+ assert.equal(out.probs,null);
+ assert.equal(out.recommendation,null);
+ assert.equal(out.verification.passed,false);
+});
