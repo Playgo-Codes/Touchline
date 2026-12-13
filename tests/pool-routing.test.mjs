@@ -69,12 +69,26 @@ test('experimental pool competitions keep pool forecasts with blocked verificati
  assert.equal(el.verification.passed,false,'experimental competitions never pass verification');
 });
 
-test('pool competitions without evidence use baseline prior instead of empty pending',async()=>{
+test('pool competitions without evidence are labelled not recorded, never shown as model odds',async()=>{
  const env=mockEnv();
  const out=await enrichForecasts([uclFixture],env,now);
  const ucl=out[0];
- assert.equal(ucl.analysisPending,false,'must not leave board empty');
- assert.ok(Array.isArray(ucl.probs)&&ucl.probs.length===3,'baseline probs required');
- assert.ok(String(ucl.predictionReason||'').includes('baseline')||ucl.model==='baseline-prior-v1'||ucl.evidenceTier==='tier-3-baseline');
- assert.notEqual(ucl.predictionReason,'Historical competition not supported');
+ assert.equal(ucl.evidenceTier,'not-recorded');
+ assert.equal(ucl.analysisPending,true);
+ assert.equal(ucl.probs,null,'no unverified probabilities');
+ assert.equal(ucl.recommendation,null);
+ assert.match(ucl.predictionReason,/^Not recorded/);
+});
+
+
+test('forecast calculation failures never return baseline odds',async()=>{
+ const env=mockEnv();
+ // Use malformed domestic history to trigger the per-fixture calculation catch.
+ const domestic={...uclFixture,league:'Premier League'};
+ env._store.set('history:Premier League:2026',{league:'Premier League',retrievedAt:new Date(now-3600000).toISOString(),matches:[null]});
+ const [out]=await enrichForecasts([domestic],env,now);
+ assert.equal(out.evidenceTier,'not-recorded');
+ assert.equal(out.probs,null);
+ assert.equal(out.recommendation,null);
+ assert.equal(out.verification.passed,false);
 });
