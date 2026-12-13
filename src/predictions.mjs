@@ -182,7 +182,7 @@ export async function enrichForecasts(matches,env,now=Date.now()){
  return matches.map(m=>{try{
   if(m.status!=='upcoming')return m;
   const status=forecastStatus(m.league);
-  if(status==='unsupported')return {...baselineForecast(m,now),predictionReason:'Competition unsupported by forecast policy — baseline prior applied',evidenceTier:'tier-3-baseline'};
+  if(status==='unsupported')return notRecordedForecast(m,'Not recorded — competition has no forecast source');
   // Pool competitions (Saudi, UEFA cups, CAF, AFCON, FA Cup) always forecast
   // through the pooled cross-competition book — whether their policy status
   // is verified (UCL, FA Cup, Saudi) or experimental — because their teams
@@ -198,19 +198,19 @@ export async function enrichForecasts(matches,env,now=Date.now()){
     if(shadow&&Array.isArray(shadow.probs)&&shadow.probs.length===3){
      return {...m,...shadow,analysisPending:false,predictionReason:null,verification:{passed:false,reasons:['Saudi shadow model — experimental'],checkedAt:new Date(now).toISOString()},eligibleForRanking:false,mode:'shadow',evidenceTier:'tier-2-form',forecastStatus:'experimental'};
     }
-    return {...baselineForecast(m,now),predictionReason:'Saudi historical collection: insufficient current-season results — baseline prior',cafShadow:shadow};
+    return notRecordedForecast(m,'Not recorded — insufficient current-season Saudi results',{cafShadow:shadow});
    }
    const shadow=cafLeagues.includes(m.league)?cafProbabilities(m,histories.get(m.league),now):cupShadow(m,histories.get(m.league),now);
    if(shadow&&Array.isArray(shadow.probs)&&shadow.probs.length===3){
     return {...m,...shadow,analysisPending:false,predictionReason:null,verification:{passed:false,reasons:['Competition shadow model — experimental'],checkedAt:new Date(now).toISOString()},eligibleForRanking:false,mode:'shadow',evidenceTier:'tier-2-form',forecastStatus:status,cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow};
    }
-   return {...baselineForecast(m,now),predictionReason:'Insufficient pooled evidence — baseline prior applied',cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow};
+   return notRecordedForecast(m,'Not recorded — insufficient pooled evidence',{cafShadow:cafLeagues.includes(m.league)?shadow:null,competitionShadow:cafLeagues.includes(m.league)?null:shadow});
   }
   const attached=attachForecast(m,histories.get(m.league),now,archives.get(m.league),lineupStates.get(m.league+'|'+String(m.providerId))||null);
   // If attachForecast still left the match pending (cache missing/expired/thin sample), apply baseline so the board is never empty.
   if(attached?.analysisPending===true||!Array.isArray(attached?.probs)||attached.probs.length!==3){
    const reason=attached?.predictionReason||'Historical cache unavailable or thin sample';
-   return {...baselineForecast(m,now),predictionReason:reason+' — baseline prior applied',identityDiagnostics:attached?.identityDiagnostics||null,evidenceTier:'tier-3-baseline'};
+   return notRecordedForecast(m,'Not recorded — '+reason,{identityDiagnostics:attached?.identityDiagnostics||null});
   }
   return {...attached,evidenceTier:attached.model==='ensemble-v2'?'tier-1-full':'tier-1-venue'};
  }catch(error){console.warn('Forecast calculation failed',m.league,String(m.providerId||''),String(error?.message||error).slice(0,150));return {...baselineForecast(m,now),predictionReason:'Forecast calculation failed — baseline prior applied: '+String(error?.message||error).slice(0,80)}}});
@@ -252,6 +252,12 @@ export function selectHistoryRefresh(candidates,now){
  const empty=due.filter(c=>!c.old?.matches?.length || age(c)===Infinity);
  if(empty.length>=3)return empty.slice(0,Math.min(6,empty.length));
  return due[0]?[due[0]]:null;
+}
+
+/** Honest state for a fixture with no forecast data: no probabilities, no pick, never shown as model odds. */
+export function notRecordedForecast(match,reason,extra={}){
+ return {...match,probs:null,recommendation:null,model:null,pick:null,confidence:null,goals:null,outcomes:null,
+  analysisPending:true,verification:{passed:false},predictionReason:reason,evidenceTier:'not-recorded',...extra};
 }
 
 /** Simple Tier-3 baseline when historical / pooled evidence is missing. Always produces probabilities. */
