@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseCoreLeagueListing,parseScoreboardProbe,registryCollectableLeagues} from '../src/competition-discovery.mjs';
+test('malformed catalogue references do not abort discovery',()=>{assert.deepEqual(parseCoreLeagueListing({items:[{$ref:'https://example.com/leagues/%ZZ'},{$ref:'https://example.com/leagues/eng.1'}]}).slugs,['eng.1']);});
+test('probe counts both teams even when provider links exist',()=>{const p=parseScoreboardProbe({leagues:[{name:'League'}],events:[{competitions:[{competitors:[{team:{id:'1',links:[]}},{team:{id:'2',links:[]}}]}]}]});assert.equal(p.teams,2);assert.equal(parseScoreboardProbe({events:[]}).available,false);});
+test('unknown populations cannot enter history collector',()=>{assert.deepEqual(registryCollectableLeagues([{state:'researching',providerSlug:'x',gender:'unknown',age:'unknown'}]),[]);});
